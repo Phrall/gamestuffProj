@@ -50,6 +50,8 @@ class Face {
 interface Col {
   x: number; y: number; h: number; kind: string;
   top: Face | null; topKey: string;
+  /** Non-planar tops: four textured triangles (N, E, S, W quarters) meeting at the centre. */
+  quads: Face[];
   walls: Face[]; side: string;
   gfx: Phaser.GameObjects.Graphics;
   over: Phaser.GameObjects.Graphics;
@@ -102,6 +104,35 @@ function brightSide(scene: Phaser.Scene, key: string): string {
   return out;
 }
 
+/**
+ * Quarter q (0 N, 1 E, 2 S, 3 W) of a 32x32 top as its own texture, turned so that quarter's outer edge runs
+ * along texel row 0 from texel (0,0) to (32,0) and its apex sits at (16,16). Everything else is transparent.
+ */
+function quarter(scene: Phaser.Scene, key: string, q: number): string {
+  const out = `${key}_q${q}`;
+  if (scene.textures.exists(out)) return out;
+  const src = scene.textures.get(key).getSourceImage() as HTMLImageElement;
+  const ct = scene.textures.createCanvas(out, 32, 32)!;
+  const cx = ct.getContext();
+  const tmp = document.createElement('canvas');
+  tmp.width = 32; tmp.height = 32;
+  const tc = tmp.getContext('2d')!;
+  tc.drawImage(src, 0, 0);
+  const sd = tc.getImageData(0, 0, 32, 32).data;
+  const img = cx.createImageData(32, 32);
+  // Map texel (i, j) in the output to the source texel of the same point on the tile: rotate by q quarter turns.
+  for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) {
+    if (j > i || j > 31 - i) continue; // outside the triangle (edge on row 0, apex at the centre)
+    let u = i, w = j;
+    for (let r = 0; r < q; r++) { const t = u; u = 31 - w; w = t; }
+    const si = (w * 32 + u) * 4, di = (j * 32 + i) * 4;
+    for (let k = 0; k < 4; k++) img.data[di + k] = sd[si + k]!;
+  }
+  cx.putImageData(img, 0, 0);
+  ct.refresh();
+  return out;
+}
+
 function shade(c: number, f: number): number {
   const ch = (s: number) => Math.min(255, Math.round(((c >> s) & 255) * f));
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
@@ -130,8 +161,9 @@ export class SwingLayer {
       // One low side (two low corners on one edge) is a plane; anything else is drawn as triangles.
       const planar = !corners.ridge && (lows === 0 || lows === 2);
       const top = topKey && planar ? new Face(scene, topKey) : null;
+      const quads = topKey && !planar ? [0, 1, 2, 3].map((q) => new Face(scene, quarter(scene, topKey, q))) : [];
       this.cols.push({
-        x, y, h, kind: t.kind, top, topKey, walls: [lip, side, lip, side].map((key) => new Face(scene, key, true, 32, 16)), side,
+        x, y, h, kind: t.kind, top, topKey, quads, walls: [lip, side, lip, side].map((key) => new Face(scene, key, true, 32, 16)), side,
         gfx: scene.add.graphics(), over: scene.add.graphics(), corners, planar,
         colour: topKey ? avgColour(scene, topKey) : 0x8a6a44,
       });
@@ -195,6 +227,22 @@ export class SwingLayer {
       // Top.
       if (c.top) {
         c.top.set(NW, NE, SW, 32, 32, d + 0.1);
+      } else if (c.quads.length) {
+        // Each quarter is a plane, so it's an affine image of its texture triangle: texel (0,0), (32,0) and (16,16).
+        const ctr = at(c.x, c.y, c.corners.ridge ? c.h : (nw + ne + se + sw) / 4);
+        // Quarter q's texture is the top rotated so its edge sits on texel row 0.
+        const ends: [Vec, Vec, number, number][] = [[NW, NE, 0, -1], [NE, SE, 1, 0], [SE, SW, 0, 1], [SW, NW, -1, 0]];
+        ends.forEach(([P, Q, nx, ny], q) => {
+          const mu = { x: (Q.x - P.x) / 32, y: (Q.y - P.y) / 32 };
+          const mv = { x: (ctr.x - P.x - 16 * mu.x) / 16, y: (ctr.y - P.y - 16 * mu.y) / 16 };
+          const f = c.quads[q]!;
+          f.set(P, { x: P.x + 32 * mu.x, y: P.y + 32 * mu.y }, { x: P.x + 32 * mv.x, y: P.y + 32 * mv.y }, 32, 32, d + 0.1);
+          // Camera-relative slope light: a quarter tilted toward screen left is a little darker.
+          const cornerH = [[nw, ne], [ne, se], [se, sw], [sw, nw]][q]!;
+          const tilted = Math.max(...cornerH) < (c.corners.ridge ? c.h : (nw + ne + se + sw) / 4) || cornerH[0] !== cornerH[1];
+          const gv = Math.round(255 * (tilted ? 0.9 + 0.1 * ((screenSide(v, nx, ny) + 1) / 2) : 1));
+          (f.img as Phaser.GameObjects.Image).setTint((gv << 16) | (gv << 8) | gv);
+        });
       } else {
         const ctr = at(c.x, c.y, c.corners.ridge ? c.h : (nw + ne + se + sw) / 4);
         const tri = (P: Vec, Q: Vec, f: number) => g.fillStyle(shade(c.colour, f), 1).fillTriangle(P.x, P.y, Q.x, Q.y, ctr.x, ctr.y);
@@ -251,11 +299,11 @@ export class SwingLayer {
 
   /** Hide everything but keep the objects, so the next swing starts without a build hitch. */
   hide(): void {
-    for (const c of this.cols) { c.top?.hide(); for (const w of c.walls) w.hide(); c.gfx.setVisible(false); c.over.setVisible(false); }
+    for (const c of this.cols) { c.top?.hide(); for (const w of [...c.walls, ...c.quads]) w.hide(); c.gfx.setVisible(false); c.over.setVisible(false); }
   }
 
   destroy(): void {
-    for (const c of this.cols) { c.top?.destroy(); for (const w of c.walls) w.destroy(); c.gfx.destroy(); c.over.destroy(); }
+    for (const c of this.cols) { c.top?.destroy(); for (const w of [...c.walls, ...c.quads]) w.destroy(); c.gfx.destroy(); c.over.destroy(); }
     this.overlay.destroy();
     this.cols = [];
   }
