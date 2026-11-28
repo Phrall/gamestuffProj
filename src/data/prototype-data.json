@@ -1,5 +1,5 @@
 {
-  "version": "1.11",
+  "version": "1.12",
   "rules": {
     "ctThreshold": 100,
     "ctAfterTurn": {
@@ -42,6 +42,7 @@
       "heightAdvantage": 2,
       "bonus": 1
     },
+    "meleeVerticalReach": 2,
     "movement": {
       "fordCost": 2,
       "dropAllowance": 1
@@ -423,16 +424,16 @@
       "B": "bridge (height 1, cost 1)"
     },
     "rows": [
-      "2 2 2 1 1 1 1 2 3 3",
-      "2 2 1 1 1 1 1 2 3 3",
-      "1 1 1 1 0 0 X 1 2 2",
-      "1 1 0 0 0 0 0 1 1 1",
+      "2 2 2 1.5 1 1 1 2 3 3",
+      "2 1.5 1 1 1 1 1 1.5 2.5 3",
+      "1.5 1 0.5 0.5 0.5 0.5 X 1 2 2.5",
+      "1 0.5 0.5 0.5 0 0 0 0.5 1.5 2",
       "W W B B W W F F W W",
       "W W B B W W F F W W",
-      "0 1 1 0 0 0 0 1 2 2",
-      "1 2 3 1 X 0 1 1 2 1",
-      "1 2 2 1 0 0 0 1 1 1",
-      "1 1 1 1 0 0 0 0 1 1"
+      "0.5 0.5 0.5 0.5 0 0 0 0.5 1.5 2",
+      "1 2 3 1 X 0.5 1 1 2 1.5",
+      "1 2 2.5 1.5 0.5 0 0 0.5 1 1",
+      "1 1.5 2 1 0.5 0 0 0 0.5 1"
     ],
     "deployZone": {
       "x": [
@@ -561,23 +562,23 @@
       "facing": "S",
       "holdUntilWithin": 6,
       "stats": {
-        "hp": 30,
-        "atk": 9,
+        "hp": 26,
+        "atk": 8,
         "mag": 2,
-        "def": 5,
+        "def": 4,
         "res": 3,
-        "spd": 6,
+        "spd": 5,
         "move": 4,
         "jump": 2,
-        "eva": 10
+        "eva": 8
       },
       "abilities": [
         "strike",
         "cleave"
       ],
       "statClass": "courtCaptain",
-      "level": 4,
-      "hitBonus": 4
+      "level": 2,
+      "hitBonus": 3
     },
     {
       "id": "spearA",
@@ -588,22 +589,22 @@
       ],
       "facing": "S",
       "stats": {
-        "hp": 26,
-        "atk": 7,
+        "hp": 28,
+        "atk": 8,
         "mag": 1,
         "def": 4,
         "res": 2,
         "spd": 5,
         "move": 4,
         "jump": 2,
-        "eva": 5
+        "eva": 7
       },
       "abilities": [
         "thrust"
       ],
       "statClass": "courtSpearman",
-      "level": 4,
-      "hitBonus": 2
+      "level": 5,
+      "hitBonus": 3
     },
     {
       "id": "spearB",
