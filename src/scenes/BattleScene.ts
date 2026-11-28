@@ -17,6 +17,7 @@ import { abilityName, abilityParams, abilityShort, bark, lookup, moraleParams, s
 import { playDialogue } from './dialogue';
 import { mulberry32 } from '../core/rng';
 import { dangerZone, type Reach } from '../core/threat';
+import { SwingLayer, type SwingHost } from './swing';
 import { SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, guiPanel, hasArt, hudImage, hudPanel, hudPlate, hudTab, setButtonState, setTabFrame, type ButtonState, type TabFrame } from '../art';
 import { abilitySound, buttonSounds, cycleVolume, initVolume, isAttack, playMusic, sfx, sting, toggleMute, volumeLabel } from '../audio';
 
@@ -105,6 +106,10 @@ const text = (scene: Phaser.Scene, x: number, y: number, s: string, size = 14, c
 const BONE_EDGE = 0xede6d3;
 /** Danger zone toggle (UX slice §1): off at launch, then kept for the session, across battles. */
 let dangerOn = false;
+/** Camera C test: animated 3D swing between the 4 views (?swing=0 turns it off; ?swingms=N sets its length). */
+const swingParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+const swingOn = swingParams.get('swing') !== '0';
+const SWING_MS = Number(swingParams.get('swingms') ?? 400);
 /** Danger hatch and boundary colour (UX slice §1). */
 const DANGER = 0xa33a26;
 
@@ -130,6 +135,10 @@ export default class BattleScene extends Phaser.Scene {
   private dangerChip: { bg: Phaser.GameObjects.Rectangle; label: Phaser.GameObjects.Text } | null = null;
   private shiftKey: Phaser.Input.Keyboard.Key | null = null;
   private views = new Map<string, UnitView>();
+  /** Camera C test: the 3D swing layer while the board turns (null at rest). */
+  private swing: SwingLayer | null = null;
+  private swingTween: Phaser.Tweens.Tween | null = null;
+  private swingPool: SwingLayer | null = null;
   private mode: Mode = { kind: 'busy' };
   private hover: Point | null = null;
   private hoverUnitId: string | null = null;
@@ -193,6 +202,8 @@ export default class BattleScene extends Phaser.Scene {
     this.drag = null;
     this.vowChoice = Object.fromEntries(setup.units.filter((u) => u.team === 'player').map((u) => [u.id, u.suggestedVow ?? null]));
     this.views.clear();
+    this.swing = null;
+    this.swingPool = null;
     this.overlays = [];
     this.buttons = [];
     this.log = [];
@@ -206,6 +217,8 @@ export default class BattleScene extends Phaser.Scene {
     this.setupCameras();
     this.drawMap();
     for (const u of this.state.units) this.views.set(u.id, this.makeUnitView(u));
+    // Camera C test: build the swing layer up front so the first turn of the board has no hitch.
+    if (this.art && swingOn) { this.swingPool = new SwingLayer(this, this.swingHost()); this.swingPool.hide(); }
     this.targetMark = this.add.graphics();
     this.hudObjs = [];
     this.overlay = [];
@@ -408,9 +421,9 @@ export default class BattleScene extends Phaser.Scene {
       this.terrain(frame, p.x, p.y, depth);
     }
     const c = tileCenter(this.iso, x, y, h);
-    if (kind === 'boulder') this.props.push(this.terrain(['boulder_a', 'boulder_b', 'boulder_c'][this.variant(x, y, 3)]!, c.x, c.y + 10, depth + 0.5, true).setData('tile', { x, y }));
+    if (kind === 'boulder') this.props.push(this.terrain(['boulder_a', 'boulder_b', 'boulder_c'][this.variant(x, y, 3)]!, c.x, c.y + 10, depth + 0.5, true).setData('tile', { x, y }).setData('dy', 10));
     const prop = this.state.map.id === 'millFord' ? MILL_FORD_PROPS[`${x},${y}`] : undefined;
-    if (prop) this.props.push(this.terrain(prop, c.x, c.y + 12, depth + 0.5, true).setData('tile', { x, y }));
+    if (prop) this.props.push(this.terrain(prop, c.x, c.y + 12, depth + 0.5, true).setData('tile', { x, y }).setData('dy', 12));
   }
 
   private makeUnitView(u: Unit): UnitView {
@@ -2081,6 +2094,7 @@ export default class BattleScene extends Phaser.Scene {
     const { width, height } = this.state.map;
     const mid = (w: number, h: number) => tileCenter(this.iso, (w - 1) / 2, (h - 1) / 2, 0);
     const before = mid(width, height);
+    const phi0 = (this.iso.rot ?? 0) * (Math.PI / 2);
     this.iso = { ...this.iso, rot: ((((this.iso.rot ?? 0) + dir) % 4) + 4) % 4 };
     const after = mid(width, height);
     this.cameras.main.scrollX += after.x - before.x;
@@ -2099,6 +2113,7 @@ export default class BattleScene extends Phaser.Scene {
     const p = this.input.activePointer;
     this.hover = this.onBoard(p) ? this.pick(this.cameras.main.getWorldPoint(p.x, p.y)) : this.hover;
     this.refresh();
+    if (this.art && swingOn) this.startSwing(phi0, phi0 + dir * (Math.PI / 2));
     // QA S3: after a turn, frame every unit inside the safe area if any went under the HUD; else keep the active unit clear.
     if (this.unitsOutOfSafe()) {
       const c = this.cameras.main;
@@ -2106,6 +2121,67 @@ export default class BattleScene extends Phaser.Scene {
       const to = this.scrollToSafe(this.frameUnits(cur));
       this.tweens.add({ targets: c, scrollX: to.x, scrollY: to.y, duration: 200, ease: 'Sine.easeInOut', onComplete: () => this.keepClear() });
     } else this.keepClear();
+  }
+
+  /**
+   * Camera C test: swing the board from yaw phi0 to phi1 as textured 3D blocks, then show the 2D atlas again.
+   * The 2D board has already been redrawn for the new view; it stays hidden until the swing lands.
+   */
+  private startSwing(phi0: number, phi1: number): void {
+    this.endSwing();
+    const { width: W, height: H } = this.state.map;
+    const mid = tileCenter(this.iso, (W - 1) / 2, (H - 1) / 2, 0);
+    if (!this.swingPool) this.swingPool = new SwingLayer(this, this.swingHost());
+    this.swing = this.swingPool;
+    this.runSwing(phi0, phi1, mid, W, H);
+  }
+
+  private swingHost(): SwingHost {
+    return {
+      map: this.state.map,
+      drawH: (p) => this.drawH(p),
+      variant: (x, y, n) => this.variant(x, y, n),
+      danger: () => {
+        const u = activeUnit(this.state);
+        return dangerOn && u && u.team === 'player' && this.mode.kind !== 'busy' && this.mode.kind !== 'deploy' ? this.danger().tiles : null;
+      },
+      hover: () => this.hover,
+      units: () => this.state.units.filter((u) => u.status !== 'lost').map((u) => ({
+        pos: u.pos,
+        down: u.status === 'downed',
+        place: (p: Vec, depth: number) => {
+          const v = this.views.get(u.id);
+          if (!v) return;
+          v.root.setPosition(p.x, p.y).setDepth(depth);
+          v.over.setPosition(p.x, p.y).setDepth(depth + 0.1);
+          v.outline.setPosition(p.x, p.y);
+          v.sigilRoot.setPosition(p.x, p.y);
+        },
+      })),
+      props: () => this.props.map((img) => ({ img, tile: img.getData('tile') as Point, dy: (img.getData('dy') as number) ?? 0 })),
+    };
+  }
+
+  private runSwing(phi0: number, phi1: number, mid: Vec, W: number, H: number): void {
+    const flat = () => {
+      for (const o of this.mapGfx) if (!this.props.includes(o as Phaser.GameObjects.Image)) o.setVisible(false);
+      for (const o of [...this.overlays, ...this.hatches, ...this.lines]) o.setVisible(false);
+    };
+    const st = { phi: phi0 };
+    const frame = () => { flat(); this.swing?.draw({ mid, phi: st.phi, cx: (W - 1) / 2, cy: (H - 1) / 2, tileW: this.iso.tileW, tileH: this.iso.tileH, step: this.iso.step }); };
+    frame();
+    this.swingTween = this.tweens.add({ targets: st, phi: phi1, duration: SWING_MS, ease: 'Sine.easeInOut', onUpdate: frame, onComplete: () => this.endSwing() });
+  }
+
+  private endSwing(): void {
+    if (!this.swing) return;
+    this.swingTween?.stop();
+    this.swingTween = null;
+    this.swing.hide();
+    this.swing = null;
+    for (const o of [...this.mapGfx, ...this.overlays, ...this.hatches, ...this.lines]) o.setVisible(true);
+    for (const u of this.state.units) this.placeUnit(u, u.pos);
+    this.refresh();
   }
 
   /** The world point currently at the safe-area centre (inverse of scrollToSafe). */
@@ -2166,6 +2242,7 @@ export default class BattleScene extends Phaser.Scene {
 
   /** Units first (their bodies stand above the terrain), then tiles front to back. */
   private pick(p: Vec): Point | null {
+    if (this.swing) return this.swing.pick(p);
     const units = this.state.units.filter((u) => u.status !== 'lost').sort((a, b) => depthOf(this.iso, b.pos.x, b.pos.y) - depthOf(this.iso, a.pos.x, a.pos.y));
     for (const u of units) {
       const c = tileCenter(this.iso, u.pos.x, u.pos.y, this.drawH(u.pos));

@@ -1,0 +1,246 @@
+// Camera C test (Nov 28): the board drawn as textured 3D blocks while it swings between the 4 rest views.
+// At rest the 2D atlas is shown as before; this layer only exists for the ~0.4 s of a turn.
+// Faces are textured with Phaser images through a 2x2 affine (SVD into container rotate/scale + image rotate),
+// so no 3D library is needed. Non-planar ramp tops are flat-shaded triangles.
+
+import Phaser from 'phaser';
+import type { GridMap, Point } from '../core/types';
+import { tileAt } from '../core/grid';
+import type { Vec } from '../render/iso';
+import { cornerHeights, facesViewer, inPoly, screenSide, swingDepth, swingPoint, swingSilhouette, type SwingView } from '../render/swing';
+
+const kitFiles = import.meta.glob('../../assets/art/kit3d/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+
+export function preloadKit3d(scene: Phaser.Scene): void {
+  for (const [p, u] of Object.entries(kitFiles)) {
+    const name = p.split('/').pop()!.replace('.png', '');
+    scene.load.image(`k3_${name}`, u);
+  }
+}
+
+/** Art kit3d.json: camera-relative light. Albedo is Yar's left face; the right face is 1.296x brighter. */
+const LIGHT_RIGHT = 1.296;
+const BASE = -2;
+
+/** M = R(phi) diag(sx, sy) R(theta) for M = [[a, b], [c, d]] (x column (a, c), y column (b, d)). */
+function svd2(a: number, b: number, c: number, d: number): { phi: number; sx: number; sy: number; theta: number } {
+  const E = (a + d) / 2, F = (a - d) / 2, G = (c + b) / 2, H = (c - b) / 2;
+  const Q = Math.hypot(E, H), R = Math.hypot(F, G);
+  const a1 = Math.atan2(G, F), a2 = Math.atan2(H, E);
+  return { phi: (a2 + a1) / 2, sx: Q + R, sy: Q - R, theta: (a2 - a1) / 2 };
+}
+
+/** One textured parallelogram: texel (0,0) at A, texel (w,0) at B, texel (0,h) at D. */
+class Face {
+  readonly outer: Phaser.GameObjects.Container;
+  readonly img: Phaser.GameObjects.Image | Phaser.GameObjects.TileSprite;
+  constructor(scene: Phaser.Scene, key: string, tile = false, tw = 32, th = 32) {
+    this.img = tile ? scene.add.tileSprite(0, 0, tw, th, key).setOrigin(0) : scene.add.image(0, 0, key).setOrigin(0);
+    this.outer = scene.add.container(0, 0, [this.img]);
+  }
+  set(A: Vec, B: Vec, D: Vec, w: number, h: number, depth: number): void {
+    const s = svd2((B.x - A.x) / w, (D.x - A.x) / h, (B.y - A.y) / w, (D.y - A.y) / h);
+    this.outer.setPosition(A.x, A.y).setRotation(s.phi).setScale(s.sx, s.sy).setDepth(depth).setVisible(true);
+    this.img.setRotation(s.theta);
+  }
+  hide(): void { this.outer.setVisible(false); }
+  destroy(): void { this.outer.destroy(); }
+}
+
+interface Col {
+  x: number; y: number; h: number; kind: string;
+  top: Face | null; topKey: string;
+  walls: Face[]; side: string;
+  gfx: Phaser.GameObjects.Graphics;
+  over: Phaser.GameObjects.Graphics;
+  corners: { nw: number; ne: number; se: number; sw: number; ridge: boolean };
+  planar: boolean;
+  colour: number;
+}
+
+export interface SwingHost {
+  map: GridMap;
+  drawH(p: Point): number;
+  variant(x: number, y: number, n: number): number;
+  /** Tiles to tint as danger, or null when the zone is off. */
+  danger(): Point[] | null;
+  hover(): Point | null;
+  units(): { pos: Point; down: boolean; place(p: Vec, depth: number): void }[];
+  props(): { img: Phaser.GameObjects.Image; tile: Point; dy: number }[];
+}
+
+const avgCache = new Map<string, number>();
+function avgColour(scene: Phaser.Scene, key: string): number {
+  const hit = avgCache.get(key);
+  if (hit !== undefined) return hit;
+  const src = scene.textures.get(key).getSourceImage() as HTMLImageElement;
+  const cv = document.createElement('canvas');
+  cv.width = src.width; cv.height = src.height;
+  const cx = cv.getContext('2d')!;
+  cx.drawImage(src, 0, 0);
+  const d = cx.getImageData(0, 0, cv.width, cv.height).data;
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3]! > 0) { r += d[i]!; g += d[i + 1]!; b += d[i + 2]!; n++; }
+  const c = n ? (Math.round(r / n) << 16) | (Math.round(g / n) << 8) | Math.round(b / n) : 0x808080;
+  avgCache.set(key, c);
+  return c;
+}
+
+/** A bright copy of a side albedo (x1.296), so the camera-relative factor can be applied as a tint <= 1. */
+function brightSide(scene: Phaser.Scene, key: string): string {
+  const out = `${key}_b`;
+  if (scene.textures.exists(out)) return out;
+  const src = scene.textures.get(key).getSourceImage() as HTMLImageElement;
+  const ct = scene.textures.createCanvas(out, src.width, src.height)!;
+  const cx = ct.getContext();
+  cx.drawImage(src, 0, 0);
+  const img = cx.getImageData(0, 0, src.width, src.height);
+  for (let i = 0; i < img.data.length; i += 4) for (let k = 0; k < 3; k++) img.data[i + k] = Math.min(255, Math.round(img.data[i + k]! * LIGHT_RIGHT));
+  cx.putImageData(img, 0, 0);
+  ct.refresh();
+  ct.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  return out;
+}
+
+function shade(c: number, f: number): number {
+  const ch = (s: number) => Math.min(255, Math.round(((c >> s) & 255) * f));
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
+export class SwingLayer {
+  private cols: Col[] = [];
+  private view!: SwingView;
+  private overlay: Phaser.GameObjects.Graphics;
+
+  constructor(scene: Phaser.Scene, private host: SwingHost) {
+    const { map } = host;
+    for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+      const t = tileAt(map, { x, y })!;
+      const h = host.drawH({ x, y });
+      const water = t.kind === 'water' || t.kind === 'ford';
+      const rock = t.kind === 'wall';
+      const topKey = water ? 'k3_top_water' : t.bridge ? '' : rock ? `k3_top_rock_${String(host.variant(x, y, 9)).padStart(2, '0')}` : `k3_top_grass_${String(host.variant(x, y, 19)).padStart(2, '0')}`;
+      const side = brightSide(scene, rock ? 'k3_side_rock_00_albedo' : 'k3_side_dirt_albedo');
+      const low = (dx: number, dy: number) => {
+        const n = tileAt(map, { x: x + dx, y: y + dy });
+        return !!n && !water && n.kind !== 'water' && n.kind !== 'ford' && Math.abs(t.height - 0.5 - n.height) < 1e-6;
+      };
+      const corners = water || t.bridge ? cornerHeights(h, false, false, false, false) : cornerHeights(h, low(0, -1), low(1, 0), low(0, 1), low(-1, 0));
+      const lows = [corners.nw, corners.ne, corners.se, corners.sw].filter((c) => c < h).length;
+      // One low side (two low corners on one edge) is a plane; anything else is drawn as triangles.
+      const planar = !corners.ridge && (lows === 0 || lows === 2);
+      const top = topKey && planar ? new Face(scene, topKey) : null;
+      this.cols.push({
+        x, y, h, kind: t.kind, top, topKey, walls: [new Face(scene, side, true, 32, 16), new Face(scene, side, true, 32, 16)], side,
+        gfx: scene.add.graphics(), over: scene.add.graphics(), corners, planar,
+        colour: topKey ? avgColour(scene, topKey) : 0x8a6a44,
+      });
+    }
+    this.overlay = scene.add.graphics();
+  }
+
+  /** Board yaw and the map-centre anchor for this frame. */
+  draw(view: SwingView): void {
+    this.view = view;
+    const v = view;
+    const { map } = this.host;
+    const danger = this.host.danger();
+    const dz = new Set((danger ?? []).map((p) => `${p.x},${p.y}`));
+    const hov = this.host.hover();
+    this.overlay.clear();
+    const at = (x: number, y: number, h: number) => swingPoint(v, x, y, h);
+    for (const c of this.cols) {
+      const d = swingDepth(v, c.x, c.y) * 10;
+      const { nw, ne, se, sw } = c.corners;
+      const NW = at(c.x - 0.5, c.y - 0.5, nw), NE = at(c.x + 0.5, c.y - 0.5, ne), SE = at(c.x + 0.5, c.y + 0.5, se), SW = at(c.x - 0.5, c.y + 0.5, sw);
+      const g = c.gfx.clear().setDepth(d + 0.05).setVisible(true);
+      // Walls: the two edges whose outward normal faces the viewer, from the ground below up to the lower top corner.
+      const x0 = c.x - 0.5, x1 = c.x + 0.5, y0 = c.y - 0.5, y1 = c.y + 0.5;
+      // [normal x, normal y, end 1 (x, y, corner height), end 2 (x, y, corner height)]
+      const edges: [number, number, number, number, number, number, number, number][] = [
+        [0, -1, x0, y0, nw, x1, y0, ne],
+        [1, 0, x1, y0, ne, x1, y1, se],
+        [0, 1, x1, y1, se, x0, y1, sw],
+        [-1, 0, x0, y1, sw, x0, y0, nw],
+      ];
+      let wi = 0;
+      for (const [nx, ny, ax, ay, ha, bx, by, hb] of edges) {
+        if (facesViewer(v, nx, ny) <= 1e-3 || wi > 1) continue;
+        const f = c.walls[wi++]!;
+        const nb = tileAt(map, { x: c.x + nx, y: c.y + ny });
+        const bottom = nb ? Math.max(BASE, this.host.drawH({ x: c.x + nx, y: c.y + ny }) - 0.5) : BASE;
+        const wallTop = Math.min(ha, hb);
+        if (wallTop <= bottom || c.kind === 'water' || c.kind === 'ford') { f.hide(); continue; }
+        const A = at(ax, ay, wallTop), B = at(bx, by, wallTop), D = at(ax, ay, wallTop - 1);
+        const tile = f.img as Phaser.GameObjects.TileSprite;
+        tile.setSize(32, Math.max(1, Math.round((wallTop - bottom) * 16)));
+        f.set(A, B, D, 32, 16, d);
+        // Camera-relative light (Art kit3d.json): left face 1.0, right face 1.296, blended by yaw.
+        const k = (1 + ((screenSide(v, nx, ny) + 1) / 2) * (LIGHT_RIGHT - 1)) / LIGHT_RIGHT;
+        const gv = Math.round(255 * k);
+        tile.setTint((gv << 16) | (gv << 8) | gv);
+        // Sloped top edge: fill the wedge between the wall top and the higher corner.
+        if (ha !== hb) {
+          const P = ha > hb ? at(ax, ay, ha) : at(bx, by, hb);
+          g.fillStyle(shade(0x5a3e26, k * LIGHT_RIGHT), 1).fillTriangle(A.x, A.y, B.x, B.y, P.x, P.y);
+        }
+      }
+      for (; wi < 2; wi++) c.walls[wi]!.hide();
+      // Top.
+      if (c.top) {
+        c.top.set(NW, NE, SW, 32, 32, d + 0.1);
+      } else {
+        const ctr = at(c.x, c.y, c.corners.ridge ? c.h : (nw + ne + se + sw) / 4);
+        const tri = (P: Vec, Q: Vec, f: number) => g.fillStyle(shade(c.colour, f), 1).fillTriangle(P.x, P.y, Q.x, Q.y, ctr.x, ctr.y);
+        tri(NW, NE, 0.95); tri(NE, SE, 1.05); tri(SE, SW, 1.0); tri(SW, NW, 0.9);
+        g.setDepth(d + 0.1);
+      }
+      const k = `${c.x},${c.y}`;
+      // Overlays sit on the tile's own top, under anything nearer the viewer (same layer order as at rest).
+      const o = c.over.clear().setDepth(d + 0.2).setVisible(true);
+      if (dz.has(k)) o.fillStyle(0xc0392b, 0.45).fillPoints([NW, NE, SE, SW], true).lineStyle(1, 0x7a1f16, 0.8).strokePoints([NW, NE, SE, SW], true);
+      if (hov && hov.x === c.x && hov.y === c.y) o.lineStyle(2, 0xf2d16b, 1).strokePoints([NW, NE, SE, SW], true);
+    }
+    // Overlays sit above every top in this test; the real build would interleave them per tile.
+    this.overlay.setDepth(890);
+    for (const pr of this.host.props()) {
+      const p = at(pr.tile.x, pr.tile.y, this.host.drawH(pr.tile));
+      pr.img.setPosition(p.x, p.y + pr.dy).setDepth(swingDepth(v, pr.tile.x, pr.tile.y) * 10 + 0.5);
+    }
+    for (const u of this.host.units()) {
+      const c = this.cols[u.pos.y * map.width + u.pos.x]!;
+      const { nw, ne, se, sw } = c.corners;
+      const feet = c.corners.ridge ? c.h : Math.min(c.h, (nw + ne + se + sw) / 4);
+      u.place(at(u.pos.x, u.pos.y, feet), swingDepth(v, u.pos.x, u.pos.y) * 10 + 5);
+    }
+  }
+
+  /** Tile under a world point while swinging: units first (32x56 box), then tops, nearest first. */
+  pick(p: Vec): Point | null {
+    const v = this.view;
+    if (!v) return null;
+    const at = (x: number, y: number, h: number) => swingPoint(v, x, y, h);
+    const units = this.host.units().slice().sort((a, b) => swingDepth(v, b.pos.x, b.pos.y) - swingDepth(v, a.pos.x, a.pos.y));
+    for (const u of units) {
+      const c = at(u.pos.x, u.pos.y, this.host.drawH(u.pos));
+      const top = u.down ? c.y - 14 : c.y - 54;
+      if (Math.abs(p.x - c.x) <= 16 && p.y >= top && p.y <= c.y + 2) return { ...u.pos };
+    }
+    const cols = this.cols.slice().sort((a, b) => swingDepth(v, b.x, b.y) - swingDepth(v, a.x, a.y));
+    for (const c of cols) {
+      if (inPoly(p, swingSilhouette(v, c.x, c.y, c.h, c.corners))) return { x: c.x, y: c.y };
+    }
+    return null;
+  }
+
+  /** Hide everything but keep the objects, so the next swing starts without a build hitch. */
+  hide(): void {
+    for (const c of this.cols) { c.top?.hide(); for (const w of c.walls) w.hide(); c.gfx.setVisible(false); c.over.setVisible(false); }
+  }
+
+  destroy(): void {
+    for (const c of this.cols) { c.top?.destroy(); for (const w of c.walls) w.destroy(); c.gfx.destroy(); c.over.destroy(); }
+    this.overlay.destroy();
+    this.cols = [];
+  }
+}
