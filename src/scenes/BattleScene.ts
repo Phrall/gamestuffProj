@@ -9,7 +9,7 @@ import { effectiveStats, teamMorale } from '../core/stats';
 import { forecast } from '../core/timeline';
 import { bulwarkReach, swearVow, vowDef } from '../core/vows';
 import { movePreview, type MovePreview, type Threat } from '../core/movePreview';
-import type { ActionPreview, BattleEvent, Facing, Point, Unit, VowId } from '../core/types';
+import type { ActionPreview, BattleEvent, Facing, Point, Tile, Unit, VowId } from '../core/types';
 import { depthOf, pickTile, screenDir, tileCenter, topDiamond, viewDir, type IsoConfig, type Vec } from '../render/iso';
 import { COLORS, FACTION, FONT, MARK } from './theme';
 import { LP, RESCALE, canvasSize, fitCamera, layoutScale, layoutSize, mapHome, mapZooms, screenLp } from '../view';
@@ -18,7 +18,7 @@ import { playDialogue } from './dialogue';
 import { mulberry32 } from '../core/rng';
 import { dangerZone, type Reach } from '../core/threat';
 import { SwingLayer, type SwingHost } from './swing';
-import { SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, guiPanel, hasArt, hudImage, hudPanel, hudPlate, hudTab, setButtonState, setTabFrame, type ButtonState, type TabFrame } from '../art';
+import { HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, guiPanel, hasArt, hudImage, hudPanel, hudPlate, hudTab, setButtonState, setTabFrame, type ButtonState, type TabFrame } from '../art';
 import { abilitySound, buttonSounds, cycleVolume, initVolume, isAttack, playMusic, sfx, sting, toggleMute, volumeLabel } from '../audio';
 
 type Mode =
@@ -117,6 +117,17 @@ const DANGER = 0xa33a26;
 const RANGE = { move: 0x9fc3d6, attack: 0xc0533f, area: 0xe0876a } as const;
 
 /** Mill Ford decoration (Art's README, Director ruling): tall props stay off deploy tiles and main paths. Props don't block anything. */
+/**
+ * Art's height64 README: which tiles draw as stairs (logical side they descend toward) or flat stone steps.
+ * Everything else picks its shape from the heights (a side is low when the ground there is half a step lower).
+ */
+const STEPS: Record<string, Record<string, 'N' | 'E' | 'S' | 'W' | 'stone'>> = {
+  millFord: { '2,7': 'S', '2,8': 'S' },
+  saltmarshChapel: { '7,2': 'N', '7,3': 'N', '7,4': 'N', '7,5': 'N', '2,4': 'stone', '5,7': 'stone' },
+  ashfordGreen: { '4,3': 'stone', '5,3': 'stone', '4,6': 'stone', '5,6': 'stone' },
+};
+const LOGICAL: Record<'N' | 'E' | 'S' | 'W', Vec> = { N: { x: 0, y: -1 }, E: { x: 1, y: 0 }, S: { x: 0, y: 1 }, W: { x: -1, y: 0 } };
+
 const MILL_FORD_PROPS: Record<string, string> = {
   '0,0': 'pine_a', '9,9': 'pine_a', '9,0': 'pine_b', '0,1': 'pine_b',
   '0,3': 'reeds_a', '9,3': 'reeds_b', '0,6': 'reeds_c', '9,6': 'reeds_b',
@@ -371,6 +382,13 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   private art = false;
+  /** Height v2: px a unit stands below its tile's standing height on that view's shape (Art's feetDy). */
+  private feet = new Map<string, number>();
+  private heightFrame(name: string): string | undefined { return this.textures.get(HEIGHTS).has(name) ? name : undefined; }
+  private frameFeet(name: string): number {
+    const f = this.textures.get(HEIGHTS).get(name) as Phaser.Textures.Frame & { customData?: { feetDy?: number } };
+    return f?.customData?.feetDy ?? 0;
+  }
   /** Token height above the tile centre, HP bar included: gray-box token 47 px, 2x sprite 62 px. */
   private get tokenH(): number { return this.art ? 62 : 47; }
   /**
@@ -380,14 +398,29 @@ export default class BattleScene extends Phaser.Scene {
   private drawH(p: Point): number {
     const t = tileAt(this.state.map, p);
     if (!t) return 0;
-    if (!this.art || t.bridge) return t.height;
-    return t.kind === 'water' ? -1 : t.kind === 'ford' ? -14 / this.iso.step : t.height;
+    const feet = (this.feet.get(`${p.x},${p.y}`) ?? 0) / this.iso.step;
+    if (!this.art) return t.height;
+    if (t.bridge) return t.height - feet;
+    return t.kind === 'water' ? -1 : t.kind === 'ford' ? -14 / this.iso.step : t.height - feet;
   }
 
   /** Stable variant pick from the world tile (rotation doesn't reshuffle the grass). */
   private variant(x: number, y: number, n: number): number { return (x * 7 + y * 3) % n; }
 
   /** Foam bits in screen space after rotation (Art README): 1 NW, 2 NE, 4 SE, 8 SW, set where land borders the water. */
+  /** Screen side bit (NW 1, NE 2, SE 4, SW 8) of a logical grid direction in the current view. */
+  private screenBit(d: Vec): number {
+    const s = screenDir(this.iso, d);
+    return s.y < 0 ? (s.x < 0 ? 1 : 2) : s.x > 0 ? 4 : 8;
+  }
+
+  /** Screen bits of the sides whose neighbour passes the test. */
+  private sideBits(x: number, y: number, test: (n: Tile | undefined) => boolean): number {
+    let m = 0;
+    for (const d of Object.values(LOGICAL)) if (test(tileAt(this.state.map, { x: x + d.x, y: y + d.y }))) m |= this.screenBit(d);
+    return m;
+  }
+
   private foamMask(x: number, y: number): number {
     let mask = 0;
     for (const d of [{ x: -1, y: 0 }, { x: 1, y: 0 }, { x: 0, y: -1 }, { x: 0, y: 1 }]) {
@@ -400,8 +433,8 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   /** One Mill Ford atlas frame with its top vertex (slabs) or bottom centre (props) at a point. */
-  private terrain(frame: string, x: number, y: number, depth: number, prop = false): Phaser.GameObjects.Image {
-    const img = this.add.image(x, y, TERRAIN, frame).setOrigin(0.5, prop ? 1 : 0).setDepth(depth);
+  private terrain(frame: string, x: number, y: number, depth: number, prop = false, atlas = TERRAIN): Phaser.GameObjects.Image {
+    const img = this.add.image(x, y, atlas, frame).setOrigin(0.5, prop ? 1 : 0).setDepth(depth);
     this.mapGfx.push(img);
     return img;
   }
@@ -418,20 +451,49 @@ export default class BattleScene extends Phaser.Scene {
       const w = top(-1);
       this.terrain(frame, w.x, w.y, depth);
       if (kind === 'bridge') {
-        // The deck runs along the crossing; at 90 and 270 degrees the grid axes swap on screen.
-        const land = (dx: number, dy: number) => { const t = tileAt(this.state.map, { x: x + dx, y: y + dy }); return !!t && t.kind !== 'water' && !t.bridge; };
-        const alongY = !(land(1, 0) || land(-1, 0)) || land(0, 1) || land(0, -1);
-        const rot = (this.iso.rot ?? 0) % 2;
+        // Height v2 (Art height64): the deck axis is the screen axis of logical y; ends half a step above the bank ramp down.
+        const axis = [2, 8].includes(this.screenBit(LOGICAL.N)) ? 'v' : 'u';
+        const lo = this.sideBits(x, y, (n) => !!n && !n.bridge && n.kind !== 'water' && n.kind !== 'ford' && n.height === h - 0.5);
+        const name = this.heightFrame(`bridge_${axis}_r${String(lo).padStart(2, '0')}`) ?? `bridge_${axis}`;
         const b = top(h);
-        this.terrain((alongY ? rot === 0 : rot === 1) ? 'bridge_y' : 'bridge_x', b.x, b.y, depth + 0.2);
+        this.terrain(name, b.x, b.y, depth + 0.2, false, HEIGHTS);
+        this.feet.set(`${x},${y}`, this.frameFeet(name));
       }
       return;
     }
-    for (let lv = -1; lv <= h; lv++) {
+    // Height v2 (Art height64 README, preview_v2.py): pick the shape from the heights and the view.
+    const wet = (n: Tile | undefined) => !!n && (n.kind === 'water' || n.kind === 'ford' || !!n.bridge);
+    const frac = h % 1 !== 0;
+    const low = kind === 'boulder' ? 0 : this.sideBits(x, y, (n) => !!n && !wet(n) && n.height === h - 0.5);
+    const km = kind === 'boulder' ? 0 : this.sideBits(x, y, wet);
+    const m = low | km;
+    const step = STEPS[this.state.map.id]?.[`${x},${y}`];
+    const shaped = frac || m !== 0 || !!step;
+    const B = frac ? Math.floor(h) : shaped ? h - 1 : h;
+    const wetf = km & 12;
+    const slabWet = wetf ? `slab_wet_${String(wetf).padStart(2, '0')}` : null;
+    for (let lv = -1; lv <= B; lv++) {
       const p = top(lv);
-      const frame = lv < h ? 'ground_plain' : `ground_${String(this.variant(x, y, 19)).padStart(2, '0')}`;
+      if (slabWet && lv <= B) { this.terrain(slabWet, p.x, p.y, depth, false, HEIGHTS); continue; }
+      const frame = lv < Math.floor(h) || (shaped && lv === B && !frac) ? 'ground_plain' : `ground_${String(this.variant(x, y, 19)).padStart(2, '0')}`;
       this.terrain(frame, p.x, p.y, depth);
     }
+    let feet = 0;
+    if (shaped) {
+      const fam = frac ? 'lo' : 'hi';
+      const mm = String(m).padStart(2, '0');
+      let name: string | undefined;
+      if (step === 'stone') name = `stone_${fam}`;
+      else if (step) name = `stairs_${fam}_${String(this.screenBit(LOGICAL[step])).padStart(2, '0')}`;
+      else if (kind === 'boulder') name = frac ? 'lo_00' : undefined;
+      else name = (km ? this.heightFrame(`${fam}_${mm}_k${String(km).padStart(2, '0')}`) : undefined) ?? this.heightFrame(`${fam}_${mm}`) ?? `${fam}_00`;
+      if (name && this.heightFrame(name)) {
+        const p = top(B + 1);
+        this.terrain(name, p.x, p.y, depth, false, HEIGHTS);
+        feet = this.frameFeet(name);
+      }
+    }
+    this.feet.set(`${x},${y}`, feet);
     const c = tileCenter(this.iso, x, y, h);
     if (kind === 'boulder') this.props.push(this.terrain(['boulder_a', 'boulder_b', 'boulder_c'][this.variant(x, y, 3)]!, c.x, c.y + 10, depth + 0.5, true).setData('tile', { x, y }).setData('dy', 10));
     const prop = this.state.map.id === 'millFord' ? MILL_FORD_PROPS[`${x},${y}`] : undefined;

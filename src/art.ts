@@ -20,6 +20,8 @@ const bcUrl = (file: string): string => {
   return hit[1];
 };
 export const TERRAIN = 'millford64';
+/** Art's height v2 tiles (half steps, ramps, banks, stairs, bridge ramps), placed like millford64 slabs. */
+export const HEIGHTS = 'height64';
 export const UNITS48 = 'units48';
 export const SIGILS = 'sigils26';
 
@@ -37,6 +39,7 @@ export function preloadArt(scene: Phaser.Scene): void {
   for (const w of WEAPONS) for (const f of FACES) scene.load.spritesheet(`weapon-${w}${f}`, url(`weapon-${w}${f}`), { frameWidth: 48, frameHeight: 48 });
   scene.load.spritesheet('tileset', url('tileset'), { frameWidth: 32, frameHeight: 32 });
   scene.load.atlas(TERRAIN, bcUrl('millford64.png'), bcUrl('millford64.json'));
+  scene.load.atlas(HEIGHTS, bcUrl('height64.png'), bcUrl('height64.json'));
   scene.load.atlas(UNITS48, bcUrl('units48.png'), bcUrl('units48.json'));
   scene.load.atlas(SIGILS, bcUrl('sigils26.png'), bcUrl('sigils26.json'));
   scene.load.image('bow', url('bow'));
