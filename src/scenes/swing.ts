@@ -119,8 +119,11 @@ export class SwingLayer {
       const h = host.drawH({ x, y });
       const water = t.kind === 'water' || t.kind === 'ford';
       const rock = t.kind === 'wall';
-      const topKey = water ? 'k3_top_water' : t.bridge ? '' : rock ? `k3_top_rock_${String(host.variant(x, y, 9)).padStart(2, '0')}` : `k3_top_grass_${String(host.variant(x, y, 19)).padStart(2, '0')}`;
-      const side = brightSide(scene, rock ? 'k3_side_rock_00_albedo' : 'k3_side_dirt_albedo');
+      const topKey = water ? 'k3_top_water' : t.bridge ? 'k3_top_wood_planks' : rock ? `k3_top_rock_${String(host.variant(x, y, 9)).padStart(2, '0')}` : `k3_top_grass_${String(host.variant(x, y, 19)).padStart(2, '0')}`;
+      // Art kit v2: the lip (grass edge) texture on the top level only, the plain albedo on every level below.
+      const sideKey = rock ? `k3_side_rock_${String(host.variant(x, y, 9)).padStart(2, '0')}` : 'k3_side_dirt';
+      const side = brightSide(scene, `${sideKey}_albedo`);
+      const lip = brightSide(scene, `${sideKey}_lip_albedo`);
       const low = (dx: number, dy: number) => {
         const n = tileAt(map, { x: x + dx, y: y + dy });
         return !!n && !water && n.kind !== 'water' && n.kind !== 'ford' && Math.abs(t.height - 0.5 - n.height) < 1e-6;
@@ -131,7 +134,7 @@ export class SwingLayer {
       const planar = !corners.ridge && (lows === 0 || lows === 2);
       const top = topKey && planar ? new Face(scene, topKey) : null;
       this.cols.push({
-        x, y, h, kind: t.kind, top, topKey, walls: [new Face(scene, side, true, 32, 16), new Face(scene, side, true, 32, 16)], side,
+        x, y, h, kind: t.kind, top, topKey, walls: [lip, side, lip, side].map((key) => new Face(scene, key, true, 32, 16)), side,
         gfx: scene.add.graphics(), over: scene.add.graphics(), corners, planar,
         colour: topKey ? avgColour(scene, topKey) : 0x8a6a44,
       });
@@ -166,26 +169,32 @@ export class SwingLayer {
       let wi = 0;
       for (const [nx, ny, ax, ay, ha, bx, by, hb] of edges) {
         if (facesViewer(v, nx, ny) <= 1e-3 || wi > 1) continue;
-        const f = c.walls[wi++]!;
+        const f = c.walls[2 * wi]!, body = c.walls[2 * wi + 1]!;
+        wi++;
         const nb = tileAt(map, { x: c.x + nx, y: c.y + ny });
         const bottom = nb ? Math.max(BASE, this.host.drawH({ x: c.x + nx, y: c.y + ny }) - 0.5) : BASE;
         const wallTop = Math.min(ha, hb);
-        if (wallTop <= bottom || c.kind === 'water' || c.kind === 'ford') { f.hide(); continue; }
-        const A = at(ax, ay, wallTop), B = at(bx, by, wallTop), D = at(ax, ay, wallTop - 1);
-        const tile = f.img as Phaser.GameObjects.TileSprite;
-        tile.setSize(32, Math.max(1, Math.round((wallTop - bottom) * 16)));
-        f.set(A, B, D, 32, 16, d);
+        if (wallTop <= bottom || c.kind === 'water' || c.kind === 'ford') { f.hide(); body.hide(); continue; }
         // Camera-relative light (Art kit3d.json): left face 1.0, right face 1.296, blended by yaw.
         const k = (1 + ((screenSide(v, nx, ny) + 1) / 2) * (LIGHT_RIGHT - 1)) / LIGHT_RIGHT;
         const gv = Math.round(255 * k);
-        tile.setTint((gv << 16) | (gv << 8) | gv);
+        const levels = wallTop - bottom;
+        const lipTile = f.img as Phaser.GameObjects.TileSprite;
+        lipTile.setSize(32, Math.max(1, Math.round(Math.min(1, levels) * 16))).setTint((gv << 16) | (gv << 8) | gv);
+        f.set(at(ax, ay, wallTop), at(bx, by, wallTop), at(ax, ay, wallTop - 1), 32, 16, d);
+        if (levels > 1) {
+          const bodyTile = body.img as Phaser.GameObjects.TileSprite;
+          bodyTile.setSize(32, Math.max(1, Math.round((levels - 1) * 16))).setTint((gv << 16) | (gv << 8) | gv);
+          body.set(at(ax, ay, wallTop - 1), at(bx, by, wallTop - 1), at(ax, ay, wallTop - 2), 32, 16, d);
+        } else body.hide();
+        const A = at(ax, ay, wallTop), B = at(bx, by, wallTop);
         // Sloped top edge: fill the wedge between the wall top and the higher corner.
         if (ha !== hb) {
           const P = ha > hb ? at(ax, ay, ha) : at(bx, by, hb);
           g.fillStyle(shade(0x5a3e26, k * LIGHT_RIGHT), 1).fillTriangle(A.x, A.y, B.x, B.y, P.x, P.y);
         }
       }
-      for (; wi < 2; wi++) c.walls[wi]!.hide();
+      for (; wi < 2; wi++) { c.walls[2 * wi]!.hide(); c.walls[2 * wi + 1]!.hide(); }
       // Top.
       if (c.top) {
         c.top.set(NW, NE, SW, 32, 32, d + 0.1);
@@ -198,7 +207,17 @@ export class SwingLayer {
       const k = `${c.x},${c.y}`;
       // Overlays sit on the tile's own top, under anything nearer the viewer (same layer order as at rest).
       const o = c.over.clear().setDepth(d + 0.2).setVisible(true);
-      if (dz.has(k)) o.fillStyle(0xc0392b, 0.45).fillPoints([NW, NE, SE, SW], true).lineStyle(1, 0x7a1f16, 0.8).strokePoints([NW, NE, SE, SW], true);
+      if (dz.has(k)) {
+        // Danger hatch (same idea as the 2D layer): diagonal strokes across the top, so it doesn't read as a terrain colour.
+        o.fillStyle(0xc0392b, 0.12).fillPoints([NW, NE, SE, SW], true).lineStyle(1, 0xc0392b, 0.85);
+        const lerp = (P: Vec, Q: Vec, t: number) => ({ x: P.x + (Q.x - P.x) * t, y: P.y + (Q.y - P.y) * t });
+        for (let i = 1; i < 6; i++) {
+          const t = i / 6;
+          const P = t <= 0.5 ? lerp(NW, NE, t * 2) : lerp(NE, SE, t * 2 - 1);
+          const Q = t <= 0.5 ? lerp(NW, SW, t * 2) : lerp(SW, SE, t * 2 - 1);
+          o.lineBetween(P.x, P.y, Q.x, Q.y);
+        }
+      }
       if (hov && hov.x === c.x && hov.y === c.y) o.lineStyle(2, 0xf2d16b, 1).strokePoints([NW, NE, SE, SW], true);
     }
     // Overlays sit above every top in this test; the real build would interleave them per tile.

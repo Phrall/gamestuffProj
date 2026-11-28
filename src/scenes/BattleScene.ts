@@ -217,6 +217,18 @@ export default class BattleScene extends Phaser.Scene {
     this.setupCameras();
     this.drawMap();
     for (const u of this.state.units) this.views.set(u.id, this.makeUnitView(u));
+    // Camera C test: ?fps=1 shows the frame rate and the slowest frame of the last second (for checking on a real GPU).
+    if (swingParams.get('fps') === '1') {
+      const label = text(this, 8, 112, '', 12, '#f2d16b').setScrollFactor(0).setDepth(5000);
+      const frames: number[] = [];
+      let last = performance.now();
+      this.events.on('postupdate', () => { const now = performance.now(); frames.push(now - last); last = now; if (frames.length > 120) frames.shift(); });
+      this.time.addEvent({ delay: 250, loop: true, callback: () => {
+        const recent = frames.slice(-60);
+        const worst = recent.length ? Math.max(...recent) : 0;
+        label.setText(`${Math.round(this.game.loop.actualFps)} fps · worst ${worst.toFixed(0)} ms${this.swing ? ' · swinging' : ''}`);
+      } });
+    }
     // Camera C test: build the swing layer up front so the first turn of the board has no hitch.
     if (this.art && swingOn) { this.swingPool = new SwingLayer(this, this.swingHost()); this.swingPool.hide(); }
     this.targetMark = this.add.graphics();
