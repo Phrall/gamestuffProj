@@ -28,7 +28,7 @@ describe('stats from class, level, attributes and gear (§19)', () => {
   it('battle start uses the derived stats', () => {
     const s = createBattle(millFordSetup(), 1);
     expect(getUnit(s, 'spearB').hp).toBe(26); // v1.9: level 4
-    expect(getUnit(s, 'spearA').hp).toBe(26);
+    expect(getUnit(s, 'spearA').hp).toBe(28); // v1.12: level 5
     expect(getUnit(s, 'archerA').base.eva).toBe(17); // v1.10: level 5
     expect(getUnit(s, 'archerA').hp).toBe(24);
     expect(getUnit(s, 'calla').base.eva).toBe(6);
@@ -38,13 +38,13 @@ describe('stats from class, level, attributes and gear (§19)', () => {
     const s = createBattle(millFordSetup(), 1);
     const spear = getUnit(s, 'spearA');
     const maren = getUnit(s, 'maren');
-    // Stand the spearman behind Maren on level ground: back attack ignores Eva, so hit = 86 + 2.
+    // Stand the spearman behind Maren on level ground: back attack ignores Eva, so hit = 86 + 3 (v1.12).
     spear.pos = { x: 4, y: 9 };
     maren.pos = { x: 4, y: 8 };
     maren.facing = 'N';
     const v = previewAction(s, spear, 'thrust', maren.pos).victims.find((x) => x.unitId === 'maren')!;
     expect(v.side).toBe('back');
     expect(v.heightDiff).toBe(0);
-    expect(v.hit).toBe(86 + 2);
+    expect(v.hit).toBe(86 + 3);
   });
 });

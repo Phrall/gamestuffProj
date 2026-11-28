@@ -23,7 +23,8 @@ export function stepCost(state: BattleState, unit: Unit, a: Point, b: Point): nu
   if (-dh > s.jump + RULES.movement.dropAllowance) return null;
   if (to!.kind === 'ford') return RULES.movement.fordCost;
   if (to!.kind === 'marsh') return MARSH_COST;
-  return 1 + (s.freeClimb ? 0 : Math.max(0, dh));
+  // Half steps (Nov 28): +1 Move per full level climbed; a half-step climb is free.
+  return 1 + (s.freeClimb ? 0 : Math.floor(Math.max(0, dh)));
 }
 
 /**

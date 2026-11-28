@@ -81,7 +81,7 @@ export function parseMap(m: { id: string; name: string; width: number; height: n
       const l = m.codes?.[c];
       if (m.codes) {
         if (l) tiles.push({ kind: l.kind, height: l.height, ...(l.terrain && l.terrain !== l.kind ? { terrain: l.terrain } : {}) });
-        else if (Number.isInteger(Number(c))) tiles.push({ kind: 'ground', height: Number(c) });
+        else if (Number.isInteger(Number(c) * 2)) tiles.push({ kind: 'ground', height: Number(c) });
         else throw new Error(`map ${m.id}: bad cell "${c}"`);
         continue;
       }
@@ -91,7 +91,7 @@ export function parseMap(m: { id: string; name: string; width: number; height: n
       else if (c === 'B') tiles.push({ kind: 'ground', height: 1, bridge: true });
       else {
         const h = Number(c);
-        if (!Number.isInteger(h)) throw new Error(`map ${m.id}: bad cell "${c}"`);
+        if (!Number.isInteger(h * 2)) throw new Error(`map ${m.id}: bad cell "${c}"`);
         tiles.push({ kind: 'ground', height: h });
       }
     }

@@ -22,7 +22,7 @@ describe('spec sanity checks (§10)', () => {
   const s = createBattle(millFordSetup());
   const spear = getUnit(s, 'spearA');
   const archer = getUnit(s, 'archerA');
-  it('Strike on a Spearman = 9, Spark = 10, Shoot on an Archer = 9, Thrust on a Sellsword = 7', () => {
+  it('Strike on a Spearman = 9, Spark = 10, Shoot on an Archer = 9, Thrust on a Sellsword = 8', () => {
     const flat = battle(flatRows(8, 1), [
       unit('sw', 'player', 'sellsword', 0, 0, 'E'),
       { ...unit('sp', 'enemy', 'sellsword', 1, 0, 'W'), stats: { ...spear.base }, abilities: ['thrust'] },
@@ -33,7 +33,7 @@ describe('spec sanity checks (§10)', () => {
     expect(v0(flat, 'sw', 'strike', 1, 0).damage).toBe(9);
     expect(v0(flat, 'mg', 'spark', 1, 0).damage).toBe(10);
     expect(v0(flat, 'bw', 'shoot', 7, 0).damage).toBe(9); // v1.9: Archer back to level 3, Def 2 (as v1.7)
-    expect(v0(flat, 'sp', 'thrust', 0, 0).damage).toBe(7);
+    expect(v0(flat, 'sp', 'thrust', 0, 0).damage).toBe(8); // v1.12: Spearman A level 5, Atk 8
   });
 });
 

@@ -41,6 +41,9 @@ export function inRange(state: BattleState, a: AbilityDef, from: Point, target: 
   const d = manhattan(from, target);
   if (d < min || d > maxRange(state, a, from, target)) return false;
   if (a.straightLine && from.x !== target.x && from.y !== target.y) return false;
+  // Height v2 (Nov 28): melee can't reach a target more than meleeVerticalReach levels above or below.
+  const reach = (RULES as { meleeVerticalReach?: number }).meleeVerticalReach;
+  if (a.melee && reach !== undefined && Math.abs(heightAt(state.map, from) - heightAt(state.map, target)) > reach) return false;
   return true;
 }
 
