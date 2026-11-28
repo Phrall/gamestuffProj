@@ -7,7 +7,7 @@ import Phaser from 'phaser';
 import type { GridMap, Point } from '../core/types';
 import { tileAt } from '../core/grid';
 import type { Vec } from '../render/iso';
-import { cornerHeights, facesViewer, inPoly, screenSide, swingDepth, swingPoint, swingSilhouette, type SwingView } from '../render/swing';
+import { cornerHeights, facesViewer, inPoly, isLowSide, screenSide, swingDepth, swingPoint, swingSilhouette, type SwingView } from '../render/swing';
 
 const kitFiles = import.meta.glob('../../assets/art/kit3d/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 
@@ -124,10 +124,7 @@ export class SwingLayer {
       const sideKey = rock ? `k3_side_rock_${String(host.variant(x, y, 9)).padStart(2, '0')}` : 'k3_side_dirt';
       const side = brightSide(scene, `${sideKey}_albedo`);
       const lip = brightSide(scene, `${sideKey}_lip_albedo`);
-      const low = (dx: number, dy: number) => {
-        const n = tileAt(map, { x: x + dx, y: y + dy });
-        return !!n && !water && n.kind !== 'water' && n.kind !== 'ford' && Math.abs(t.height - 0.5 - n.height) < 1e-6;
-      };
+      const low = (dx: number, dy: number) => !water && isLowSide(t.height, tileAt(map, { x: x + dx, y: y + dy }));
       const corners = water || t.bridge ? cornerHeights(h, false, false, false, false) : cornerHeights(h, low(0, -1), low(1, 0), low(0, 1), low(-1, 0));
       const lows = [corners.nw, corners.ne, corners.se, corners.sw].filter((c) => c < h).length;
       // One low side (two low corners on one edge) is a plane; anything else is drawn as triangles.

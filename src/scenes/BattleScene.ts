@@ -18,6 +18,7 @@ import { playDialogue } from './dialogue';
 import { mulberry32 } from '../core/rng';
 import { dangerZone, type Reach } from '../core/threat';
 import { SwingLayer, type SwingHost } from './swing';
+import { isLowSide } from '../render/swing';
 import { HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, guiPanel, hasArt, hudImage, hudPanel, hudPlate, hudTab, setButtonState, setTabFrame, type ButtonState, type TabFrame } from '../art';
 import { abilitySound, buttonSounds, cycleVolume, initVolume, isAttack, playMusic, sfx, sting, toggleMute, volumeLabel } from '../audio';
 
@@ -125,6 +126,10 @@ const STEPS: Record<string, Record<string, 'N' | 'E' | 'S' | 'W' | 'stone'>> = {
   millFord: { '2,7': 'S', '2,8': 'S' },
   saltmarshChapel: { '7,2': 'N', '7,3': 'N', '7,4': 'N', '7,5': 'N', '2,4': 'stone', '5,7': 'stone' },
   ashfordGreen: { '4,3': 'stone', '5,3': 'stone', '4,6': 'stone', '5,6': 'stone' },
+};
+/** Art's height v2 legend: muddy bank sides (logical letters). Not every shore is a bank, so this is data, not a rule. */
+const BANKS: Record<string, Record<string, string>> = {
+  millFord: { '0,3': 'S', '1,3': 'S', '8,3': 'S', '9,3': 'S', '0,6': 'N', '1,6': 'N', '8,6': 'N', '9,6': 'N' },
 };
 const LOGICAL: Record<'N' | 'E' | 'S' | 'W', Vec> = { N: { x: 0, y: -1 }, E: { x: 1, y: 0 }, S: { x: 0, y: 1 }, W: { x: -1, y: 0 } };
 
@@ -453,7 +458,7 @@ export default class BattleScene extends Phaser.Scene {
       if (kind === 'bridge') {
         // Height v2 (Art height64): the deck axis is the screen axis of logical y; ends half a step above the bank ramp down.
         const axis = [2, 8].includes(this.screenBit(LOGICAL.N)) ? 'v' : 'u';
-        const lo = this.sideBits(x, y, (n) => !!n && !n.bridge && n.kind !== 'water' && n.kind !== 'ford' && n.height === h - 0.5);
+        const lo = this.sideBits(x, y, (n) => isLowSide(h, n));
         const name = this.heightFrame(`bridge_${axis}_r${String(lo).padStart(2, '0')}`) ?? `bridge_${axis}`;
         const b = top(h);
         this.terrain(name, b.x, b.y, depth + 0.2, false, HEIGHTS);
@@ -462,10 +467,10 @@ export default class BattleScene extends Phaser.Scene {
       return;
     }
     // Height v2 (Art height64 README, preview_v2.py): pick the shape from the heights and the view.
-    const wet = (n: Tile | undefined) => !!n && (n.kind === 'water' || n.kind === 'ford' || !!n.bridge);
     const frac = h % 1 !== 0;
-    const low = kind === 'boulder' ? 0 : this.sideBits(x, y, (n) => !!n && !wet(n) && n.height === h - 0.5);
-    const km = kind === 'boulder' ? 0 : this.sideBits(x, y, wet);
+    const low = kind === 'boulder' ? 0 : this.sideBits(x, y, (n) => isLowSide(h, n));
+    let km = 0;
+    for (const ch of BANKS[this.state.map.id]?.[`${x},${y}`] ?? '') km |= this.screenBit(LOGICAL[ch as 'N']);
     const m = low | km;
     const step = STEPS[this.state.map.id]?.[`${x},${y}`];
     const shaped = frac || m !== 0 || !!step;

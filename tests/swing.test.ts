@@ -51,3 +51,15 @@ describe('camera C picking', () => {
     expect(checked).toBeGreaterThan(10000);
   });
 });
+
+describe('height v2 low sides', () => {
+  it('only ground or ford exactly half a step lower makes a side low', async () => {
+    const { isLowSide } = await import('../src/render/swing');
+    expect(isLowSide(1, { kind: 'ground', height: 0.5 })).toBe(true);
+    expect(isLowSide(0.5, { kind: 'ford', height: 0 })).toBe(true);
+    expect(isLowSide(1, { kind: 'ground', height: 0 })).toBe(false);
+    expect(isLowSide(1, { kind: 'boulder', height: 0.5 })).toBe(false);
+    expect(isLowSide(1, { kind: 'water', height: 0.5 })).toBe(false);
+    expect(isLowSide(1.5, { kind: 'ground', height: 1, bridge: true })).toBe(false);
+  });
+});

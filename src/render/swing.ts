@@ -60,6 +60,14 @@ export function cornerHeights(h: number, lowN: boolean, lowE: boolean, lowS: boo
   };
 }
 
+/**
+ * Height v2 low side (checked against Art's legend for all 3 maps): the neighbour is plain ground or the ford,
+ * exactly half a step lower. Boulders, walls, water and bridges never make a side low.
+ */
+export function isLowSide(h: number, n: { kind: string; height: number; bridge?: boolean } | undefined): boolean {
+  return !!n && !n.bridge && (n.kind === 'ground' || n.kind === 'ford') && n.height === h - 0.5;
+}
+
 /** Point in convex or simple polygon (even-odd). */
 export function inPoly(p: Vec, pts: Vec[]): boolean {
   let inside = false;
