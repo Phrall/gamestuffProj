@@ -68,7 +68,8 @@ export interface SwingHost {
   danger(): Point[] | null;
   hover(): Point | null;
   units(): { pos: Point; down: boolean; place(p: Vec, depth: number): void }[];
-  props(): { img: Phaser.GameObjects.Image; tile: Point; dy: number }[];
+  /** Props stand on the tile's raw height (not drawH), as the 2D layer places them. */
+  props(): { img: Phaser.GameObjects.Image; tile: Point; h: number; dy: number }[];
 }
 
 const avgCache = new Map<string, number>();
@@ -268,7 +269,7 @@ export class SwingLayer {
     // Overlays sit above every top in this test; the real build would interleave them per tile.
     this.overlay.setDepth(890);
     for (const pr of this.host.props()) {
-      const p = at(pr.tile.x, pr.tile.y, this.host.drawH(pr.tile));
+      const p = at(pr.tile.x, pr.tile.y, pr.h);
       pr.img.setPosition(p.x, p.y + pr.dy).setDepth(swingDepth(v, pr.tile.x, pr.tile.y) * 10 + 0.5);
     }
     for (const u of this.host.units()) {
