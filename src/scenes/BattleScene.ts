@@ -154,6 +154,8 @@ export default class BattleScene extends Phaser.Scene {
   /** Camera C test: the 3D swing layer while the board turns (null at rest). */
   private swing: SwingLayer | null = null;
   private swingTween: Phaser.Tweens.Tween | null = null;
+  /** Mid-swing facing view (quarter turns), or null at rest. */
+  private faceRot: number | null = null;
   private swingPool: SwingLayer | null = null;
   private mode: Mode = { kind: 'busy' };
   private hover: Point | null = null;
@@ -220,6 +222,7 @@ export default class BattleScene extends Phaser.Scene {
     this.views.clear();
     this.swing = null;
     this.swingPool = null;
+    this.faceRot = null;
     this.overlays = [];
     this.buttons = [];
     this.log = [];
@@ -579,7 +582,7 @@ export default class BattleScene extends Phaser.Scene {
   /** Show a unit's pose from Art's atlas, facing its current direction on screen (sw and nw mirror se and ne). */
   private pose(u: Unit, v: UnitView, p: 'idle' | 'walk' | 'attack' | 'dead' | 'damage' | 'downed', dir?: Vec): void {
     if (!v.sprite) return;
-    const { f, flip } = face(dir ?? screenDir(this.iso, DIRS[u.facing]));
+    const { f, flip } = face(dir ?? screenDir(this.faceIso(), DIRS[u.facing]));
     const base = `${unit48(u)}_${f.toLowerCase()}`;
     v.sprite.setFlipX(flip);
     switch (p) {
@@ -613,7 +616,7 @@ export default class BattleScene extends Phaser.Scene {
     for (const [a0, a1] of spans) arc(a0, a1, 1, MARK.edge, -2);
     for (const [a0, a1] of spans) arc(a0, a1, 3, col);
     if (u.status !== 'ok') return;
-    const d = screenDir(this.iso, DIRS[u.facing]);
+    const d = screenDir(this.faceIso(), DIRS[u.facing]);
     const len = Math.hypot(d.x, d.y) || 1;
     const n = { x: d.x / len, y: d.y / len };
     const rim = { x: n.x * rx, y: n.y * ry };
@@ -740,7 +743,7 @@ export default class BattleScene extends Phaser.Scene {
     }
     v.nub.clear();
     if (u.status === 'ok' && !v.sprite) {
-      const d = screenDir(this.iso, DIRS[u.facing]);
+      const d = screenDir(this.faceIso(), DIRS[u.facing]);
       v.nub.fillStyle(0xffffff, 0.9).fillTriangle(d.x * 22, d.y * 22, d.x * 10 - d.y * 8, d.y * 10 + d.x * 4, d.x * 10 + d.y * 8, d.y * 10 - d.x * 4);
     }
     this.drawSigil(u, v);
@@ -2270,9 +2273,25 @@ export default class BattleScene extends Phaser.Scene {
     };
   }
 
+  /**
+   * The view units face in. Art: units are 2-facing billboards, so mid-swing they keep the old view's facing
+   * and flip to the new one when the board passes halfway.
+   */
+  private faceIso(): IsoConfig {
+    return this.faceRot === null ? this.iso : { ...this.iso, rot: this.faceRot };
+  }
+
+  private setFaceRot(r: number | null): void {
+    if (r === this.faceRot) return;
+    this.faceRot = r;
+    this.refreshUnits();
+  }
+
   private runSwing(phi0: number, phi1: number, mid: Vec, W: number, H: number): void {
     const st = { phi: phi0 };
+    const quarter = (phi: number) => ((Math.round(phi / (Math.PI / 2)) % 4) + 4) % 4;
     const frame = () => {
+      this.setFaceRot(quarter(st.phi));
       for (const o of this.mapGfx) if (!this.props.includes(o as Phaser.GameObjects.Image)) o.setVisible(false);
       const view: SwingView = { mid, phi: st.phi, cx: (W - 1) / 2, cy: (H - 1) / 2, tileW: this.iso.tileW, tileH: this.iso.tileH, step: this.iso.step };
       // Everything that projects a tile (units, rings, sigils, overlays, marks) follows the swing through tc/td/dep.
@@ -2315,6 +2334,7 @@ export default class BattleScene extends Phaser.Scene {
     this.swing.hide();
     this.swing = null;
     this.swingView = null;
+    this.faceRot = null;
     for (const o of [...this.mapGfx, ...this.overlays, ...this.hatches, ...this.lines]) o.setVisible(true);
     this.overlayDepths();
     this.followBubbles();
@@ -2477,6 +2497,7 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   private pressAction(i: number): void {
+    this.endSwing();
     const b = this.buttons[i];
     const u = activeUnit(this.state);
     if (!b || !u || u.team !== 'player' || (this.mode.kind !== 'move' && this.mode.kind !== 'target')) return;
@@ -2502,6 +2523,8 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   private async clickTile(p: Point): Promise<void> {
+    // Camera C: a click mid-swing picks from the swinging board, then lands the turn before acting on it.
+    this.endSwing();
     const u = activeUnit(this.state);
     if (!u || u.team !== 'player') return;
     if (this.mode.kind === 'move' && !this.state.moved) {
