@@ -21,6 +21,32 @@ export function preloadKit3d(scene: Phaser.Scene): void {
 /** Art kit3d.json: camera-relative light. Albedo is Yar's left face; the right face is 1.296x brighter. */
 const LIGHT_RIGHT = 1.296;
 const BASE = -2;
+/** The river surface sits one level below the banks (BattleScene.drawH). */
+const WATER = -1;
+const MUD = 'k3_side_mud_wet_albedo';
+
+/** The ford's top: the river texture with three flat stones cut from top_stone (Art's ford frames show stepping stones). */
+function fordTop(scene: Phaser.Scene): string {
+  const out = 'k3_top_ford';
+  if (scene.textures.exists(out)) return out;
+  const water = scene.textures.get('k3_top_water').getSourceImage() as HTMLImageElement;
+  const stone = scene.textures.get('k3_top_stone').getSourceImage() as HTMLImageElement;
+  const ct = scene.textures.createCanvas(out, 32, 32)!;
+  const cx = ct.getContext();
+  cx.imageSmoothingEnabled = false;
+  cx.drawImage(water, 0, 0, 32, 32);
+  for (const [x, y, rx, ry] of [[9, 9, 5, 4], [22, 14, 6, 4], [12, 24, 5, 4]] as const) {
+    cx.save();
+    cx.beginPath(); cx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); cx.clip();
+    cx.drawImage(stone, 0, 0, 32, 32);
+    cx.restore();
+    cx.strokeStyle = 'rgba(30, 36, 40, 0.6)'; cx.lineWidth = 1;
+    cx.beginPath(); cx.ellipse(x, y + 0.5, rx, ry, 0, 0, Math.PI); cx.stroke();
+  }
+  ct.refresh();
+  ct.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  return out;
+}
 
 /** M = R(phi) diag(sx, sy) R(theta) for M = [[a, b], [c, d]] (x column (a, c), y column (b, d)). */
 function svd2(a: number, b: number, c: number, d: number): { phi: number; sx: number; sy: number; theta: number } {
@@ -53,6 +79,12 @@ interface Col {
   /** Non-planar tops: four textured triangles (N, E, S, W quarters) meeting at the centre. */
   quads: Face[];
   walls: Face[]; side: string;
+  /** Wall textures: top-level lip, levels below, and wet mud for bank sides (normals as "nx,ny"). */
+  lipKey: string; bodyKey: string; mud: Set<string>;
+  /** Bridge deck: planks turned to the walking axis, the river under it, beam edges along its sides. */
+  bridge: boolean; alongX: boolean; under: Face | null;
+  /** Edge normals of water tiles that meet land, for the foam line. */
+  foam: [number, number][];
   gfx: Phaser.GameObjects.Graphics;
   over: Phaser.GameObjects.Graphics;
   corners: { nw: number; ne: number; se: number; sw: number; ridge: boolean };
@@ -68,6 +100,10 @@ export interface SwingHost {
   danger(): Point[] | null;
   hover(): Point | null;
   units(): { pos: Point; down: boolean; place(p: Vec, depth: number): void }[];
+  /** Stone steps and stairs (Art: top_stone, side_stone). */
+  stone(p: Point): boolean;
+  /** Logical sides of a muddy bank (Art: side_mud_wet). */
+  banks(p: Point): Point[];
   /** Props stand on the tile's raw height (not drawH), as the 2D layer places them. */
   props(): { img: Phaser.GameObjects.Image; tile: Point; h: number; dy: number }[];
 }
@@ -149,13 +185,25 @@ export class SwingLayer {
     for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
       const t = tileAt(map, { x, y })!;
       const h = host.drawH({ x, y });
-      const water = t.kind === 'water' || t.kind === 'ford';
+      const water = (t.kind === 'water' || t.kind === 'ford') && !t.bridge;
+      const wet = (n: ReturnType<typeof tileAt>) => !!n && (n.kind === 'water' || n.kind === 'ford' || !!n.bridge);
       const rock = t.kind === 'wall';
-      const topKey = water ? 'k3_top_water' : t.bridge ? 'k3_top_wood_planks' : rock ? `k3_top_rock_${String(host.variant(x, y, 9)).padStart(2, '0')}` : `k3_top_grass_${String(host.variant(x, y, 19)).padStart(2, '0')}`;
+      const stone = host.stone({ x, y });
+      const grass = `k3_top_grass_${String(host.variant(x, y, 19)).padStart(2, '0')}`;
+      const topKey = t.bridge ? 'k3_top_wood_planks' : t.kind === 'ford' ? fordTop(scene) : water ? 'k3_top_water' : stone ? 'k3_top_stone' : rock ? `k3_top_rock_${String(host.variant(x, y, 9)).padStart(2, '0')}` : grass;
       // Art kit v2: the lip (grass edge) texture on the top level only, the plain albedo on every level below.
       const sideKey = rock ? `k3_side_rock_${String(host.variant(x, y, 9)).padStart(2, '0')}` : 'k3_side_dirt';
-      const side = brightSide(scene, `${sideKey}_albedo`);
-      const lip = brightSide(scene, `${sideKey}_lip_albedo`);
+      const side = brightSide(scene, t.bridge ? 'k3_side_wood_beam_albedo' : stone ? 'k3_side_stone_albedo' : `${sideKey}_albedo`);
+      const lip = t.bridge || stone ? side : brightSide(scene, `${sideKey}_lip_albedo`);
+      brightSide(scene, MUD);
+      const mud = new Set(host.banks({ x, y }).map((d) => `${d.x},${d.y}`));
+      // Art: boards run along texture u, so a deck that walks along grid x turns them 90 degrees.
+      // The deck walks toward the land it touches; a deck wider than one tile has bridge beside it, not land.
+      const land = (dx: number, dy: number) => { const n = tileAt(map, { x: x + dx, y: y + dy }); return !!n && !wet(n); };
+      const alongX = !!t.bridge && (land(-1, 0) || land(1, 0)) && !(land(0, -1) || land(0, 1));
+      const foam: [number, number][] = water || t.bridge
+        ? ([[0, -1], [1, 0], [0, 1], [-1, 0]] as [number, number][]).filter(([dx, dy]) => { const n = tileAt(map, { x: x + dx, y: y + dy }); return !!n && !wet(n); })
+        : [];
       const low = (dx: number, dy: number) => !water && isLowSide(t.height, tileAt(map, { x: x + dx, y: y + dy }));
       const corners = water || t.bridge ? cornerHeights(h, false, false, false, false) : cornerHeights(h, low(0, -1), low(1, 0), low(0, 1), low(-1, 0));
       const lows = [corners.nw, corners.ne, corners.se, corners.sw].filter((c) => c < h).length;
@@ -165,6 +213,7 @@ export class SwingLayer {
       const quads = topKey && !planar ? [0, 1, 2, 3].map((q) => new Face(scene, quarter(scene, topKey, q))) : [];
       this.cols.push({
         x, y, h, kind: t.kind, top, topKey, quads, walls: [lip, side, lip, side].map((key) => new Face(scene, key, true, 32, 16)), side,
+        lipKey: lip, bodyKey: side, mud, bridge: !!t.bridge, alongX, under: t.bridge ? new Face(scene, 'k3_top_water') : null, foam,
         gfx: scene.add.graphics(), over: scene.add.graphics(), corners, planar,
         colour: topKey ? avgColour(scene, topKey) : 0x8a6a44,
       });
@@ -197,6 +246,26 @@ export class SwingLayer {
         [-1, 0, x0, y1, sw, x0, y0, nw],
       ];
       let wi = 0;
+      if (c.bridge) {
+        // The river under the deck, then beam edges along the deck's sides and flat posts down to the water.
+        c.under!.set(at(x0, y0, WATER), at(x1, y0, WATER), at(x0, y1, WATER), 32, 32, d);
+        for (const [nx, ny, ax, ay, , bx, by] of edges) {
+          if (facesViewer(v, nx, ny) <= 1e-3 || wi > 1 || (c.alongX ? nx !== 0 : ny !== 0)) continue;
+          if (tileAt(map, { x: c.x + nx, y: c.y + ny })?.bridge) continue; // inner seam of a wide deck
+          const f = c.walls[2 * wi]!;
+          c.walls[2 * wi + 1]!.hide();
+          wi++;
+          const k = (1 + ((screenSide(v, nx, ny) + 1) / 2) * (LIGHT_RIGHT - 1)) / LIGHT_RIGHT;
+          const gv = Math.round(255 * k);
+          (f.img as Phaser.GameObjects.TileSprite).setSize(32, 8).setTint((gv << 16) | (gv << 8) | gv);
+          f.set(at(ax, ay, c.h), at(bx, by, c.h), at(ax, ay, c.h - 0.5), 32, 8, d + 0.06);
+          for (const [px, py] of [[ax, ay], [bx, by]] as const) {
+            const P = at(px, py, c.h - 0.5), Q = at(px, py, WATER);
+            g.fillStyle(0x553c27, 1).fillRect(Math.round(P.x - 1), P.y, 2, Math.max(0, Q.y - P.y));
+          }
+        }
+        for (; wi < 2; wi++) { c.walls[2 * wi]!.hide(); c.walls[2 * wi + 1]!.hide(); }
+      }
       for (const [nx, ny, ax, ay, ha, bx, by, hb] of edges) {
         if (facesViewer(v, nx, ny) <= 1e-3 || wi > 1) continue;
         const f = c.walls[2 * wi]!, body = c.walls[2 * wi + 1]!;
@@ -210,6 +279,10 @@ export class SwingLayer {
         const gv = Math.round(255 * k);
         const levels = wallTop - bottom;
         const lipTile = f.img as Phaser.GameObjects.TileSprite;
+        const isMud = c.mud.has(`${nx},${ny}`);
+        const lk = isMud ? `${MUD}_b` : c.lipKey, bk = isMud ? `${MUD}_b` : c.bodyKey;
+        if (lipTile.texture.key !== lk) lipTile.setTexture(lk);
+        if ((body.img as Phaser.GameObjects.TileSprite).texture.key !== bk) (body.img as Phaser.GameObjects.TileSprite).setTexture(bk);
         lipTile.setSize(32, Math.max(1, Math.round(Math.min(1, levels) * 16))).setTint((gv << 16) | (gv << 8) | gv);
         f.set(at(ax, ay, wallTop), at(bx, by, wallTop), at(ax, ay, wallTop - 1), 32, 16, d);
         if (levels > 1) {
@@ -227,7 +300,8 @@ export class SwingLayer {
       for (; wi < 2; wi++) { c.walls[2 * wi]!.hide(); c.walls[2 * wi + 1]!.hide(); }
       // Top.
       if (c.top) {
-        c.top.set(NW, NE, SW, 32, 32, d + 0.1);
+        if (c.bridge && c.alongX) c.top.set(NW, SW, NE, 32, 32, d + 0.1);
+        else c.top.set(NW, NE, SW, 32, 32, d + 0.1);
       } else if (c.quads.length) {
         // Each quarter is a plane, so it's an affine image of its texture triangle: texel (0,0), (32,0) and (16,16).
         const ctr = at(c.x, c.y, c.corners.ridge ? c.h : (nw + ne + se + sw) / 4);
@@ -253,6 +327,13 @@ export class SwingLayer {
       const k = `${c.x},${c.y}`;
       // Overlays sit on the tile's own top, under anything nearer the viewer (same layer order as at rest).
       const o = c.over.clear().setDepth(d + 0.2).setVisible(true);
+      // Foam where the river meets land (the 2D water frames' foam mask), at the water line.
+      for (const [nx, ny] of c.foam) {
+        const ex = c.x + nx / 2, ey = c.y + ny / 2;
+        const wl = c.bridge ? WATER : c.h;
+        const P = at(ex - ny / 2, ey + nx / 2, wl), Q = at(ex + ny / 2, ey - nx / 2, wl);
+        o.lineStyle(2, 0xe4f1ee, 0.85).lineBetween(P.x, P.y, Q.x, Q.y);
+      }
       if (dz.has(k)) {
         // Danger hatch (same idea as the 2D layer): diagonal strokes across the top, so it doesn't read as a terrain colour.
         o.fillStyle(0xc0392b, 0.12).fillPoints([NW, NE, SE, SW], true).lineStyle(1, 0xc0392b, 0.85);
@@ -300,11 +381,11 @@ export class SwingLayer {
 
   /** Hide everything but keep the objects, so the next swing starts without a build hitch. */
   hide(): void {
-    for (const c of this.cols) { c.top?.hide(); for (const w of [...c.walls, ...c.quads]) w.hide(); c.gfx.setVisible(false); c.over.setVisible(false); }
+    for (const c of this.cols) { c.top?.hide(); c.under?.hide(); for (const w of [...c.walls, ...c.quads]) w.hide(); c.gfx.setVisible(false); c.over.setVisible(false); }
   }
 
   destroy(): void {
-    for (const c of this.cols) { c.top?.destroy(); for (const w of [...c.walls, ...c.quads]) w.destroy(); c.gfx.destroy(); c.over.destroy(); }
+    for (const c of this.cols) { c.top?.destroy(); c.under?.destroy(); for (const w of [...c.walls, ...c.quads]) w.destroy(); c.gfx.destroy(); c.over.destroy(); }
     this.overlay.destroy();
     this.cols = [];
   }

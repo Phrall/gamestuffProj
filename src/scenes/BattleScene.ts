@@ -2249,6 +2249,8 @@ export default class BattleScene extends Phaser.Scene {
       map: this.state.map,
       drawH: (p) => this.drawH(p),
       variant: (x, y, n) => this.variant(x, y, n),
+      stone: (p) => !!STEPS[this.state.map.id]?.[`${p.x},${p.y}`],
+      banks: (p) => [...(BANKS[this.state.map.id]?.[`${p.x},${p.y}`] ?? '')].map((ch) => LOGICAL[ch as 'N']),
       // The scene's own overlay layers follow the swing (tc/td), so the layer draws no danger or hover of its own.
       danger: () => null,
       hover: () => null,
