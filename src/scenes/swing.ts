@@ -60,7 +60,10 @@ function svd2(a: number, b: number, c: number, d: number): { phi: number; sx: nu
 class Face {
   readonly outer: Phaser.GameObjects.Container;
   readonly img: Phaser.GameObjects.Image | Phaser.GameObjects.TileSprite;
+  /** The source texture key (a TileSprite's own texture is an internal copy, so don't compare against it). */
+  key: string;
   constructor(scene: Phaser.Scene, key: string, tile = false, tw = 32, th = 32) {
+    this.key = key;
     this.img = tile ? scene.add.tileSprite(0, 0, tw, th, key).setOrigin(0) : scene.add.image(0, 0, key).setOrigin(0);
     this.outer = scene.add.container(0, 0, [this.img]);
   }
@@ -68,6 +71,18 @@ class Face {
     const s = svd2((B.x - A.x) / w, (D.x - A.x) / h, (B.y - A.y) / w, (D.y - A.y) / h);
     this.outer.setPosition(A.x, A.y).setRotation(s.phi).setScale(s.sx, s.sy).setDepth(depth).setVisible(true);
     this.img.setRotation(s.theta);
+  }
+  /** Swap the source texture only when it changes (setTexture rebuilds a TileSprite's pattern). */
+  use(key: string): void {
+    if (key === this.key) return;
+    this.key = key;
+    this.img.setTexture(key);
+  }
+  /** Resize a TileSprite face only when its height changes. */
+  size(h: number): Phaser.GameObjects.TileSprite {
+    const t = this.img as Phaser.GameObjects.TileSprite;
+    if (t.height !== h) t.setSize(32, h);
+    return t;
   }
   hide(): void { this.outer.setVisible(false); }
   destroy(): void { this.outer.destroy(); }
@@ -257,7 +272,7 @@ export class SwingLayer {
           wi++;
           const k = (1 + ((screenSide(v, nx, ny) + 1) / 2) * (LIGHT_RIGHT - 1)) / LIGHT_RIGHT;
           const gv = Math.round(255 * k);
-          (f.img as Phaser.GameObjects.TileSprite).setSize(32, 8).setTint((gv << 16) | (gv << 8) | gv);
+          f.size(8).setTint((gv << 16) | (gv << 8) | gv);
           f.set(at(ax, ay, c.h), at(bx, by, c.h), at(ax, ay, c.h - 0.5), 32, 8, d + 0.06);
           for (const [px, py] of [[ax, ay], [bx, by]] as const) {
             const P = at(px, py, c.h - 0.5), Q = at(px, py, WATER);
@@ -278,16 +293,14 @@ export class SwingLayer {
         const k = (1 + ((screenSide(v, nx, ny) + 1) / 2) * (LIGHT_RIGHT - 1)) / LIGHT_RIGHT;
         const gv = Math.round(255 * k);
         const levels = wallTop - bottom;
-        const lipTile = f.img as Phaser.GameObjects.TileSprite;
         const isMud = c.mud.has(`${nx},${ny}`);
         const lk = isMud ? `${MUD}_b` : c.lipKey, bk = isMud ? `${MUD}_b` : c.bodyKey;
-        if (lipTile.texture.key !== lk) lipTile.setTexture(lk);
-        if ((body.img as Phaser.GameObjects.TileSprite).texture.key !== bk) (body.img as Phaser.GameObjects.TileSprite).setTexture(bk);
-        lipTile.setSize(32, Math.max(1, Math.round(Math.min(1, levels) * 16))).setTint((gv << 16) | (gv << 8) | gv);
+        f.use(lk);
+        body.use(bk);
+        f.size(Math.max(1, Math.round(Math.min(1, levels) * 16))).setTint((gv << 16) | (gv << 8) | gv);
         f.set(at(ax, ay, wallTop), at(bx, by, wallTop), at(ax, ay, wallTop - 1), 32, 16, d);
         if (levels > 1) {
-          const bodyTile = body.img as Phaser.GameObjects.TileSprite;
-          bodyTile.setSize(32, Math.max(1, Math.round((levels - 1) * 16))).setTint((gv << 16) | (gv << 8) | gv);
+          body.size(Math.max(1, Math.round((levels - 1) * 16))).setTint((gv << 16) | (gv << 8) | gv);
           body.set(at(ax, ay, wallTop - 1), at(bx, by, wallTop - 1), at(ax, ay, wallTop - 2), 32, 16, d);
         } else body.hide();
         const A = at(ax, ay, wallTop), B = at(bx, by, wallTop);
