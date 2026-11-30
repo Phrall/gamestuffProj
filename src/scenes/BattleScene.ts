@@ -238,7 +238,8 @@ export default class BattleScene extends Phaser.Scene {
     for (const u of this.state.units) this.views.set(u.id, this.makeUnitView(u));
     // Camera C test: ?fps=1 shows the frame rate and the slowest frame of the last second (for checking on a real GPU).
     if (swingParams.get('fps') === '1') {
-      const label = text(this, 8, 112, '', 12, '#f2d16b').setScrollFactor(0).setDepth(5000);
+      // HUD layer (depth 999+): laid out in lp like the other HUD text, so it follows the UI camera's zoom and centre.
+      const label = text(this, X(4), X(56), '', 12, '#f2d16b').setDepth(5000);
       const frames: number[] = [];
       let last = performance.now();
       this.events.on('postupdate', () => { const now = performance.now(); frames.push(now - last); last = now; if (frames.length > 120) frames.shift(); });
@@ -676,6 +677,11 @@ export default class BattleScene extends Phaser.Scene {
       this.syncOver(v);
       this.syncSilhouette(v);
       v.marker.setY(v.marker.getData('bob') ? bob : 0);
+      // QA on #61: mid-swing the board can pass under the timeline; keep the ▼ from showing through it.
+      if (this.swingView) {
+        const top = this.toScreen({ x: v.over.x, y: v.over.y + v.marker.y - (this.tokenH + 15) });
+        v.marker.setVisible(top.y / layoutScale() >= X(SAFE_TOP));
+      } else if (!v.marker.visible) v.marker.setVisible(true);
     }
   }
 
