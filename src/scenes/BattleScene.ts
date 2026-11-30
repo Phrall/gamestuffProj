@@ -238,7 +238,8 @@ export default class BattleScene extends Phaser.Scene {
     for (const u of this.state.units) this.views.set(u.id, this.makeUnitView(u));
     // Camera C test: ?fps=1 shows the frame rate and the slowest frame of the last second (for checking on a real GPU).
     if (swingParams.get('fps') === '1') {
-      const label = text(this, 8, 112, '', 12, '#f2d16b').setScrollFactor(0).setDepth(5000);
+      // HUD layer (depth 999+): laid out in lp like the other HUD text, so it follows the UI camera's zoom and centre.
+      const label = text(this, X(4), X(56), '', 12, '#f2d16b').setDepth(5000);
       const frames: number[] = [];
       let last = performance.now();
       this.events.on('postupdate', () => { const now = performance.now(); frames.push(now - last); last = now; if (frames.length > 120) frames.shift(); });
