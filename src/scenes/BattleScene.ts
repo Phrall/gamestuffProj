@@ -16,7 +16,7 @@ import { LP, RESCALE, canvasSize, fitCamera, layoutScale, layoutSize, mapHome, m
 import { abilityName, abilityParams, abilityShort, bark, lookup, moraleParams, scene, t, unitName, unitShort, vowName, vowParams } from '../data/strings';
 import { playDialogue } from './dialogue';
 import { mulberry32 } from '../core/rng';
-import { dangerZone, type Reach } from '../core/threat';
+import { dangerZone, engagedUnits, type Reach } from '../core/threat';
 import { SwingLayer, type SwingHost } from './swing';
 import { isLowSide, swingDepth, swingPoint, type SwingView } from '../render/swing';
 import { HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, guiPanel, hasArt, hudImage, hudPanel, hudPlate, hudTab, setButtonState, setTabFrame, type ButtonState, type TabFrame } from '../art';
@@ -2042,33 +2042,53 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   /** World box around every unit still on the board (body art, as keepClear measures it). */
-  private unitsBox(): { l: number; r: number; t: number; b: number } | null {
-    if (this.swingView) return this.atRest(() => this.unitsBox());
-    const us = this.state.units.filter((u) => u.status !== 'lost');
+  private unitsBox(only?: Unit[]): { l: number; r: number; t: number; b: number } | null {
+    if (this.swingView) return this.atRest(() => this.unitsBox(only));
+    const us = (only ?? this.state.units).filter((u) => u.status !== 'lost');
     if (!us.length) return null;
     const ws = us.map((u) => this.tc(u.pos.x, u.pos.y, this.drawH(u.pos)));
-    return { l: Math.min(...ws.map((w) => w.x)) - 20, r: Math.max(...ws.map((w) => w.x)) + 20, t: Math.min(...ws.map((w) => w.y)) - 60, b: Math.max(...ws.map((w) => w.y)) + 12 };
+    // QA on #62: the active unit's ▼ sits above its body (2 px bob included), so it counts toward the top.
+    const tops = us.map((u, i) => ws[i]!.y - (u.id === this.state.activeId && u.status === 'ok' ? Math.max(60, this.tokenH + 17) : 60));
+    return { l: Math.min(...ws.map((w) => w.x)) - 20, r: Math.max(...ws.map((w) => w.x)) + 20, t: Math.min(...tops), b: Math.max(...ws.map((w) => w.y)) + 12 };
   }
 
   /**
    * QA S3 (gate report): move a safe-area centre the least distance that puts every unit inside the safe area,
    * so nobody starts under the timeline or the bottom panels. If they can't all fit, keep the top row clear.
    */
-  private frameUnits(want: Vec): Vec {
+  /**
+   * The units the camera frames: everyone when they fit in the safe area; otherwise (Director) the active unit
+   * and the units it can reach or be reached by.
+   */
+  private frameBox(): { l: number; r: number; t: number; b: number } | null {
     const box = this.unitsBox();
+    if (!box) return null;
+    const { w: W, h: H } = screenLp();
+    const z = this.cameras.main.zoom / layoutScale();
+    const sw = X(W) / z, sh = X(H - 117 - SAFE_TOP) / z;
+    const active = activeUnit(this.state);
+    if ((box.r - box.l <= sw && box.b - box.t <= sh) || !active) return box;
+    return this.unitsBox(engagedUnits(this.state, active)) ?? box;
+  }
+
+  private frameUnits(want: Vec): Vec {
+    const box = this.frameBox();
     if (!box) return want;
     const { w: W, h: H } = screenLp();
     const z = this.cameras.main.zoom / layoutScale();
     const sw = X(W) / z, sh = X(H - 117 - SAFE_TOP) / z;
     // Too big to fit: centre across, and keep the top row clear of the timeline (that's where picks were lost).
     const axis = (v: number, lo: number, hi: number, span: number, tooBig: number) => (hi - lo > span ? tooBig : Math.min(lo + span / 2, Math.max(hi - span / 2, v)));
-    return { x: axis(want.x, box.l, box.r, sw, (box.l + box.r) / 2), y: axis(want.y, box.t, box.b, sh, box.t + sh / 2) };
+    // Framing a subset: within the room the subset leaves, keep as much of everyone's top row clear as it can.
+    const all = this.unitsBox();
+    const wantY = all && all.t < box.t ? all.t + sh / 2 : want.y;
+    return { x: axis(want.x, box.l, box.r, sw, (box.l + box.r) / 2), y: axis(wantY, box.t, box.b, sh, box.t + sh / 2) };
   }
 
-  /** True if any unit's body is outside the safe area at the current scroll. */
+  /** True if any framed unit's body (see frameBox) is outside the safe area at the current scroll. */
   private unitsOutOfSafe(): boolean {
     if (this.swingView) return this.atRest(() => this.unitsOutOfSafe());
-    const box = this.unitsBox();
+    const box = this.frameBox();
     if (!box) return false;
     const ls = layoutScale();
     const { w: W, h: H } = screenLp();

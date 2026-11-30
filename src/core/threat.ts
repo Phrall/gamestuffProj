@@ -1,6 +1,6 @@
 import { ABILITIES } from '../data';
 import type { BattleState } from './battle';
-import { areaTiles, inRange } from './combat';
+import { abilityReady, areaTiles, inRange, previewAction } from './combat';
 import { key, tileAt } from './grid';
 import { reachableTiles } from './pathfinding';
 import type { AbilityDef, Point, Unit } from './types';
@@ -54,4 +54,38 @@ export function dangerZone(state: BattleState, team: Unit['team'] = 'player'): {
   const all = new Map<string, Point>();
   for (const r of reaches) for (const p of r.hit) all.set(key(p), p);
   return { tiles: [...all.values()], reaches };
+}
+
+/**
+ * Every unit the active unit can target this turn (Director): any ready ability, heals and buffs included, from any
+ * tile it can still move to (or where it stands, once it has moved). Nothing once it has acted.
+ */
+export function targetableThisTurn(state: BattleState, active: Unit): Set<string> {
+  const out = new Set<string>();
+  if (active.status !== 'ok' || state.acted) return out;
+  const froms = state.moved ? [active.pos] : reachableTiles(state, active).map((n) => n.pos);
+  if (!froms.some((p) => p.x === active.pos.x && p.y === active.pos.y)) froms.push(active.pos);
+  const abilities = active.abilities.filter((id) => abilityReady(active, id));
+  const { width, height } = state.map;
+  for (const id of abilities) {
+    const a = ABILITIES[id]!;
+    for (const from of froms) {
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+        const t = { x, y };
+        if (!inRange(state, a, from, t)) continue;
+        for (const v of previewAction(state, active, id, t, from).victims) out.add(v.unitId);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Director (camera framing fallback): the active unit, every unit it can target this turn, and every unit that
+ * could hit it next turn, in either team. Downed units can't reach anyone but can still be targeted.
+ */
+export function engagedUnits(state: BattleState, active: Unit): Unit[] {
+  const onBoard = state.units.filter((u) => u.status !== 'lost');
+  const mine = targetableThisTurn(state, active);
+  return onBoard.filter((u) => u.id === active.id || mine.has(u.id) || (u.status === 'ok' && unitReach(state, u).hit.some((p) => p.x === active.pos.x && p.y === active.pos.y)));
 }
