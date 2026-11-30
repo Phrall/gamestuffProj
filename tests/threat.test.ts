@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { key } from '../src/core/grid';
-import { dangerZone, unitReach } from '../src/core/threat';
+import { dangerZone, engagedUnits, unitReach } from '../src/core/threat';
 import { battle, flatRows, unit } from './helpers';
 
 const keys = (ps: { x: number; y: number }[]) => new Set(ps.map(key));
@@ -35,5 +35,31 @@ describe('danger zone (UX slice §1)', () => {
     e.abilities = ['strike'];
     e.status = 'downed';
     expect(dangerZone(s).reaches).toEqual([]);
+  });
+});
+
+describe('engaged units (camera framing fallback)', () => {
+  it('keeps the active unit and whoever it can hit or be hit by, and drops the rest', () => {
+    const s = battle(flatRows(20, 1), [
+      unit('p', 'player', 'sellsword', 0, 0),
+      unit('near', 'enemy', 'sellsword', 6, 0),
+      unit('far', 'enemy', 'sellsword', 19, 0),
+      unit('mate', 'player', 'sellsword', 1, 0),
+    ]);
+    for (const u of s.units) u.abilities = ['thrust'];
+    const p = s.units.find((u) => u.id === 'p')!;
+    const ids = engagedUnits(s, p).map((u) => u.id).sort();
+    // Move 4 plus Thrust 1–2 reaches x 6; the far enemy at x 19 can't reach x 0 and can't be reached.
+    expect(ids).toContain('p');
+    expect(ids).toContain('near');
+    expect(ids).not.toContain('far');
+  });
+
+  it('counts an enemy that can reach the active unit even when the active unit is downed', () => {
+    const s = battle(flatRows(12, 1), [unit('p', 'player', 'sellsword', 0, 0), unit('e', 'enemy', 'sellsword', 6, 0)]);
+    for (const u of s.units) u.abilities = ['thrust'];
+    const p = s.units.find((u) => u.id === 'p')!;
+    p.status = 'downed';
+    expect(engagedUnits(s, p).map((u) => u.id).sort()).toEqual(['e', 'p']);
   });
 });

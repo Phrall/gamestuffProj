@@ -55,3 +55,13 @@ export function dangerZone(state: BattleState, team: Unit['team'] = 'player'): {
   for (const r of reaches) for (const p of r.hit) all.set(key(p), p);
   return { tiles: [...all.values()], reaches };
 }
+
+/**
+ * Director (camera framing fallback): the active unit plus every unit on the board it could hit next turn, or
+ * that could hit it, in either team. Downed units can't reach anyone but can still be reached.
+ */
+export function engagedUnits(state: BattleState, active: Unit): Unit[] {
+  const onBoard = state.units.filter((u) => u.status !== 'lost');
+  const mine = active.status === 'ok' ? new Set(unitReach(state, active).hit.map(key)) : new Set<string>();
+  return onBoard.filter((u) => u.id === active.id || mine.has(key(u.pos)) || (u.status === 'ok' && unitReach(state, u).hit.some((p) => p.x === active.pos.x && p.y === active.pos.y)));
+}
