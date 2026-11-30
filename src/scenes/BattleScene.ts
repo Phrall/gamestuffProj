@@ -677,6 +677,11 @@ export default class BattleScene extends Phaser.Scene {
       this.syncOver(v);
       this.syncSilhouette(v);
       v.marker.setY(v.marker.getData('bob') ? bob : 0);
+      // QA on #61: mid-swing the board can pass under the timeline; keep the ▼ from showing through it.
+      if (this.swingView) {
+        const top = this.toScreen({ x: v.over.x, y: v.over.y + v.marker.y - (this.tokenH + 15) });
+        v.marker.setVisible(top.y / layoutScale() >= X(SAFE_TOP));
+      } else if (!v.marker.visible) v.marker.setVisible(true);
     }
   }
 
