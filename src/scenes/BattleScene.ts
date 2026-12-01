@@ -4,7 +4,7 @@ import { planTurn } from '../core/ai';
 import { activeUnit, createBattle, endTurn, getUnit, moveUnit, startNextTurn, useAbility, type BattleState } from '../core/battle';
 import { abilityReady, areaTiles, inRange, previewAction, targetTiles } from '../core/combat';
 import { DIRS, FACINGS, facingToward, heightAt, key, samePoint, tileAt } from '../core/grid';
-import { occupant, pathTo, pathTree, reachableTiles } from '../core/pathfinding';
+import { moveTree, occupant, pathTo, reachableTiles } from '../core/pathfinding';
 import { effectiveStats, teamMorale } from '../core/stats';
 import { forecast } from '../core/timeline';
 import { bulwarkReach, swearVow, vowDef } from '../core/vows';
@@ -1716,7 +1716,7 @@ export default class BattleScene extends Phaser.Scene {
     }
     if (u && u.team === 'player') {
       if (this.mode.kind === 'move' && !this.state.moved) {
-        const tree = pathTree(this.state, u);
+        const tree = moveTree(this.state, u);
         const reach = reachableTiles(this.state, u);
         for (const n of reach) range(n.pos, RANGE.move, 0.45);
         this.rangeEdge(reach.map((n) => n.pos).concat([u.pos]));
@@ -2553,7 +2553,7 @@ export default class BattleScene extends Phaser.Scene {
     const u = activeUnit(this.state);
     if (!u || u.team !== 'player') return;
     if (this.mode.kind === 'move' && !this.state.moved) {
-      const tree = pathTree(this.state, u);
+      const tree = moveTree(this.state, u);
       if (samePoint(p, u.pos) || !tree.has(key(p)) || occupant(this.state, p)) return;
       this.mode = { kind: 'busy' };
       const path = moveUnit(this.state, u.id, p);

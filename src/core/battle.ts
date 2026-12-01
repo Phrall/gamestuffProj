@@ -1,11 +1,11 @@
 import { ABILITIES, RULES, SLICE, type BattleSetup, type UnitSetup } from '../data';
 import { abilityReady, inRange, lungeStep, previewAction } from './combat';
 import { facingToward, isPassable, key, manhattan, samePoint, tileAt } from './grid';
-import { occupant, pathTo, pathTree } from './pathfinding';
+import { canEndMove, moveTree, occupant, pathTo } from './pathfinding';
 import { nextRandom } from './rng';
 import { hasPassive, teamMorale } from './stats';
 import { advance } from './timeline';
-import type { BattleEvent, Facing, GridMap, Point, Team, TwistState, Unit, VictimResult, VowState } from './types';
+import type { BattleEvent, Facing, GridMap, GroupDef, ObjectiveState, Point, Team, TwistState, Unit, VictimResult, VowState } from './types';
 import { onDowned, onIntercept, onSpared, onStrike, resolveVowsAtEnd } from './vows';
 
 export interface BattleState {
@@ -25,6 +25,14 @@ export interface BattleState {
   vows: Record<string, VowState>;
   /** Scripted twists for this battle (slice spec §10), in data order. */
   twists: (TwistState & { units: UnitSetup[] })[];
+  /** Enemy groups by id and whether each is awake (gear spec A2.2). */
+  groups: Record<string, { def: GroupDef; awake: boolean }>;
+  /** Map objectives (gear spec A2.5). */
+  objectives: ObjectiveState[];
+  /** Turns started by squad units (not villagers); squadRound() counts rounds from it. */
+  squadTurns: number;
+  /** Squad units at battle start. */
+  squadSize: number;
 }
 
 function makeUnit(s: UnitSetup, order: number): Unit {
@@ -57,6 +65,7 @@ function makeUnit(s: UnitSetup, order: number): Unit {
     civilian: !!s.civilian,
     escapeEdge: s.escapeEdge,
     prefers: s.prefers,
+    group: s.group,
   };
 }
 
@@ -75,7 +84,102 @@ export function createBattle(setup: BattleSetup, seed = 1): BattleState {
     events: [],
     vows: {},
     twists: (setup.twists ?? []).map(({ units, ...def }) => ({ def, units, announced: false, fired: false })),
+    groups: Object.fromEntries((setup.groups ?? []).map((g) => [g.id, { def: g, awake: !!g.awake }])),
+    objectives: (setup.objectives ?? []).map((def) => ({ def, progress: 0, done: false, failed: false })),
+    squadTurns: 0,
+    squadSize: setup.units.filter((u) => u.team === 'player' && !u.civilian).length,
   };
+}
+
+// ---------- enemy groups (gear spec A2.2) ----------
+
+export const WAKE_RADIUS = 6;
+
+/** A unit in a group that hasn't woken yet. Units with no group are always awake. */
+export function isAsleep(state: BattleState, u: Unit): boolean {
+  return !!u.group && !!state.groups[u.group] && !state.groups[u.group]!.awake;
+}
+
+function wakeGroup(state: BattleState, id: string, reason: 'near' | 'damage' | 'turn' | 'tile' | 'groupWiped'): void {
+  const g = state.groups[id];
+  if (!g || g.awake) return;
+  g.awake = true;
+  emit(state, { type: 'groupWake', groupId: id, reason });
+}
+
+/** The squad round in progress: 1 while each squad unit takes its first turn, and so on (gear spec A2.2 turn triggers). */
+export function squadRound(state: BattleState): number {
+  return Math.ceil(state.squadTurns / Math.max(1, state.squadSize));
+}
+
+const groupMembers = (state: BattleState, id: string) => state.units.filter((u) => u.group === id);
+
+/** A player-side unit ended a move at its tile: wake groups it came near or whose trigger tile it entered. */
+function wakeOnMove(state: BattleState, mover: Unit): void {
+  if (mover.team !== 'player') return;
+  for (const [id, g] of Object.entries(state.groups)) {
+    if (g.awake) continue;
+    const r = g.def.wakeRadius ?? WAKE_RADIUS;
+    if (groupMembers(state, id).some((m) => m.status === 'ok' && manhattan(m.pos, mover.pos) <= r)) wakeGroup(state, id, 'near');
+    else if (g.def.triggers?.some((t) => 'tiles' in t && t.tiles.some((p) => samePoint(p, mover.pos)))) wakeGroup(state, id, 'tile');
+  }
+}
+
+function wakeOnDamage(state: BattleState, t: Unit): void {
+  const g = t.group ? state.groups[t.group] : undefined;
+  if (g && !g.awake && g.def.wakeOnDamage !== false) wakeGroup(state, t.group!, 'damage');
+}
+
+/** Turn triggers count squad rounds (turn 10: when the squad's 10th round starts), and group-wiped triggers. */
+function wakeOnTriggers(state: BattleState): void {
+  for (const [id, g] of Object.entries(state.groups)) {
+    if (g.awake) continue;
+    for (const t of g.def.triggers ?? []) {
+      if ('turn' in t && squadRound(state) >= t.turn) { wakeGroup(state, id, 'turn'); break; }
+      if ('groupWiped' in t && groupMembers(state, t.groupWiped).length && groupMembers(state, t.groupWiped).every((m) => m.status !== 'ok')) { wakeGroup(state, id, 'groupWiped'); break; }
+    }
+  }
+}
+
+// ---------- objectives (gear spec A2.5) ----------
+
+const onTiles = (u: Unit, tiles: Point[]) => tiles.some((p) => samePoint(p, u.pos));
+const squad = (state: BattleState) => state.units.filter((u) => u.team === 'player' && !u.civilian && u.status === 'ok');
+
+/** At the end of a player-side unit's turn. */
+function updateObjectives(state: BattleState, u: Unit): void {
+  for (const o of state.objectives) {
+    if (o.done || o.failed) continue;
+    const d = o.def;
+    if (d.kind === 'reach' || d.kind === 'escort') {
+      const who = d.unit ? u.id === d.unit : u.team === 'player' && !u.civilian;
+      if (who && u.status === 'ok' && onTiles(u, d.tiles)) o.done = true;
+    } else if (d.kind === 'hold' && u.team === 'player' && !u.civilian) {
+      o.progress = squad(state).some((m) => onTiles(m, d.tiles)) ? o.progress + 1 : 0;
+      if (o.progress >= (d.turns ?? 1)) o.done = true;
+    }
+    if (o.done) emit(state, { type: 'objective', objectiveId: d.id, done: true, failed: false });
+  }
+}
+
+/** An escorted unit that is lost fails its objective (a reach for a named unit too); a downed or gone defeat target completes it. */
+function failObjectives(state: BattleState): void {
+  for (const o of state.objectives) {
+    if (o.done || o.failed || !o.def.unit) continue;
+    const u = state.units.find((x) => x.id === o.def.unit);
+    if (!u) continue;
+    if (o.def.kind === 'defeat' && u.status !== 'ok') o.done = true;
+    else if (u.status === 'lost' && (o.def.kind === 'escort' || o.def.kind === 'reach')) o.failed = true;
+    else continue;
+    emit(state, { type: 'objective', objectiveId: o.def.id, done: o.done, failed: o.failed });
+  }
+}
+
+/** Required objectives as win conditions: each anyOf set is one condition, every other objective its own. */
+function requiredSets(state: BattleState): { done: boolean; failed: boolean }[] {
+  const sets = new Map<string, ObjectiveState[]>();
+  for (const o of state.objectives) if (o.def.required) sets.set(o.def.anyOf ?? `#${o.def.id}`, [...(sets.get(o.def.anyOf ?? `#${o.def.id}`) ?? []), o]);
+  return [...sets.values()].map((os) => ({ done: os.some((o) => o.done), failed: os.every((o) => o.failed) }));
 }
 
 export function getUnit(state: BattleState, id: string): Unit {
@@ -106,8 +210,20 @@ function expireModifiers(state: BattleState, unitId: string, when: 'turnStart' |
   for (const u of state.units) u.modifiers = u.modifiers.filter((m) => !(m.endsOn === when && m.endsWithUnit === unitId));
 }
 
+function endBattle(state: BattleState, winner: Team): void {
+  state.winner = winner;
+  state.activeId = null;
+  resolveVowsAtEnd(state);
+  emit(state, { type: 'battleEnd', winner });
+}
+
 function checkWinner(state: BattleState): void {
   if (state.winner) return;
+  // Required objectives (gear spec A2.5): all done wins; a failed one loses. Wiping either side still ends it.
+  failObjectives(state);
+  const required = requiredSets(state);
+  if (required.some((o) => o.failed)) return endBattle(state, 'enemy');
+  if (required.length && required.every((o) => o.done)) return endBattle(state, 'player');
   for (const team of ['enemy', 'player'] as Team[]) {
     // Civilians (villagers) are not needed for the win or the loss (slice spec §5).
     const wiped = state.units.filter((u) => u.team === team && !u.civilian).every((u) => u.status !== 'ok');
@@ -115,13 +231,7 @@ function checkWinner(state: BattleState): void {
     // If the side is cleared early, the wave is pulled forward: announced next turn, arriving the turn after.
     const pending = state.twists.filter((t) => !t.fired && t.def.effect === 'spawn' && t.units.some((s) => s.team === team));
     if (wiped) for (const t of pending) t.def.firesAtTurn = Math.min(t.def.firesAtTurn, state.turnNumber + 1 + t.def.announceTurnsAhead);
-    if (!pending.length && wiped) {
-      state.winner = enemyOf(team);
-      state.activeId = null;
-      resolveVowsAtEnd(state);
-      emit(state, { type: 'battleEnd', winner: state.winner });
-      return;
-    }
+    if (!pending.length && wiped) return endBattle(state, enemyOf(team));
   }
 }
 
@@ -151,7 +261,9 @@ export function startNextTurn(state: BattleState): Unit | null {
     state.moved = false;
     state.acted = false;
     state.turnNumber += 1;
+    if (u.team === 'player' && !u.civilian) state.squadTurns += 1;
     runTwists(state);
+    wakeOnTriggers(state);
     for (const id of Object.keys(u.cooldowns)) u.cooldowns[id] = Math.max(0, (u.cooldowns[id] ?? 0) - 1);
     expireModifiers(state, u.id, 'turnStart');
     u.moraleMove = teamMorale(state, u.team).move;
@@ -186,8 +298,9 @@ export function moveUnit(state: BattleState, unitId: string, dest: Point): Point
   const u = requireActive(state, unitId);
   if (state.moved || state.acted) throw new Error('already moved or acted');
   if (samePoint(u.pos, dest)) return [];
-  const tree = pathTree(state, u);
-  if (!tree.has(key(dest))) throw new Error('destination out of reach');
+  const tree = moveTree(state, u);
+  const node = tree.get(key(dest));
+  if (!node || !canEndMove(state, u, node)) throw new Error('destination out of reach');
   const occ = occupant(state, dest);
   if (occ && occ.id !== u.id) throw new Error('destination occupied');
   const path = pathTo(tree, dest);
@@ -196,6 +309,7 @@ export function moveUnit(state: BattleState, unitId: string, dest: Point): Point
   u.pos = { ...dest };
   state.moved = true;
   emit(state, { type: 'move', unitId, path });
+  wakeOnMove(state, u);
   return path;
 }
 
@@ -215,6 +329,7 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
     const step = lungeStep(state, u, u.pos, target)!;
     emit(state, { type: 'move', unitId, path: [step] });
     u.pos = { ...step };
+    wakeOnMove(state, u);
   }
   if (a.type !== 'self' && !samePoint(u.pos, target)) u.facing = facingToward(u.pos, target, u.facing);
   const results: VictimResult[] = [];
@@ -226,6 +341,7 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
       if (v.damage > 0) {
         t.hp = Math.max(0, t.hp - v.damage);
         r.damage = v.damage;
+        wakeOnDamage(state, t);
         if (v.survives) {
           t.usedOnce.push(`trait:${v.survives}`);
           emit(state, { type: 'trait', unitId: t.id, traitId: v.survives });
@@ -318,6 +434,7 @@ export function endTurn(state: BattleState, facing?: Facing): void {
   expireModifiers(state, u.id, 'turnEnd');
   emit(state, { type: 'turnEnd', unitId: u.id, facing: u.facing, ct: u.ct });
   state.activeId = null;
+  if (u.team === 'player') updateObjectives(state, u);
   // A yielding foe or a civilian that ends its turn on its edge leaves the map (slice spec §4-5).
   if ((u.yielding || u.civilian) && onEscapeEdge(state, u)) flee(state, u);
   checkWinner(state);
@@ -420,6 +537,7 @@ function tickDots(state: BattleState, u: Unit): boolean {
     u.hp -= damage;
     dot.left -= 1;
     emit(state, { type: 'dot', unitId: u.id, damage, hpAfter: u.hp });
+    if (damage > 0) wakeOnDamage(state, u);
     if (dot.left <= 0) u.modifiers = u.modifiers.filter((x) => x !== m);
     if (u.hp === 0) {
       const by = state.units.find((x) => x.id === dot.by) ?? null;

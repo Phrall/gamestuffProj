@@ -18,6 +18,10 @@ export interface Tile {
   bridge?: boolean;
   /** Display terrain id (Writer's ui.battle.terrain keys), when it differs from kind. */
   terrain?: string;
+  /** Road (map code R, gear spec A2.4): plays as ground; +1 Move for a turn that starts and ends on road. */
+  road?: boolean;
+  /** Move cost to enter, when a map's legend sets one (trees: 2). Climbing still adds. */
+  cost?: number;
 }
 
 export interface GridMap {
@@ -27,7 +31,11 @@ export interface GridMap {
   height: number;
   /** Row-major: tiles[y * width + x]. */
   tiles: Tile[];
+  /** Per-map props (gear spec A3), for Art. A prop that blocks move also makes its tile impassable. */
+  props?: Prop[];
 }
+
+export interface Prop { id: string; pos: Point; blocks: 'move' | 'none'; height: number }
 
 export interface Stats {
   hp: number;
@@ -156,7 +164,44 @@ export interface Unit {
   escapeEdge?: Facing;
   /** Enemy AI target preferences (Raiders: civilians, then the back line). */
   prefers?: ('civilian' | 'backLine')[];
+  /** Enemy group (gear spec A2.2). A unit in a sleeping group holds position. */
+  group?: string;
 }
+
+/** What wakes a sleeping group early, besides a player unit coming within its radius or a member taking damage. */
+export type WakeTrigger = { turn: number } | { tiles: Point[] } | { groupWiped: string };
+
+/** An enemy group with a wake rule (gear spec A2.2). */
+export interface GroupDef {
+  id: string;
+  /** Starts awake (default false). */
+  awake?: boolean;
+  /** Manhattan distance from any member that wakes it when a player unit ends a move there (default 6). */
+  wakeRadius?: number;
+  /** Any member taking damage wakes it (default true). */
+  wakeOnDamage?: boolean;
+  /** Any one of these wakes it. */
+  triggers?: WakeTrigger[];
+}
+
+/**
+ * A map objective (gear spec A2.5). reach: any squad unit (or `unit`) ends a turn on one of the tiles.
+ * escort: like reach, for `unit`; the battle is lost if that unit is lost. hold: a squad unit is on the tiles
+ * at the end of `turns` squad turns in a row. defeat: enemy `unit` is downed or gone.
+ * Required objectives decide the win; optional ones are scored. Required objectives sharing an `anyOf` id
+ * count as one: any of them done completes it, and it fails only when all of them fail.
+ */
+export interface ObjectiveDef {
+  id: string;
+  kind: 'reach' | 'hold' | 'escort' | 'defeat';
+  tiles: Point[];
+  unit?: string;
+  turns?: number;
+  required: boolean;
+  anyOf?: string;
+}
+
+export interface ObjectiveState { def: ObjectiveDef; progress: number; done: boolean; failed: boolean }
 
 export interface VictimPreview {
   unitId: string;
@@ -210,6 +255,8 @@ export type BattleEvent =
   | { type: 'fled'; unitId: string; civilian: boolean }
   | { type: 'twistAnnounce'; twistId: string; firesAtTurn: number; tiles: Point[] }
   | { type: 'twist'; twistId: string; spawned: string[] }
+  | { type: 'groupWake'; groupId: string; reason: 'near' | 'damage' | 'turn' | 'tile' | 'groupWiped' }
+  | { type: 'objective'; objectiveId: string; done: boolean; failed: boolean }
   | { type: 'battleEnd'; winner: Team };
 
 export interface VictimResult {
