@@ -17,7 +17,7 @@ export function playDialogue(scene: Phaser.Scene, lines: Line[], done: () => voi
   const w = L.w - 16;
   y ??= L.h - 192;
   const box = scene.add.rectangle(8, y, w, 184, COLORS.panel, 0.97).setOrigin(0).setStrokeStyle(2, COLORS.gold).setDepth(3100).setInteractive();
-  // Dragon Regalia frame on top when the GUI art can draw; the solid box under it hides the HUD panels.
+  // The ink panel on top when the GUI art can draw; the solid box under it hides the HUD panels.
   const frame = hudPanel(scene, 8, y, w / 2, 92)?.setDepth(3100.5) ?? null;
   if (frame) box.setStrokeStyle();
   const who = scene.add.text(30, y + 14, '', { fontFamily: FONT, fontSize: '16px', color: '#f5c451' }).setDepth(3101);

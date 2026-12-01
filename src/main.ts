@@ -11,7 +11,8 @@ const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: 'game',
   ...canvasSize(),
-  backgroundColor: '#1d1f27',
+  // Transparent: the page draws the backdrop gradient and vignette behind the board (UX ui-revamp §2.1).
+  transparent: true,
   pixelArt: true,
   // Whole-number scaling only (src/view.ts): the canvas is sized in device pixels, never stretched.
   scale: { mode: Phaser.Scale.NONE, zoom: cssZoom(), autoCenter: Phaser.Scale.CENTER_BOTH },

@@ -11,7 +11,7 @@ import { bulwarkReach, swearVow, vowDef } from '../core/vows';
 import { movePreview, type MovePreview, type Threat } from '../core/movePreview';
 import type { ActionPreview, BattleEvent, Facing, Point, Tile, Unit, VowId } from '../core/types';
 import { depthOf, pickTile, screenDir, tileCenter, topDiamond, viewDir, type IsoConfig, type Vec } from '../render/iso';
-import { COLORS, FACTION, FONT, MARK } from './theme';
+import { COLORS, FACTION, FONT, INK, MARK } from './theme';
 import { LP, RESCALE, canvasSize, fitCamera, layoutScale, layoutSize, mapHome, mapZooms, screenLp } from '../view';
 import { abilityName, abilityParams, abilityShort, bark, lookup, moraleParams, scene, t, unitName, unitShort, vowName, vowParams } from '../data/strings';
 import { playDialogue } from './dialogue';
@@ -286,7 +286,7 @@ export default class BattleScene extends Phaser.Scene {
       const frame = add(this.add.rectangle(330 + ox, 122 + oy, 620, 460, COLORS.panel, 0.96).setOrigin(0).setStrokeStyle(2, COLORS.gold).setDepth(3000));
       const framed = this.skinPanel(frame);
       if (framed) add(framed);
-      add(text(this, 640 + ox, 140 + oy, t('ui.deploy.title'), 24, '#f5c451').setOrigin(0.5, 0).setDepth(3001));
+      add(text(this, 640 + ox, 140 + oy, t('ui.deploy.title'), 24, BONE).setOrigin(0.5, 0).setDepth(3001));
       add(text(this, 640 + ox, 174 + oy, t('ui.deploy.subtitle'), 13, COLORS.textDim).setOrigin(0.5, 0).setDepth(3001));
       const chosen = [...new Set(Object.values(this.vowChoice).filter((v): v is VowId => !!v))];
       const notes = chosen.map((v) => `${vowName(v)}: ${t(`ui.vows.${v}.summary`, vowParams(v))} ${t(`ui.vows.${v}.breaks`, vowParams(v))}`);
@@ -1167,8 +1167,7 @@ export default class BattleScene extends Phaser.Scene {
       glyph = text(this, X(x + size / 2), X(y + size / 2), o.glyph, size > 20 ? 32 : 14, BONE).setOrigin(0.5).setDepth(1001);
     }
     hit.setDepth(1000).setInteractive({ useHandCursor: true });
-    // Frame 1 of the 16 px sheets is green; green is kept for HP only (Art), so they light with frame 2.
-    const lit = size === 16 ? 2 : 1;
+    const lit = 1;
     const look = (f: number) => {
       if (img) img.setFrame(img.getData('off') ? 3 : f === 1 ? lit : f);
       else (hit as Phaser.GameObjects.Rectangle).setFillStyle(f ? 0x3a3631 : MARK.edge).setStrokeStyle(X(1), f ? COLORS.gold : 0x5a5347);
@@ -1321,10 +1320,10 @@ export default class BattleScene extends Phaser.Scene {
       // A long label drops its key number rather than shrink (pixel fonts come in whole sizes only).
       const room = X(82 - 6 - 12) - (suffix ? b.cd.width + X(3) : 0);
       if (b.label.width > room) b.label.setText(selected ? `▶${name}` : name);
-      const frame: TabFrame = !enabled ? 3 : selected || this.hoverBtn === i ? 2 : 0; // frame 1 is green (Art: no green but HP)
+      const frame: TabFrame = !enabled ? 3 : selected ? 2 : this.hoverBtn === i ? 1 : 0;
       if (b.skin) {
         setTabFrame(b.skin, frame);
-        const col = enabled ? DARK : '#8c8981';
+        const col = enabled ? BONE : INK.muteHex;
         b.label.setColor(col);
         b.cd.setColor(col);
       } else {
@@ -2392,7 +2391,7 @@ export default class BattleScene extends Phaser.Scene {
   }
   private compassLabel?: Phaser.GameObjects.Text;
 
-  /** Dragon Regalia frame behind a HUD rectangle; the rectangle stays as the plain fallback (canvas renderer). */
+  /** The ink panel behind a HUD rectangle; the rectangle stays as the plain fallback (canvas renderer). */
   private skinPanel(r: Phaser.GameObjects.Rectangle): Phaser.GameObjects.NineSlice | null {
     const p = guiPanel(this, r.x, r.y, r.width, r.height);
     if (!p) return null;
@@ -2401,7 +2400,7 @@ export default class BattleScene extends Phaser.Scene {
     return p;
   }
 
-  /** Dragon Regalia button under an interactive rectangle, which keeps the input but stops drawing. Hover lights it. */
+  /** An ink button under an interactive rectangle, which keeps the input but stops drawing. Hover lights it. */
   private skinButton(r: Phaser.GameObjects.Rectangle, state: ButtonState): Phaser.GameObjects.NineSlice | null {
     const b = guiButton(this, r.x, r.y, r.width, r.height);
     if (!b) return null;
