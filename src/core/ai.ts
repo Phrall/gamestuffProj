@@ -1,5 +1,5 @@
 import { ABILITIES } from '../data';
-import { escapeTiles, type BattleState } from './battle';
+import { escapeTiles, isAsleep, type BattleState } from './battle';
 import { abilityReady, isOffensive, previewAction, targetTiles } from './combat';
 import { facingToward, heightAt, key, manhattan } from './grid';
 import { occupant, pathTo, pathTree, reachableTiles } from './pathfinding';
@@ -34,6 +34,8 @@ export function planTurn(state: BattleState, unit: Unit): AiPlan {
   if (unit.yielding || unit.civilian) return planEscape(state, unit);
   const foes = living(state, unit.team === 'player' ? 'enemy' : 'player');
   if (!foes.length) return stay;
+  // Gear spec A2.2: a sleeping group holds position.
+  if (isAsleep(state, unit)) return { ...stay, reason: 'asleep' };
 
   // Rule 4: hold position until a foe comes within range.
   const hold = unit.ai?.holdUntilWithin;
@@ -122,19 +124,24 @@ export function bestAttack(
 }
 
 /** Rule 5: close in on the nearest foe by path cost, ending on the furthest allowed tile along the path. */
-export function advance(state: BattleState, unit: Unit, allowed: Point[]): AiPlan {
+export function advance(state: BattleState, unit: Unit, allowed: Point[], foes = living(state, unit.team === 'player' ? 'enemy' : 'player')): AiPlan {
   const stay: AiPlan = { unitId: unit.id, moveTo: unit.pos, action: null, facing: unit.facing, score: 0, reason: 'wait' };
-  const foes = living(state, unit.team === 'player' ? 'enemy' : 'player');
   if (!foes.length) return stay;
+  const goals = foes.flatMap((f) => [{ x: f.pos.x + 1, y: f.pos.y }, { x: f.pos.x - 1, y: f.pos.y }, { x: f.pos.x, y: f.pos.y + 1 }, { x: f.pos.x, y: f.pos.y - 1 }]);
+  return advanceTo(state, unit, allowed, goals);
+}
+
+/** Head for the cheapest of `goals` by path cost, ending on the furthest allowed free tile along the path. */
+export function advanceTo(state: BattleState, unit: Unit, allowed: Point[], goals: Point[], why = 'advance'): AiPlan {
+  const stay: AiPlan = { unitId: unit.id, moveTo: unit.pos, action: null, facing: unit.facing, score: 0, reason: 'wait' };
   const field = pathTree(state, unit, Infinity);
   let goal: { cost: number; pos: Point } | null = null;
-  for (const f of foes) {
-    for (const n of [{ x: f.pos.x + 1, y: f.pos.y }, { x: f.pos.x - 1, y: f.pos.y }, { x: f.pos.x, y: f.pos.y + 1 }, { x: f.pos.x, y: f.pos.y - 1 }]) {
-      const node = field.get(key(n));
-      if (node && (!goal || node.cost < goal.cost)) goal = { cost: node.cost, pos: n };
-    }
+  for (const n of goals) {
+    const node = field.get(key(n));
+    if (node && (!goal || node.cost < goal.cost)) goal = { cost: node.cost, pos: n };
   }
-  if (!goal) return { ...stay, facing: facingToward(unit.pos, nearestFoe(state, unit, unit.pos)!.pos, unit.facing), reason: 'no path' };
+  const anyFoe = nearestFoe(state, unit, unit.pos);
+  if (!goal) return { ...stay, facing: anyFoe ? facingToward(unit.pos, anyFoe.pos, unit.facing) : unit.facing, reason: 'no path' };
   const reach = new Set(allowed.map(key));
   const path = pathTo(field, goal.pos);
   let dest = unit.pos;
@@ -142,8 +149,8 @@ export function advance(state: BattleState, unit: Unit, allowed: Point[]): AiPla
     if (!reach.has(key(p))) break;
     if (!occupant(state, p)) dest = p;
   }
-  const nf = nearestFoe(state, unit, dest)!;
-  return { unitId: unit.id, moveTo: dest, action: null, facing: facingToward(dest, nf.pos, unit.facing), score: 0, reason: `advance toward ${nf.id}` };
+  const nf = nearestFoe(state, unit, dest);
+  return { unitId: unit.id, moveTo: dest, action: null, facing: nf ? facingToward(dest, nf.pos, unit.facing) : unit.facing, score: 0, reason: nf ? `${why} toward ${nf.id}` : why };
 }
 
 /** Move the full Move toward the cheapest reachable escape tile; no action (slice spec §4-5). */

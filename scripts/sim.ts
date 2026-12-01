@@ -1,8 +1,10 @@
 // Balance sim: AI vs AI over many seeds, on Mill Ford or a slice battle.
 // Usage: npm run sim -- --runs 100 --squad scripted|enemy [--traits maren:hardToKill,calla:hedgeLore]
-//        [--battle millFord|ashfordGreen|saltmarshChapel] [--squadLevel n]
+//        [--battle millFord|ashfordGreen|saltmarshChapel] [--squadLevel n] [--map path/to/field-map.json]
 declare const process: { argv: string[]; env: Record<string, string | undefined> };
-import { millFordSetup, sliceSetup, type SliceBattleId } from '../src/data';
+// @ts-ignore: the project has no Node types; vite-node resolves this at run time.
+import { readFileSync } from 'node:fs';
+import { fieldSetup, millFordSetup, sliceSetup, type FieldMap, type SliceBattleId } from '../src/data';
 import { planTurn } from '../src/core/ai';
 import { createBattle, endTurn, moveUnit, startNextTurn, useAbility, type BattleState } from '../src/core/battle';
 import { newSquadMemory, planSquadTurn } from '../src/core/squadAi';
@@ -23,10 +25,42 @@ export interface SimSummary {
   traits: Record<string, number>;
   /** Slice battles: per-battle averages of villagers escaped, foes yielded and foes fled; the twist's fire turn. */
   slice: { escaped: number; yielded: number; fled: number; twistFired: number; twistTurnAvg: number };
+  /**
+   * Field metrics (gear spec A5), in squad rounds (one round = one turn for each squad unit).
+   * contactMedian: rounds until the first attack between the sides. idleRatio: squad turns with no ability used.
+   * lengthMedian: battle length. noContact: runs that never made contact. wakeRound: mean round each group woke
+   * (runs where it never woke are left out; wakeCount says how many did). objectives: runs each was done in.
+   */
+  field: { contactMedian: number; idleRatio: number; lengthMedian: number; noContact: number; wakeRound: Record<string, number>; wakeCount: Record<string, number>; objectives: Record<string, number> };
 }
 
+export interface FieldStats { contactRound: number | null; squadTurns: number; idleTurns: number; rounds: number; wakes: Record<string, number> }
+
+/** Contact, idle turns and length for one finished battle (gear spec A5). */
+export function fieldStats(s: BattleState): FieldStats {
+  const team = (id: string) => s.units.find((u) => u.id === id);
+  const isSquad = (id: string) => { const u = team(id); return !!u && u.team === 'player' && !u.civilian; };
+  const size = s.units.filter((u) => u.team === 'player' && !u.civilian && !s.twists.some((t) => t.units.some((x) => x.id === u.id))).length || 1;
+  let squadTurns = 0, idleTurns = 0, current: string | null = null, acted = false, contactRound: number | null = null;
+  const wakes: Record<string, number> = {};
+  const close = () => { if (current && !acted) idleTurns++; current = null; };
+  for (const e of s.events) {
+    if (e.type === 'turnStart') { close(); if (isSquad(e.unitId)) { squadTurns++; current = e.unitId; acted = false; } }
+    if (e.type === 'ability' && e.unitId === current) acted = true;
+    if (e.type === 'ability' && contactRound === null) {
+      const side = team(e.unitId)?.team;
+      if (e.preview.victims.some((v) => team(v.unitId)?.team !== side)) contactRound = Math.max(1, Math.ceil(squadTurns / size));
+    }
+    if (e.type === 'groupWake' && wakes[e.groupId] === undefined) wakes[e.groupId] = Math.max(1, Math.ceil(squadTurns / size));
+  }
+  close();
+  return { contactRound, squadTurns, idleTurns, rounds: Math.ceil(squadTurns / size), wakes };
+}
+
+const median = (xs: number[]) => { if (!xs.length) return 0; const a = [...xs].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2; };
+
 export type SimBattle = 'millFord' | SliceBattleId;
-export interface SimOptions { traits?: SimTraits; battle?: SimBattle; squadLevel?: number }
+export interface SimOptions { traits?: SimTraits; battle?: SimBattle; squadLevel?: number; map?: FieldMap }
 
 /** Trait slots by unit id, e.g. { maren: ['hardToKill'] }. */
 export type SimTraits = Record<string, string[]>;
@@ -43,15 +77,15 @@ export function parseTraits(arg: string): SimTraits {
 
 export function runOne(seed: number, squad: 'scripted' | 'enemy', opts: SimOptions = {}): BattleState {
   const battle = opts.battle ?? 'millFord';
-  const setup = battle === 'millFord' ? millFordSetup() : sliceSetup(battle, { squadLevel: opts.squadLevel });
+  const setup = opts.map ? fieldSetup(opts.map, { squadLevel: opts.squadLevel }) : battle === 'millFord' ? millFordSetup() : sliceSetup(battle, { squadLevel: opts.squadLevel });
   for (const u of setup.units) if (opts.traits?.[u.id]) u.traits = [...opts.traits[u.id]!];
   const s = createBattle(setup, seed);
-  const mem = newSquadMemory(s, { millFord: battle === 'millFord' });
+  const mem = newSquadMemory(s, { millFord: !opts.map && battle === 'millFord' });
   if (squad === 'scripted') {
     swearVow(s, 'maren', 'bulwark');
     swearVow(s, 'tobin', 'loneBlade');
     // Slice §8: Calla swears Mercy in battle 3.
-    if (battle === 'saltmarshChapel') swearVow(s, 'calla', 'mercy');
+    if (!opts.map && battle === 'saltmarshChapel') swearVow(s, 'calla', 'mercy');
   }
   for (let guard = 0; !s.winner && guard < 1000; guard++) {
     const u = startNextTurn(s);
@@ -65,8 +99,10 @@ export function runOne(seed: number, squad: 'scripted' | 'enemy', opts: SimOptio
 }
 
 export function simulate(runs: number, squad: 'scripted' | 'enemy', opts: SimOptions = {}): SimSummary {
-  const out: SimSummary = { runs, squadWins: 0, avgTurns: 0, vows: {}, vowsByResult: { won: {}, lost: {} }, abilities: {}, classXp: {}, traits: {}, slice: { escaped: 0, yielded: 0, fled: 0, twistFired: 0, twistTurnAvg: 0 } };
+  const out: SimSummary = { runs, squadWins: 0, avgTurns: 0, vows: {}, vowsByResult: { won: {}, lost: {} }, abilities: {}, classXp: {}, traits: {}, slice: { escaped: 0, yielded: 0, fled: 0, twistFired: 0, twistTurnAvg: 0 }, field: { contactMedian: 0, idleRatio: 0, lengthMedian: 0, noContact: 0, wakeRound: {}, wakeCount: {}, objectives: {} } };
   const xp: Record<string, number[]> = {};
+  const contacts: number[] = [], lengths: number[] = [];
+  let squadTurns = 0, idleTurns = 0;
   let twistTurns = 0;
   for (let seed = 1; seed <= runs; seed++) {
     const s = runOne(seed, squad, opts);
@@ -80,6 +116,12 @@ export function simulate(runs: number, squad: 'scripted' | 'enemy', opts: SimOpt
       if (e.type === 'twist') { out.slice.twistFired++; twistTurns += turn + 1; } // it fires just before its turn's turnStart
     }
     if (s.winner === 'player') out.squadWins++;
+    const f = fieldStats(s);
+    if (f.contactRound === null) out.field.noContact++; else contacts.push(f.contactRound);
+    lengths.push(f.rounds);
+    squadTurns += f.squadTurns; idleTurns += f.idleTurns;
+    for (const [g, r] of Object.entries(f.wakes)) { out.field.wakeRound[g] = (out.field.wakeRound[g] ?? 0) + r; out.field.wakeCount[g] = (out.field.wakeCount[g] ?? 0) + 1; }
+    for (const o of s.objectives) if (o.done) out.field.objectives[o.def.id] = (out.field.objectives[o.def.id] ?? 0) + 1;
     out.avgTurns += s.turnNumber / runs;
     for (const [id, v] of Object.entries(s.vows)) {
       const k = `${id}:${v.vowId}`;
@@ -97,6 +139,10 @@ export function simulate(runs: number, squad: 'scripted' | 'enemy', opts: SimOpt
   out.avgTurns = Math.round(out.avgTurns * 10) / 10;
   const r2 = (n: number) => Math.round(n * 100) / 100;
   out.slice = { escaped: r2(out.slice.escaped), yielded: r2(out.slice.yielded), fled: r2(out.slice.fled), twistFired: out.slice.twistFired, twistTurnAvg: out.slice.twistFired ? r2(twistTurns / out.slice.twistFired) : 0 };
+  out.field.contactMedian = median(contacts);
+  out.field.lengthMedian = median(lengths);
+  out.field.idleRatio = squadTurns ? r2(idleTurns / squadTurns) : 0;
+  for (const g of Object.keys(out.field.wakeRound)) out.field.wakeRound[g] = r2(out.field.wakeRound[g]! / out.field.wakeCount[g]!);
   for (const [id, xs] of Object.entries(xp)) {
     const sorted = [...xs].sort((a, b) => a - b);
     out.classXp[id] = { mean: Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10, p10: sorted[Math.floor(sorted.length * 0.1)]! };
@@ -107,5 +153,5 @@ export function simulate(runs: number, squad: 'scripted' | 'enemy', opts: SimOpt
 const argv = process.argv.slice(2);
 const arg = (name: string, def: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1]! : def; };
 if (argv.length || process.env.SIM_MAIN) {
-  console.log(JSON.stringify(simulate(Number(arg('runs', '100')), arg('squad', 'scripted') as 'scripted' | 'enemy', { traits: parseTraits(arg('traits', '')), battle: arg('battle', 'millFord') as SimBattle, squadLevel: argv.includes('--squadLevel') ? Number(arg('squadLevel', '0')) : undefined }), null, 2));
+  console.log(JSON.stringify(simulate(Number(arg('runs', '100')), arg('squad', 'scripted') as 'scripted' | 'enemy', { traits: parseTraits(arg('traits', '')), battle: arg('battle', 'millFord') as SimBattle, squadLevel: argv.includes('--squadLevel') ? Number(arg('squadLevel', '0')) : undefined, map: argv.includes('--map') ? (JSON.parse((readFileSync as (p: string, e: string) => string)(arg('map', ''), 'utf8')) as FieldMap) : undefined }), null, 2));
 }

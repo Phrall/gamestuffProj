@@ -1,5 +1,5 @@
-import { advance, bestAttack, planEscape, type AiPlan } from './ai';
-import type { BattleState } from './battle';
+import { advance, advanceTo, bestAttack, planEscape, type AiPlan } from './ai';
+import { isAsleep, type BattleState } from './battle';
 import { abilityReady, previewAction, targetTiles } from './combat';
 import { facingToward, heightAt, manhattan, samePoint } from './grid';
 import { reachableTiles } from './pathfinding';
@@ -126,7 +126,7 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
   if (hold) {
     return { unitId: unit.id, moveTo: unit.pos, action: null, facing: stayFacing(), score: 0, reason: 'holding the line' };
   }
-  const plan = advance(state, unit, tiles);
+  const plan = fieldGoal(state, unit, tiles) ?? advance(state, unit, tiles);
   // Bulwark: if advancing would leave her wards, prefer the best ward-adjacent tile instead.
   if (vow?.vowId === 'bulwark' && tiles.length && !tiles.some((t) => samePoint(t, plan.moveTo))) {
     return { ...plan, moveTo: tiles[0]!, reason: 'guard' };
@@ -164,4 +164,22 @@ function callaSupport(state: BattleState, unit: Unit, tiles: Point[]): AiPlan | 
     if (from) return act('ward', p, from, `ward ${p.id}`);
   }
   return null;
+}
+
+/**
+ * Big maps (gear spec A5): with groups or objectives, head for the nearest awake foe; with none awake, an open
+ * objective (an escorted unit always heads for its own); then the nearest sleeping group, to wake it.
+ */
+function fieldGoal(state: BattleState, unit: Unit, tiles: Point[]): AiPlan | null {
+  if (!Object.keys(state.groups).length && !state.objectives.length) return null;
+  const adj = (p: Point) => [{ x: p.x + 1, y: p.y }, { x: p.x - 1, y: p.y }, { x: p.x, y: p.y + 1 }, { x: p.x, y: p.y - 1 }];
+  const open = state.objectives.filter((o) => !o.done && !o.failed);
+  const mine = open.find((o) => o.def.unit === unit.id);
+  if (mine) return advanceTo(state, unit, tiles, mine.def.tiles, `objective ${mine.def.id}`);
+  const foes = ok(state, 'enemy');
+  const awake = foes.filter((e) => !isAsleep(state, e));
+  if (awake.length) return advanceTo(state, unit, tiles, awake.flatMap((e) => adj(e.pos)), 'engage');
+  const goal = open.find((o) => o.def.required && !o.def.unit) ?? open.find((o) => !o.def.unit);
+  if (goal) return advanceTo(state, unit, tiles, goal.def.tiles, `objective ${goal.def.id}`);
+  return foes.length ? advanceTo(state, unit, tiles, foes.flatMap((e) => adj(e.pos)), 'find') : null;
 }
