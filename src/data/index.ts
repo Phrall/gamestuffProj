@@ -2,7 +2,7 @@
 // this file only reshapes it for the engine.
 import raw from './prototype-data.json';
 import slice from './slice-battles.json';
-import type { AbilityDef, Facing, GridMap, Stats, Tile, TwistDef } from '../core/types';
+import type { AbilityDef, Facing, GridMap, GroupDef, ObjectiveDef, Point, Prop, Stats, Tile, TileKind, TwistDef, WakeTrigger } from '../core/types';
 
 export type Rules = typeof raw.rules;
 export const RULES: Rules = raw.rules;
@@ -68,7 +68,12 @@ export const CLASSES: Record<string, ClassData> = Object.fromEntries([
   ...Object.entries(slice.classes).map(([id, c]) => [id, { id, name: c.name, stats: deriveStats(id, c.level), abilities: c.abilities }]),
 ]);
 
-export interface LegendEntry { kind: Tile['kind']; height: number; terrain?: string }
+export interface LegendEntry { kind: Tile['kind']; height: number; terrain?: string; road?: boolean }
+
+/** Road codes (gear spec A2.4): R is a road at height 0; R1, R1.5 and so on give the height. */
+function roadTile(c: string): Tile {
+  return { kind: 'ground', height: c.length > 1 ? Number(c.slice(1)) : 0, road: true };
+}
 
 /** Parse a map. Mill Ford's codes (W water, X boulder, F ford, B bridge) apply unless `codes` gives a map's own legend. */
 export function parseMap(m: { id: string; name: string; width: number; height: number; rows: string[]; codes?: Record<string, LegendEntry> }): GridMap {
@@ -80,7 +85,8 @@ export function parseMap(m: { id: string; name: string; width: number; height: n
     for (const c of cells) {
       const l = m.codes?.[c];
       if (m.codes) {
-        if (l) tiles.push({ kind: l.kind, height: l.height, ...(l.terrain && l.terrain !== l.kind ? { terrain: l.terrain } : {}) });
+        if (l) tiles.push({ kind: l.kind, height: l.height, ...(l.terrain && l.terrain !== l.kind ? { terrain: l.terrain } : {}), ...(l.road ? { road: true } : {}) });
+        else if (/^R\d*(\.5)?$/.test(c)) tiles.push(roadTile(c));
         else if (Number.isInteger(Number(c) * 2)) tiles.push({ kind: 'ground', height: Number(c) });
         else throw new Error(`map ${m.id}: bad cell "${c}"`);
         continue;
@@ -89,6 +95,7 @@ export function parseMap(m: { id: string; name: string; width: number; height: n
       else if (c === 'X') tiles.push({ kind: 'boulder', height: 0 });
       else if (c === 'F') tiles.push({ kind: 'ford', height: 0 });
       else if (c === 'B') tiles.push({ kind: 'ground', height: 1, bridge: true });
+      else if (/^R\d*(\.5)?$/.test(c)) tiles.push(roadTile(c));
       else {
         const h = Number(c);
         if (!Number.isInteger(h * 2)) throw new Error(`map ${m.id}: bad cell "${c}"`);
@@ -117,12 +124,14 @@ export interface UnitSetup {
   civilian?: boolean;
   escapeEdge?: Facing;
   prefers?: ('civilian' | 'backLine')[];
+  /** Enemy group id (gear spec A2.2). */
+  group?: string;
 }
 
 /** A spawn twist carries the units it brings in. */
 export interface TwistSetup extends TwistDef { units: UnitSetup[] }
 
-export interface BattleSetup { map: GridMap; units: UnitSetup[]; twists?: TwistSetup[] }
+export interface BattleSetup { map: GridMap; units: UnitSetup[]; twists?: TwistSetup[]; groups?: GroupDef[]; objectives?: ObjectiveDef[] }
 
 export function millFordSetup(): BattleSetup {
   const units: UnitSetup[] = [];
@@ -185,4 +194,90 @@ export function sliceSetup(id: SliceBattleId, opts: { squadLevel?: number } = {}
   const twists = (b.twists as { id: string; firesAtTurn: number; announceTurnsAhead: number; effect: 'spawn'; units: SliceUnit[] }[])
     .map((t) => ({ ...t, units: t.units.map((u) => sliceUnit(u, 'enemy')) }));
   return { map, units, twists };
+}
+
+// ---------- field maps (gear spec A2-A3): Game Design's map JSON ----------
+
+/** A legend entry in a field map. Codes take a height suffix (T1, Q1.5, F0); kind road is ground with road rules. */
+interface FieldLegend { kind: TileKind | 'road'; terrain?: string; cost?: number; impassable?: boolean }
+type Trigger = { turn: number } | { groupWiped: string } | { tile: { rows?: number[]; cols?: number[] } | number[][]; team?: string };
+export interface FieldMap {
+  name: string;
+  squadLevel: number;
+  size: number[];
+  legend: Record<string, FieldLegend>;
+  rows: string[];
+  deployZones: { id: string; tiles: number[][] }[];
+  deployMax?: number;
+  groups: { id: string; awake?: boolean; wake?: { radius?: number; onDamage?: boolean; trigger?: Trigger[] } }[];
+  enemies: (SliceUnit & { group?: string })[];
+  props?: { id: string; pos: number[]; blocks: 'move' | 'none'; height: number }[];
+  objectives?: { id: string; kind: ObjectiveDef['kind']; unit?: string; tiles?: number[][]; turns?: number; required?: boolean; anyOf?: string }[];
+}
+
+const pt = (p: number[]): Point => ({ x: p[0]!, y: p[1]! });
+
+function fieldTile(code: string, legend: Record<string, FieldLegend>, where: string): Tile {
+  const m = /^([A-Z]?)(\d+(?:\.5)?)?$/.exec(code);
+  if (!m || (!m[1] && !m[2])) throw new Error(`${where}: bad cell "${code}"`);
+  const height = m[2] ? Number(m[2]) : 0;
+  if (!m[1]) return { kind: 'ground', height };
+  const l = legend[m[1]];
+  if (!l) throw new Error(`${where}: no legend entry for "${m[1]}"`);
+  const kind: TileKind = l.kind === 'road' ? 'ground' : l.kind;
+  return {
+    kind, height,
+    ...(l.terrain && l.terrain !== kind ? { terrain: l.terrain } : {}),
+    ...(l.kind === 'road' ? { road: true } : {}),
+    ...(l.cost && kind === 'ground' ? { cost: l.cost } : {}),
+  };
+}
+
+/** Wake triggers: a tile trigger may name whole rows or columns ({rows: [from, to]}) instead of tiles. */
+function fieldTrigger(t: Trigger, w: number, h: number): WakeTrigger {
+  if (!('tile' in t)) return t;
+  if (Array.isArray(t.tile)) return { tiles: t.tile.map(pt) };
+  const [y0, y1] = t.tile.rows ?? [0, h - 1];
+  const [x0, x1] = t.tile.cols ?? [0, w - 1];
+  const tiles: Point[] = [];
+  for (let y = y0!; y <= y1!; y++) for (let x = x0!; x <= x1!; x++) tiles.push({ x, y });
+  return { tiles };
+}
+
+/** A field map battle. The squad (deploy order: Maren, Tobin, Calla, Wren) fills the main zone front row first. */
+export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: string[] } = {}): BattleSetup {
+  const [w, h] = f.size as [number, number];
+  const tiles = f.rows.flatMap((row, y) => {
+    const cells = row.trim().split(/\s+/);
+    if (cells.length !== w) throw new Error(`${f.name} row ${y} is not ${w} wide`);
+    return cells.map((c, x) => fieldTile(c, f.legend, `${f.name} (${x},${y})`));
+  });
+  if (f.rows.length !== h) throw new Error(`${f.name}: expected ${h} rows`);
+  const props: Prop[] = (f.props ?? []).map((p) => ({ id: p.id, pos: pt(p.pos), blocks: p.blocks, height: p.height }));
+  for (const p of props) {
+    const t = tiles[p.pos.y * w + p.pos.x]!;
+    if (p.blocks === 'move' && (t.kind === 'ground' || t.kind === 'ford' || t.kind === 'marsh')) tiles[p.pos.y * w + p.pos.x] = { ...t, kind: 'boulder' };
+  }
+  const map: GridMap = { id: f.name.replace(/\W+/g, '-').toLowerCase(), name: f.name, width: w, height: h, tiles, props };
+  const level = opts.squadLevel ?? f.squadLevel;
+  const main = f.deployZones.find((z) => z.id === 'main') ?? f.deployZones[0]!;
+  const spots = main.tiles.map(pt).sort((a, b) => a.y - b.y || a.x - b.x);
+  const ids = (opts.squad ?? raw.playerUnits.map((p) => p.id)).slice(0, Math.min(f.deployMax ?? Infinity, spots.length));
+  const units: UnitSetup[] = ids.map((id, i) => {
+    const p = raw.playerUnits.find((x) => x.id === id);
+    if (!p) throw new Error(`unknown squad unit ${id}`);
+    const cls = CLASSES[p.class]!;
+    return { id: p.id, name: p.name, team: 'player', classId: p.class, leader: false, stats: deriveStats(p.class, level), abilities: [...cls.abilities], pos: spots[i]!, facing: 'N' };
+  });
+  for (const e of f.enemies) units.push({ ...sliceUnit(e, 'enemy'), ...(e.group ? { group: e.group } : {}) });
+  const groups: GroupDef[] = f.groups.map((g) => ({
+    id: g.id, awake: g.awake,
+    wakeRadius: g.wake?.radius, wakeOnDamage: g.wake?.onDamage,
+    triggers: (g.wake?.trigger ?? []).map((t) => fieldTrigger(t, w, h)),
+  }));
+  const objectives: ObjectiveDef[] = (f.objectives ?? []).map((o) => ({
+    id: o.id, kind: o.kind, tiles: (o.tiles ?? []).map(pt), required: o.required ?? false,
+    ...(o.unit ? { unit: o.unit } : {}), ...(o.turns ? { turns: o.turns } : {}), ...(o.anyOf ? { anyOf: o.anyOf } : {}),
+  }));
+  return { map, units, groups, objectives };
 }

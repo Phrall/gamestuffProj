@@ -23,6 +23,7 @@ export function stepCost(state: BattleState, unit: Unit, a: Point, b: Point): nu
   if (-dh > s.jump + RULES.movement.dropAllowance) return null;
   if (to!.kind === 'ford') return RULES.movement.fordCost;
   if (to!.kind === 'marsh') return MARSH_COST;
+  if (to!.cost) return to!.cost + (s.freeClimb ? 0 : Math.floor(Math.max(0, dh)));
   // Half steps (Nov 28): +1 Move per full level climbed; a half-step climb is free.
   return 1 + (s.freeClimb ? 0 : Math.floor(Math.max(0, dh)));
 }
@@ -66,9 +67,26 @@ export function pathTree(state: BattleState, unit: Unit, budget = effectiveStats
   return tree;
 }
 
+/** Road bonus (gear spec A2.4): +1 Move this turn if the unit stands on a road, usable only to end on a road. */
+export function roadBonus(state: BattleState, unit: Unit): number {
+  return tileAt(state.map, unit.pos)?.road ? 1 : 0;
+}
+
+/** Path tree for this turn's move, road bonus included (check ends with canEndMove). */
+export function moveTree(state: BattleState, unit: Unit): PathTree {
+  return pathTree(state, unit, effectiveStats(state, unit).move + roadBonus(state, unit));
+}
+
+/** Whether a move-tree node is a legal place to stop: within Move, or within Move + 1 on a road from a road. */
+export function canEndMove(state: BattleState, unit: Unit, n: PathNode): boolean {
+  if (n.cost <= effectiveStats(state, unit).move) return true;
+  return roadBonus(state, unit) > 0 && !!tileAt(state.map, n.pos)?.road;
+}
+
 /** Tiles the unit can end its move on (its own tile included). */
 export function reachableTiles(state: BattleState, unit: Unit): PathNode[] {
-  return [...pathTree(state, unit).values()].filter((n) => {
+  return [...moveTree(state, unit).values()].filter((n) => {
+    if (!canEndMove(state, unit, n)) return false;
     const occ = occupant(state, n.pos);
     return !occ || occ.id === unit.id;
   });
