@@ -1,0 +1,596 @@
+{
+ "version": "gear-v1.1",
+ "_notes": "Common tier equals the current weapons/armor tables in prototype-data.json and slice-battles.json, so slice balance is unchanged. Accessories give attributes, not derived stats. v1.1 (2026-12-02): Iron Bangle and Sage's Knot +1 (was +2); common accessories cost 100 (was 60). Sim: a 4-accessory set gave +15 points on Greywater, about 1.5x a Fine weapon at half the price.",
+ "classGear": {
+  "sellsword": {
+   "weapons": [
+    "sword",
+    "spear",
+    "hatchet"
+   ],
+   "armor": [
+    "mail",
+    "scale",
+    "leather"
+   ]
+  },
+  "bowhand": {
+   "weapons": [
+    "bow",
+    "sling"
+   ],
+   "armor": [
+    "leather"
+   ]
+  },
+  "hedgeMage": {
+   "weapons": [
+    "staff"
+   ],
+   "armor": [
+    "robe",
+    "vestments"
+   ]
+  },
+  "warden": {
+   "weapons": [
+    "spear",
+    "sword"
+   ],
+   "armor": [
+    "plate",
+    "mail",
+    "scale"
+   ]
+  },
+  "duelist": {
+   "weapons": [
+    "blade",
+    "sword"
+   ],
+   "armor": [
+    "leather",
+    "duelCoat"
+   ]
+  }
+ },
+ "tierBudget": {
+  "common": 0,
+  "fine": 1,
+  "masterwork": 2
+ },
+ "items": [
+  {
+   "id": "sword",
+   "name": "Sword",
+   "slot": "weapon",
+   "type": "sword",
+   "tier": "common",
+   "gear": {
+    "atk": 2
+   },
+   "price": 40
+  },
+  {
+   "id": "fineSword",
+   "name": "Fine Sword",
+   "slot": "weapon",
+   "type": "sword",
+   "tier": "fine",
+   "gear": {
+    "atk": 3
+   },
+   "price": 120
+  },
+  {
+   "id": "oathbrand",
+   "name": "Oathbrand",
+   "slot": "weapon",
+   "type": "sword",
+   "tier": "masterwork",
+   "gear": {
+    "atk": 4
+   },
+   "perk": {
+    "hit": 5
+   },
+   "price": 0
+  },
+  {
+   "id": "spear",
+   "name": "Spear",
+   "slot": "weapon",
+   "type": "spear",
+   "tier": "common",
+   "gear": {
+    "atk": 2
+   },
+   "price": 40
+  },
+  {
+   "id": "fineSpear",
+   "name": "Fine Spear",
+   "slot": "weapon",
+   "type": "spear",
+   "tier": "fine",
+   "gear": {
+    "atk": 3
+   },
+   "price": 120
+  },
+  {
+   "id": "hatchet",
+   "name": "Hatchet",
+   "slot": "weapon",
+   "type": "hatchet",
+   "tier": "common",
+   "gear": {
+    "atk": 2
+   },
+   "price": 30
+  },
+  {
+   "id": "bow",
+   "name": "Bow",
+   "slot": "weapon",
+   "type": "bow",
+   "tier": "common",
+   "gear": {
+    "atk": 2
+   },
+   "price": 40
+  },
+  {
+   "id": "fineBow",
+   "name": "Fine Bow",
+   "slot": "weapon",
+   "type": "bow",
+   "tier": "fine",
+   "gear": {
+    "atk": 3
+   },
+   "price": 120
+  },
+  {
+   "id": "sling",
+   "name": "Sling",
+   "slot": "weapon",
+   "type": "sling",
+   "tier": "common",
+   "gear": {
+    "atk": 1
+   },
+   "price": 15
+  },
+  {
+   "id": "staff",
+   "name": "Staff",
+   "slot": "weapon",
+   "type": "staff",
+   "tier": "common",
+   "gear": {},
+   "price": 20
+  },
+  {
+   "id": "rowanStaff",
+   "name": "Rowan Staff",
+   "slot": "weapon",
+   "type": "staff",
+   "tier": "fine",
+   "gear": {
+    "mag": 1
+   },
+   "price": 110
+  },
+  {
+   "id": "blade",
+   "name": "Blade",
+   "slot": "weapon",
+   "type": "blade",
+   "tier": "common",
+   "gear": {
+    "atk": 2
+   },
+   "price": 40
+  },
+  {
+   "id": "mail",
+   "name": "Mail",
+   "slot": "armor",
+   "type": "mail",
+   "tier": "common",
+   "gear": {
+    "def": 2,
+    "res": 0,
+    "weight": 2
+   },
+   "price": 50
+  },
+  {
+   "id": "fineMail",
+   "name": "Fine Mail",
+   "slot": "armor",
+   "type": "mail",
+   "tier": "fine",
+   "gear": {
+    "def": 3,
+    "res": 0,
+    "weight": 2
+   },
+   "price": 140
+  },
+  {
+   "id": "leather",
+   "name": "Leather",
+   "slot": "armor",
+   "type": "leather",
+   "tier": "common",
+   "gear": {
+    "def": 1,
+    "res": 2,
+    "weight": 0
+   },
+   "price": 35
+  },
+  {
+   "id": "robe",
+   "name": "Robe",
+   "slot": "armor",
+   "type": "robe",
+   "tier": "common",
+   "gear": {
+    "def": 0,
+    "res": 2,
+    "weight": 0
+   },
+   "price": 25
+  },
+  {
+   "id": "scale",
+   "name": "Scale",
+   "slot": "armor",
+   "type": "scale",
+   "tier": "common",
+   "gear": {
+    "def": 3,
+    "res": 0,
+    "weight": 3
+   },
+   "price": 60
+  },
+  {
+   "id": "plate",
+   "name": "Plate",
+   "slot": "armor",
+   "type": "plate",
+   "tier": "common",
+   "gear": {
+    "def": 3,
+    "res": 1,
+    "weight": 2
+   },
+   "price": 80
+  },
+  {
+   "id": "vestments",
+   "name": "Vestments",
+   "slot": "armor",
+   "type": "vestments",
+   "tier": "common",
+   "gear": {
+    "def": 1,
+    "res": 2,
+    "weight": 0
+   },
+   "price": 40
+  },
+  {
+   "id": "duelCoat",
+   "name": "Duel Coat",
+   "slot": "armor",
+   "type": "duelCoat",
+   "tier": "common",
+   "gear": {
+    "def": 1,
+    "res": 1,
+    "weight": 0
+   },
+   "price": 45
+  },
+  {
+   "id": "oakCharm",
+   "name": "Oak Charm",
+   "slot": "accessory",
+   "tier": "common",
+   "attrs": {
+    "vit": 2
+   },
+   "price": 100
+  },
+  {
+   "id": "hawkEyeRing",
+   "name": "Hawk-Eye Ring",
+   "slot": "accessory",
+   "tier": "common",
+   "attrs": {
+    "dex": 2
+   },
+   "price": 100
+  },
+  {
+   "id": "fleetBand",
+   "name": "Fleet Band",
+   "slot": "accessory",
+   "tier": "common",
+   "attrs": {
+    "agi": 2
+   },
+   "price": 100
+  },
+  {
+   "id": "ironBangle",
+   "name": "Iron Bangle",
+   "slot": "accessory",
+   "tier": "common",
+   "attrs": {
+    "str": 1
+   },
+   "price": 100
+  },
+  {
+   "id": "sagesKnot",
+   "name": "Sage's Knot",
+   "slot": "accessory",
+   "tier": "common",
+   "attrs": {
+    "int": 1
+   },
+   "price": 100
+  },
+  {
+   "id": "witchBead",
+   "name": "Witch Bead",
+   "slot": "accessory",
+   "tier": "common",
+   "attrs": {
+    "wil": 2
+   },
+   "price": 100
+  },
+  {
+   "id": "oathstone",
+   "name": "Oathstone",
+   "slot": "accessory",
+   "tier": "masterwork",
+   "perk": {
+    "oathstone": true
+   },
+   "price": 0
+  },
+  {
+   "id": "herbPoultice",
+   "name": "Herb Poultice",
+   "slot": "consumable",
+   "use": {
+    "range": [
+     0,
+     1
+    ],
+    "target": "ally",
+    "heal": 8
+   },
+   "price": 20
+  },
+  {
+   "id": "smellingSalts",
+   "name": "Smelling Salts",
+   "slot": "consumable",
+   "use": {
+    "range": [
+     1,
+     1
+    ],
+    "target": "downedAlly",
+    "revivePct": 25
+   },
+   "price": 60
+  },
+  {
+   "id": "gritTonic",
+   "name": "Grit Tonic",
+   "slot": "consumable",
+   "use": {
+    "range": [
+     0,
+     1
+    ],
+    "target": "ally",
+    "cleanse": "debuffs"
+   },
+   "price": 25
+  },
+  {
+   "id": "emberFlask",
+   "name": "Ember Flask",
+   "slot": "consumable",
+   "use": {
+    "range": [
+     2,
+     4
+    ],
+    "target": "enemy",
+    "thrown": true,
+    "applyStatus": "burning"
+   },
+   "price": 35
+  },
+  {
+   "id": "wardSalt",
+   "name": "Ward Salt",
+   "slot": "consumable",
+   "use": {
+    "range": [
+     0,
+     1
+    ],
+    "target": "ally",
+    "applyStatus": "wardedSalt"
+   },
+   "price": 30
+  },
+  {
+   "id": "brambleSeed",
+   "name": "Bramble Seed",
+   "slot": "consumable",
+   "use": {
+    "range": [
+     2,
+     4
+    ],
+    "target": "enemy",
+    "thrown": true,
+    "applyStatus": "snared"
+   },
+   "price": 30
+  }
+ ],
+ "statuses": [
+  {
+   "id": "pinned",
+   "name": "Pinned",
+   "kind": "debuff",
+   "mods": {
+    "move": -2
+   },
+   "duration": {
+    "turns": 1,
+    "ends": "turnEnd"
+   },
+   "stack": "refresh",
+   "cleansable": true
+  },
+  {
+   "id": "snared",
+   "name": "Snared",
+   "kind": "debuff",
+   "mods": {
+    "move": -1
+   },
+   "duration": {
+    "turns": 1,
+    "ends": "turnEnd"
+   },
+   "stack": "refresh",
+   "cleansable": true
+  },
+  {
+   "id": "burning",
+   "name": "Burning",
+   "kind": "debuff",
+   "tick": {
+    "hp": -3
+   },
+   "duration": {
+    "ticks": 2
+   },
+   "stack": "refresh",
+   "cleansable": true
+  },
+  {
+   "id": "smoked",
+   "name": "Smoked",
+   "kind": "debuff",
+   "mods": {
+    "noWaitBonus": true
+   },
+   "duration": {
+    "turns": 1,
+    "ends": "turnEnd"
+   },
+   "stack": "refresh",
+   "cleansable": true
+  },
+  {
+   "id": "taunted",
+   "name": "Taunted",
+   "kind": "debuff",
+   "mods": {
+    "tauntBy": "source"
+   },
+   "duration": {
+    "turns": 1,
+    "ends": "turnEnd"
+   },
+   "stack": "refresh",
+   "cleansable": true
+  },
+  {
+   "id": "warded",
+   "name": "Warded",
+   "kind": "buff",
+   "mods": {
+    "def": 3,
+    "res": 3
+   },
+   "duration": {
+    "until": "casterNextTurnStart"
+   },
+   "stack": "max"
+  },
+  {
+   "id": "wardedSalt",
+   "name": "Warded",
+   "kind": "buff",
+   "mods": {
+    "def": 2,
+    "res": 2
+   },
+   "duration": {
+    "turns": 1,
+    "ends": "turnStart"
+   },
+   "stack": "max",
+   "sameGroupAs": "warded"
+  },
+  {
+   "id": "braced",
+   "name": "Braced",
+   "kind": "buff",
+   "mods": {
+    "def": 3,
+    "allFront": true
+   },
+   "duration": {
+    "turns": 1,
+    "ends": "turnStart"
+   },
+   "stack": "refresh"
+  },
+  {
+   "id": "holdingLine",
+   "name": "Holding the Line",
+   "kind": "buff",
+   "mods": {
+    "guardReach": 1
+   },
+   "duration": {
+    "turns": 1,
+    "ends": "turnStart"
+   },
+   "stack": "refresh"
+  },
+  {
+   "id": "rallied",
+   "name": "Rallied",
+   "kind": "buff",
+   "mods": {
+    "morale": 5
+   },
+   "duration": {
+    "battle": true
+   },
+   "stack": "none"
+  }
+ ],
+ "_statusRules": "Duration counts the bearer's turns. Different statuses stack; the same status follows its stack rule. Move never drops below 1. No lose-a-turn statuses in v1."
+}

@@ -54,7 +54,7 @@ export interface Stats {
 /** debuff: an enemy-targeted status that always lands (Challenge). */
 export type AbilityType = 'phys' | 'magic' | 'heal' | 'buff' | 'self' | 'passive' | 'debuff';
 export type AreaShape = 'plus' | 'perpendicularLine3';
-export type Expiry = 'ownNextTurn' | 'casterNextTurnStart' | 'targetNextTurnEnd';
+export type Expiry = 'ownNextTurn' | 'casterNextTurnStart' | 'targetNextTurnEnd' | 'targetNextTurnStart';
 
 export interface AbilityDef {
   id: string;
@@ -85,6 +85,14 @@ export interface AbilityDef {
   turnsTarget?: boolean;
   /** Ember: damage at the start of the target's next turns. */
   dot?: { damage: number; turns: number };
+  /** Consumables (gear spec C): the item this ability spends, and its effects. */
+  item?: string;
+  healFixed?: number;
+  revivePct?: number;
+  downedOnly?: boolean;
+  cleanse?: 'debuffs';
+  /** Thrown at a foe: rolls to hit with ranged rules but deals no damage itself. */
+  thrown?: boolean;
   /** Passive (Sure Footing). */
   jump?: number;
   freeClimb?: boolean;
@@ -166,6 +174,10 @@ export interface Unit {
   prefers?: ('civilian' | 'backLine')[];
   /** Enemy group (gear spec A2.2). A unit in a sleeping group holds position. */
   group?: string;
+  /** Consumables left (gear spec C1). */
+  pouch: string[];
+  /** Oathstone (B4): 'ready' prevents the first vow break, then 'cracked'. */
+  oathstone?: 'ready' | 'cracked';
 }
 
 /** What wakes a sleeping group early, besides a player unit coming within its radius or a member taking damage. */
@@ -237,6 +249,7 @@ export type BattleEvent =
   | { type: 'turnStart'; unitId: string }
   | { type: 'move'; unitId: string; path: Point[] }
   | { type: 'ability'; unitId: string; abilityId: string; target: Point; preview: ActionPreview; results: VictimResult[] }
+  | { type: 'oathstone'; unitId: string; vowId: VowId }
   | { type: 'downed'; unitId: string; by: string | null }
   | { type: 'revived'; unitId: string; by: string }
   | { type: 'lost'; unitId: string }
