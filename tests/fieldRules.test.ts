@@ -178,6 +178,13 @@ describe('field map loader', () => {
     expect(b.vows.maren!.goal).toBe(2);
     expect(b.vows.tobin!.goal).toBe(vowDef('bulwark').goal);
   });
+  it('auto-deploys by role: melee front centre, ranged front edge, healers back', () => {
+    const zone = [0, 1, 2, 3].flatMap((x) => [[x, 2], [x, 3]]);
+    const m: FieldMap = { ...map, rows: ['0 0 0 0', '0 0 0 0', '0 0 0 0', '0 0 0 0'], props: [], deployZones: [{ id: 'main', tiles: zone }], deployMax: 5, guests: ['warden'] };
+    const s = fieldSetup(m, { squad: ['calla', 'wren', 'maren', 'tobin'] });
+    const at = Object.fromEntries(s.units.filter((u) => u.team === 'player').map((u) => [u.id, [u.pos.x, u.pos.y]]));
+    expect(at).toEqual({ maren: [1, 2], tobin: [2, 2], warden: [0, 2], wren: [3, 2], calla: [1, 3] });
+  });
   it('trees cost 2 to enter', () => {
     const s = createBattle(fieldSetup(map), 1);
     const a = s.units[0]!;
