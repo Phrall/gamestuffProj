@@ -5,7 +5,7 @@ import { canEndMove, moveTree, occupant, pathTo } from './pathfinding';
 import { nextRandom } from './rng';
 import { hasPassive, teamMorale } from './stats';
 import { advance } from './timeline';
-import type { BattleEvent, Facing, GridMap, GroupDef, ObjectiveState, Point, Team, TwistState, Unit, VictimResult, VowId, VowState } from './types';
+import type { BattleEvent, Facing, GridMap, GroupDef, Modifier, ObjectiveState, Point, Team, TwistState, Unit, VictimResult, VowId, VowState } from './types';
 import { onDowned, onIntercept, onSpared, onStrike, resolveVowsAtEnd } from './vows';
 
 export interface BattleState {
@@ -68,6 +68,8 @@ function makeUnit(s: UnitSetup, order: number): Unit {
     escapeEdge: s.escapeEdge,
     prefers: s.prefers,
     group: s.group,
+    pouch: [...(s.pouch ?? [])],
+    ...(s.oathstone ? { oathstone: 'ready' as const } : {}),
   };
 }
 
@@ -321,7 +323,7 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
   const u = requireActive(state, unitId);
   if (state.acted) throw new Error('already acted');
   const a = ABILITIES[abilityId];
-  if (!a || !u.abilities.includes(abilityId)) throw new Error(`${unitId} has no ability ${abilityId}`);
+  if (!a || !(a.item ? u.pouch.includes(a.item) : u.abilities.includes(abilityId))) throw new Error(`${unitId} has no ability ${abilityId}`);
   if (!abilityReady(u, abilityId)) throw new Error(`${abilityId} is not ready`);
   if (a.type !== 'self' && !inRange(state, a, u.pos, target)) throw new Error('target out of range');
   const preview = previewAction(state, u, abilityId, target);
@@ -368,9 +370,11 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
         t.modifiers.push({
           def: buff.def, res: buff.res, allFront: buff.allFront, guardReach: buff.guardReach, source: abilityId,
           endsOn: buff.until === 'targetNextTurnEnd' ? 'turnEnd' : 'turnStart',
-          endsWithUnit: buff.until === 'targetNextTurnEnd' ? t.id : u.id,
+          endsWithUnit: buff.until === 'targetNextTurnEnd' || buff.until === 'targetNextTurnStart' ? t.id : u.id,
         });
       }
+      // Grit Tonic: strip every debuff (move penalties, Torch, Challenge, burns).
+      if (a.cleanse) t.modifiers = t.modifiers.filter((m) => !isDebuff(m));
       if (a.debuff && t.hp > 0) {
         t.modifiers.push({ move: a.debuff.move, noWaitBonus: a.debuff.noWaitBonus, tauntBy: a.debuff.taunt ? u.id : undefined, source: abilityId, endsOn: 'turnEnd', endsWithUnit: t.id });
       }
@@ -386,6 +390,7 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
     results.push(r);
   }
   if (a.morale) changeMorale(state, u.team, a.morale, a.id);
+  if (a.item) u.pouch.splice(u.pouch.indexOf(a.item), 1);
   if (a.cd) u.cooldowns[abilityId] = a.cd;
   if (a.oncePerBattle) u.usedOnce.push(abilityId);
   u.xp += 10;
@@ -401,6 +406,11 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
   }
   checkWinner(state);
   return results;
+}
+
+/** A debuff modifier (gear spec D2: Pinned, Snared, Burning, Smoked, Taunted). Vow surges are not debuffs. */
+export function isDebuff(m: Modifier): boolean {
+  return (m.move ?? 0) < 0 || !!m.noWaitBonus || !!m.tauntBy || !!m.dot;
 }
 
 function downUnit(state: BattleState, t: Unit, by: Unit | null): void {

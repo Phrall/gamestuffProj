@@ -80,6 +80,12 @@ function progress(state: BattleState, u: Unit, v: VowState): void {
 }
 
 function breakVow(state: BattleState, u: Unit, v: VowState, cause: string): void {
+  // Oathstone (gear spec B4): the first break is turned aside and the stone cracks.
+  if (u.oathstone === 'ready') {
+    u.oathstone = 'cracked';
+    emit(state, { type: 'oathstone', unitId: u.id, vowId: v.vowId });
+    return;
+  }
   v.status = 'broken';
   const surge = vowDef(v.vowId).broken.surge as { atk?: number; move?: number; hit?: number };
   u.modifiers.push({ atk: surge.atk, move: surge.move, hit: surge.hit, source: `${v.vowId}Surge`, endsOn: 'battleEnd', endsWithUnit: u.id });

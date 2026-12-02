@@ -63,6 +63,7 @@ export function areaTiles(state: BattleState, a: AbilityDef, from: Point, target
 export function abilityReady(actor: Unit, abilityId: string): boolean {
   const a = ABILITIES[abilityId];
   if (!a || a.type === 'passive') return false;
+  if (a.item) return actor.pouch.includes(a.item);
   if ((actor.cooldowns[abilityId] ?? 0) > 0) return false;
   if (a.oncePerBattle && actor.usedOnce.includes(abilityId)) return false;
   return true;
@@ -71,7 +72,7 @@ export function abilityReady(actor: Unit, abilityId: string): boolean {
 /** Is `u` a valid victim of this ability from `actor`? */
 function affects(a: AbilityDef, actor: Unit, u: Unit): boolean {
   if (u.status === 'lost') return false;
-  if (a.type === 'heal') return u.team === actor.team && (u.status === 'ok' || !!a.revives);
+  if (a.type === 'heal') return u.team === actor.team && (a.downedOnly ? u.status === 'downed' : u.status === 'ok' || !!a.revives);
   if (a.type === 'buff') return u.team === actor.team && u.status === 'ok';
   if (a.type === 'self') return u.id === actor.id;
   if (u.status !== 'ok') return false;
@@ -112,7 +113,7 @@ function shoveOutcome(state: BattleState, a: AbilityDef, from: Point, t: Unit): 
 }
 
 export function hitChance(state: BattleState, actor: Unit, a: AbilityDef, from: Point, target: Unit, side: Side): number {
-  if (a.type !== 'phys') return 100;
+  if (a.type !== 'phys' && !a.thrown) return 100;
   const h = RULES.hit;
   const ranged = !a.melee;
   const dh = heightAt(state.map, from) - heightAt(state.map, target.pos);
@@ -197,9 +198,11 @@ export function previewVictim(state: BattleState, actor: Unit, a: AbilityDef, fr
   const dh = heightAt(state.map, from) - heightAt(state.map, u.pos);
   const base: VictimPreview = { unitId: u.id, hit: 100, damage: 0, heal: 0, hpAfter: u.hp, side, heightDiff: dh, downs: false, revives: false };
   if (a.type === 'heal') {
-    const heal = Math.min(healAmount(state, actor), u.base.hp - u.hp);
+    const amount = a.revivePct ? Math.max(1, Math.floor((u.base.hp * a.revivePct) / 100)) : a.healFixed ?? healAmount(state, actor);
+    const heal = Math.min(amount, u.base.hp - u.hp);
     return { ...base, heal, hpAfter: u.hp + heal, revives: u.status === 'downed' };
   }
+  if (a.thrown) return { ...base, hit: hitChance(state, actor, a, from, u, side) };
   if (!isOffensive(a)) return base;
   let damage = damageAmount(state, actor, a, from, u, side);
   let pushedTo: Point | undefined;

@@ -2,6 +2,7 @@
 // this file only reshapes it for the engine.
 import raw from './prototype-data.json';
 import slice from './slice-battles.json';
+import gear from './gear.json';
 import type { AbilityDef, Facing, GridMap, GroupDef, ObjectiveDef, Point, Prop, Stats, Tile, TileKind, TwistDef, VowId, WakeTrigger } from '../core/types';
 
 export type Rules = typeof raw.rules;
@@ -32,13 +33,46 @@ export function attributesAt(statClass: string, level: number): Attributes {
   return Object.fromEntries(ATTRS.map((k) => [k, c.base[k] + Math.floor(c.growthPerLevel[k] * (level - 1))])) as Attributes;
 }
 
-/** Combat stats derived from attributes and gear (§19 table). */
-export function deriveStats(statClass: string, level: number): Stats {
+// ---------- equipment and consumables (gear spec B, C, F) ----------
+
+export type ItemSlot = 'weapon' | 'armor' | 'accessory' | 'consumable';
+export interface ItemDef {
+  id: string; name: string; slot: ItemSlot; type?: string; tier?: 'common' | 'fine' | 'masterwork';
+  gear?: { atk?: number; mag?: number; def?: number; res?: number; weight?: number };
+  attrs?: Partial<Attributes>;
+  perk?: { grantsAbility?: string; jump?: number; hit?: number; oathstone?: boolean };
+  use?: { range: number[]; target: 'ally' | 'enemy' | 'downedAlly' | 'self'; heal?: number; revivePct?: number; cleanse?: 'debuffs'; applyStatus?: string; thrown?: boolean };
+  price: number;
+}
+/** Worn gear. Missing slots keep the stat class's default weapon and armor; no accessory by default. */
+export interface Loadout { weapon?: string; armor?: string; accessory?: string | null }
+
+export const ITEMS: Record<string, ItemDef> = Object.fromEntries((gear.items as ItemDef[]).map((i) => [i.id, i]));
+export const CLASS_GEAR = gear.classGear as Record<string, { weapons: string[]; armor: string[] }>;
+export const STATUSES = Object.fromEntries(gear.statuses.map((x) => [x.id, x])) as Record<string, (typeof gear.statuses)[number]>;
+
+/** The item in a slot, checked against the slot and (for player classes) the class's allowed types (B2). */
+function gearItem(statClass: string, slot: 'weapon' | 'armor' | 'accessory', id: string): ItemDef {
+  const it = ITEMS[id];
+  if (!it || it.slot !== slot) throw new Error(`${id} is not a ${slot}`);
+  const allowed = slot === 'accessory' ? undefined : CLASS_GEAR[statClass]?.[slot === 'weapon' ? 'weapons' : 'armor'];
+  if (allowed && !allowed.includes(it.type ?? '')) throw new Error(`${statClass} can't use ${it.name} (${it.type})`);
+  return it;
+}
+
+/** Combat stats derived from attributes and gear (§19 table; gear spec F: accessories add attributes, perks add last). */
+export function deriveStats(statClass: string, level: number, loadout: Loadout = {}): Stats {
   const c = STAT_CLASSES[statClass]!;
-  const a = attributesAt(statClass, level);
-  const w = WEAPONS[c.weapon];
-  const ar = ARMOR[c.armor];
+  const acc = loadout.accessory ? gearItem(statClass, 'accessory', loadout.accessory) : undefined;
+  const base = attributesAt(statClass, level);
+  const a = Object.fromEntries(ATTRS.map((k) => [k, base[k] + (acc?.attrs?.[k] ?? 0)])) as Attributes;
+  const wi = loadout.weapon ? gearItem(statClass, 'weapon', loadout.weapon) : undefined;
+  const ai = loadout.armor ? gearItem(statClass, 'armor', loadout.armor) : undefined;
+  const w: Weapon | undefined = wi ? (wi.gear ?? {}) : WEAPONS[c.weapon];
+  const ar: Armor | undefined = ai ? { def: ai.gear?.def ?? 0, res: ai.gear?.res ?? 0, weight: ai.gear?.weight ?? 0 } : ARMOR[c.armor];
   if (!w || !ar) throw new Error(`stat class ${statClass}: unknown gear ${c.weapon}/${c.armor}`);
+  const perks = [wi, ai, acc].map((i) => i?.perk ?? {});
+  const sum = (k: 'jump' | 'hit') => perks.reduce((n, p) => n + (p[k] ?? 0), 0);
   return {
     hp: 10 + 2 * a.vit,
     atk: a.str + (w.atk ?? 0),
@@ -47,18 +81,59 @@ export function deriveStats(statClass: string, level: number): Stats {
     res: ar.res + Math.floor(a.wil / 2),
     spd: 2 + Math.floor(a.agi / 2),
     move: c.move,
-    jump: c.jump,
+    jump: c.jump + sum('jump'),
     eva: Math.max(0, a.agi + Math.floor(a.dex / 2) - ar.weight),
-    hitBonus: Math.floor(a.dex / 2),
+    hitBonus: Math.floor(a.dex / 2) + sum('hit'),
   };
 }
+
+/** Abilities granted by gear perks. */
+export function gearAbilities(loadout: Loadout = {}): string[] {
+  return [loadout.weapon, loadout.armor, loadout.accessory].flatMap((id) => (id && ITEMS[id]?.perk?.grantsAbility ? [ITEMS[id]!.perk!.grantsAbility!] : []));
+}
+
+/** Re-derive a squad unit's stats for a loadout and give it a pouch (≤ 3 consumables, gear spec C1). */
+export function equipUnit(u: UnitSetup, loadout: Loadout = {}, pouch: string[] = []): UnitSetup {
+  if (!u.statClass || u.level === undefined) throw new Error(`${u.id} has no stat class and level to equip`);
+  if (pouch.length > 3) throw new Error(`${u.id}: a pouch holds at most 3 items`);
+  for (const id of pouch) if (ITEMS[id]?.slot !== 'consumable') throw new Error(`${id} is not a consumable`);
+  const extra = gearAbilities(loadout).filter((a) => !u.abilities.includes(a));
+  return {
+    ...u, loadout, pouch: [...pouch], stats: deriveStats(u.statClass, u.level, loadout), abilities: [...u.abilities, ...extra],
+    ...(loadout.accessory && ITEMS[loadout.accessory]?.perk?.oathstone ? { oathstone: true } : {}),
+  };
+}
+
+/** A consumable as an ability, so preview, targeting, hit rolls and the AI share one path. Id: `item:<itemId>`. */
+function itemAbility(it: ItemDef): AbilityDef {
+  const u = it.use!;
+  const st = u.applyStatus ? STATUSES[u.applyStatus] : undefined;
+  const mods = (st?.mods ?? {}) as { def?: number; res?: number; move?: number };
+  const tick = (st as { tick?: { hp: number }; duration?: { ticks?: number } } | undefined);
+  const base: AbilityDef = { id: `item:${it.id}`, type: 'buff', range: u.range as [number, number], item: it.id };
+  if (u.target === 'downedAlly') return { ...base, type: 'heal', revives: true, downedOnly: true, revivePct: u.revivePct };
+  if (u.heal) return { ...base, type: 'heal', healFixed: u.heal };
+  if (u.cleanse) return { ...base, type: 'buff', cleanse: u.cleanse };
+  if (u.target === 'enemy') {
+    return {
+      ...base, type: 'debuff', thrown: !!u.thrown, melee: false,
+      ...(tick?.tick ? { dot: { damage: -tick.tick.hp, turns: tick.duration?.ticks ?? 1 } } : {}),
+      ...(mods.move ? { debuff: { move: mods.move, until: 'targetNextTurnEnd' as const } } : {}),
+    };
+  }
+  return { ...base, type: 'buff', buff: { def: mods.def, res: mods.res, until: 'targetNextTurnStart' } };
+}
+export const ITEM_ABILITIES: Record<string, AbilityDef> = Object.fromEntries(
+  Object.values(ITEMS).filter((i) => i.slot === 'consumable').map((i) => [`item:${i.id}`, itemAbility(i)]),
+);
 
 /** The raw data file, for tests that check derived stats against Design's written blocks. */
 export const RAW_DATA = raw;
 
-export const ABILITIES: Record<string, AbilityDef> = Object.fromEntries(
-  Object.entries({ ...raw.abilities, ...slice.abilities }).map(([id, a]) => [id, { id, ...(a as Omit<AbilityDef, 'id'>) }]),
-);
+export const ABILITIES: Record<string, AbilityDef> = {
+  ...Object.fromEntries(Object.entries({ ...raw.abilities, ...slice.abilities }).map(([id, a]) => [id, { id, ...(a as Omit<AbilityDef, 'id'>) }])),
+  ...ITEM_ABILITIES,
+};
 
 export interface ClassData { id: string; name: string; stats: Stats; abilities: string[] }
 
@@ -126,6 +201,14 @@ export interface UnitSetup {
   prefers?: ('civilian' | 'backLine')[];
   /** Enemy group id (gear spec A2.2). */
   group?: string;
+  /** Squad units: stat class and level, so gear can re-derive stats (gear spec F). */
+  statClass?: string;
+  level?: number;
+  loadout?: Loadout;
+  /** Consumables carried into battle (≤ 3). */
+  pouch?: string[];
+  /** Wearing an Oathstone (B4): the first vow break is prevented. */
+  oathstone?: boolean;
 }
 
 /** A spawn twist carries the units it brings in. */
@@ -141,7 +224,7 @@ export function millFordSetup(): BattleSetup {
     units.push({
       id: p.id, name: p.name, team: 'player', classId: p.class, leader: false,
       // §19: stats come from class + level + attributes + gear, derived at battle start.
-      stats: deriveStats(p.class, p.level), abilities: [...cls.abilities],
+      stats: deriveStats(p.class, p.level), abilities: [...cls.abilities], statClass: p.class, level: p.level,
       pos: { x: p.pos[0]!, y: p.pos[1]! }, facing: p.facing as Facing,
       suggestedVow: (p.suggestedVow ?? null) as UnitSetup['suggestedVow'],
     });
@@ -185,7 +268,7 @@ export function sliceSetup(id: SliceBattleId, opts: { squadLevel?: number } = {}
     const cls = CLASSES[p.class]!;
     return {
       id: p.id, name: p.name, team: 'player' as const, classId: p.class, leader: false,
-      stats: deriveStats(p.class, level), abilities: [...cls.abilities],
+      stats: deriveStats(p.class, level), abilities: [...cls.abilities], statClass: p.class, level,
       pos: { x: s.pos[0]!, y: s.pos[1]! }, facing: s.facing as Facing,
     };
   });
@@ -260,11 +343,11 @@ function squadUnit(id: string, level: number, pos: Point): UnitSetup {
   const p = raw.playerUnits.find((x) => x.id === id);
   if (p) {
     const cls = CLASSES[p.class]!;
-    return { id: p.id, name: p.name, team: 'player', classId: p.class, leader: false, stats: deriveStats(p.class, level), abilities: [...cls.abilities], pos, facing: 'N' };
+    return { id: p.id, name: p.name, team: 'player', classId: p.class, leader: false, stats: deriveStats(p.class, level), abilities: [...cls.abilities], pos, facing: 'N', statClass: p.class, level };
   }
   const c = (slice.classes as Record<string, { name: string; abilities: string[] }>)[id];
   if (!c) throw new Error(`unknown squad unit ${id}`);
-  return { id, name: c.name, team: 'player', classId: id, leader: false, stats: deriveStats(id, level), abilities: [...c.abilities], pos, facing: 'N' };
+  return { id, name: c.name, team: 'player', classId: id, leader: false, stats: deriveStats(id, level), abilities: [...c.abilities], pos, facing: 'N', statClass: id, level };
 }
 
 type DeployRole = 'front' | 'ranged' | 'back';

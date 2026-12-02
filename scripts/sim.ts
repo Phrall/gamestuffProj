@@ -3,10 +3,12 @@
 //        [--battle millFord|ashfordGreen|saltmarshChapel] [--squadLevel n] [--map path/to/field-map.json]
 //        [--units maren,tobin,calla,wren,warden] [--deploy wren:flank,warden:main]   (field maps only)
 //        [--runnerLeavesWards]   (a Bulwark unit with its own reach objective leaves its wards to run for it)
+//        [--gear maren:fineSword+oakCharm,wren:fineBow]   (items go to their own slot; any battle)
+//        [--pouch all:herbPoultice+herbPoultice,calla:smellingSalts]   (≤ 3 consumables per unit; all = every squad unit)
 declare const process: { argv: string[]; env: Record<string, string | undefined> };
 // @ts-ignore: the project has no Node types; vite-node resolves this at run time.
 import { readFileSync } from 'node:fs';
-import { fieldSetup, millFordSetup, sliceSetup, type FieldMap, type SliceBattleId } from '../src/data';
+import { equipUnit, fieldSetup, ITEMS, millFordSetup, sliceSetup, type FieldMap, type Loadout, type SliceBattleId, type UnitSetup } from '../src/data';
 import { planTurn } from '../src/core/ai';
 import { createBattle, endTurn, moveUnit, startNextTurn, useAbility, type BattleState } from '../src/core/battle';
 import { newSquadMemory, planSquadTurn } from '../src/core/squadAi';
@@ -64,7 +66,41 @@ export function fieldStats(s: BattleState): FieldStats {
 const median = (xs: number[]) => { if (!xs.length) return 0; const a = [...xs].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2; };
 
 export type SimBattle = 'millFord' | SliceBattleId;
-export interface SimOptions { traits?: SimTraits; battle?: SimBattle; squadLevel?: number; map?: FieldMap; squad?: string[]; deploy?: Record<string, string>; runnerLeavesWards?: boolean }
+export interface SimOptions { traits?: SimTraits; battle?: SimBattle; squadLevel?: number; map?: FieldMap; squad?: string[]; deploy?: Record<string, string>; runnerLeavesWards?: boolean; gear?: Record<string, string[]>; pouch?: Record<string, string[]> }
+
+/** "maren:a+b,wren:c" → { maren: ['a', 'b'], wren: ['c'] }. */
+export function parseKit(arg: string, flag: string): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const part of arg.split(',').filter(Boolean)) {
+    const [id, items] = part.split(':');
+    if (!id || !items) throw new Error(`bad --${flag} entry "${part}" (want unit:item+item)`);
+    for (const it of items.split('+')) {
+      if (!ITEMS[it]) throw new Error(`--${flag}: unknown item ${it}`);
+      (out[id] ??= []).push(it);
+    }
+  }
+  return out;
+}
+
+/** Apply --gear and --pouch to the squad's units. */
+export function kitUnits(units: UnitSetup[], gear: Record<string, string[]> = {}, pouch: Record<string, string[]> = {}): UnitSetup[] {
+  const squad = units.filter((u) => u.team === 'player' && !u.civilian);
+  for (const id of [...Object.keys(gear), ...Object.keys(pouch)]) if (id !== 'all' && !squad.some((u) => u.id === id)) throw new Error(`--gear/--pouch: ${id} is not in the squad`);
+  return units.map((u) => {
+    if (u.team !== 'player' || u.civilian) return u;
+    const g = [...(gear.all ?? []), ...(gear[u.id] ?? [])];
+    const p = [...(pouch.all ?? []), ...(pouch[u.id] ?? [])];
+    if (!g.length && !p.length) return u;
+    const loadout: Loadout = {};
+    for (const id of g) {
+      const slot = ITEMS[id]!.slot;
+      if (slot === 'consumable') throw new Error(`--gear: ${id} is a consumable; use --pouch`);
+      if (loadout[slot]) throw new Error(`--gear: ${u.id} has two ${slot} items`);
+      loadout[slot] = id;
+    }
+    return equipUnit(u, loadout, p);
+  });
+}
 
 /** Trait slots by unit id, e.g. { maren: ['hardToKill'] }. */
 export type SimTraits = Record<string, string[]>;
@@ -82,6 +118,7 @@ export function parseTraits(arg: string): SimTraits {
 export function runOne(seed: number, squad: 'scripted' | 'enemy', opts: SimOptions = {}): BattleState {
   const battle = opts.battle ?? 'millFord';
   const setup = opts.map ? fieldSetup(opts.map, { squadLevel: opts.squadLevel, squad: opts.squad, deploy: opts.deploy }) : battle === 'millFord' ? millFordSetup() : sliceSetup(battle, { squadLevel: opts.squadLevel });
+  if (opts.gear || opts.pouch) setup.units = kitUnits(setup.units, opts.gear, opts.pouch);
   for (const u of setup.units) if (opts.traits?.[u.id]) u.traits = [...opts.traits[u.id]!];
   const s = createBattle(setup, seed);
   const mem = newSquadMemory(s, { millFord: !opts.map && battle === 'millFord', runnerLeavesWards: opts.runnerLeavesWards });
@@ -137,6 +174,7 @@ export function simulate(runs: number, squad: 'scripted' | 'enemy', opts: SimOpt
     }
     for (const e of s.events) {
       if (e.type === 'ability' && s.units.find((u) => u.id === e.unitId)?.team === 'player') out.abilities[e.abilityId] = (out.abilities[e.abilityId] ?? 0) + 1;
+      if (e.type === 'oathstone') out.traits[`${e.unitId}:oathstone`] = (out.traits[`${e.unitId}:oathstone`] ?? 0) + 1;
       if (e.type === 'trait') out.traits[`${e.unitId}:${e.traitId}`] = (out.traits[`${e.unitId}:${e.traitId}`] ?? 0) + 1;
     }
   }
@@ -161,5 +199,7 @@ if (argv.length || process.env.SIM_MAIN) {
   console.log(JSON.stringify(simulate(Number(arg('runs', '100')), arg('squad', 'scripted') as 'scripted' | 'enemy', { traits: parseTraits(arg('traits', '')), battle: arg('battle', 'millFord') as SimBattle, squadLevel: argv.includes('--squadLevel') ? Number(arg('squadLevel', '0')) : undefined, map: argv.includes('--map') ? (JSON.parse((readFileSync as (p: string, e: string) => string)(arg('map', ''), 'utf8')) as FieldMap) : undefined,
     squad: argv.includes('--units') ? arg('units', '').split(',').filter(Boolean) : undefined,
     runnerLeavesWards: argv.includes('--runnerLeavesWards'),
+    gear: argv.includes('--gear') ? parseKit(arg('gear', ''), 'gear') : undefined,
+    pouch: argv.includes('--pouch') ? parseKit(arg('pouch', ''), 'pouch') : undefined,
     deploy: argv.includes('--deploy') ? Object.fromEntries(arg('deploy', '').split(',').filter(Boolean).map((kv) => kv.split(':') as [string, string])) : undefined }), null, 2));
 }

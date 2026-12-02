@@ -92,6 +92,10 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
     if (safe.length) tiles = safe;
   }
 
+  // Gear spec C: items before anything else when they save a life.
+  const item = itemPlan(state, unit, all);
+  if (item) return item;
+
   // Rule 4: Sellsword braces under melee pressure when it can't down anyone.
   // Rule 4b (Nov 27): a Bulwark guardian braces at any HP when a melee foe is within TUNE.braceReach tiles.
   const guarding = vow?.vowId === 'bulwark' && vow.status === 'intact';
@@ -125,6 +129,9 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
     return adjacentAllies(state, unit, p.from).length === 0 ? s * 1.5 : 0;
   };
   const attack = bestAttack(state, unit, tiles, adjust);
+  // Ember Flask: throw it when its expected burn beats the best attack.
+  const flask = throwPlan(state, unit, tiles, 'item:emberFlask', EMBER_TOTAL);
+  if (flask && flask.score > (attack?.score ?? 0)) return flask;
   if (attack) return attack;
 
   if (hold) {
@@ -196,4 +203,53 @@ function fieldGoal(state: BattleState, unit: Unit, tiles: Point[]): AiPlan | nul
   const goal = open.find((o) => o.def.required && !o.def.unit) ?? open.find((o) => !o.def.unit);
   if (goal) return advanceTo(state, unit, tiles, goal.def.tiles, `objective ${goal.def.id}`);
   return foes.length ? advanceTo(state, unit, tiles, foes.flatMap((e) => adj(e.pos)), 'find') : null;
+}
+
+/** Item rules for squad bots (gear spec C; Programming's first pass, Design to tune). */
+export const ITEM_TUNE = { poulticeBelow: 0.4 };
+const EMBER_TOTAL = 6;
+
+/** The first (tile, target) from which `abilityId` reaches `who`, scanning tiles in cost order. */
+function reachWith(state: BattleState, unit: Unit, tiles: Point[], abilityId: string, who: Unit): Point | null {
+  for (const t of tiles) if (targetTiles(state, unit, abilityId, t).some((p) => samePoint(p, who.pos))) return t;
+  return null;
+}
+
+/**
+ * Smelling Salts on a downed ally; a Poultice on the most hurt ally (self included) below ITEM_TUNE.poulticeBelow
+ * of max HP; Grit Tonic on a pinned or snared ally. Bramble Seed and Pass aren't used by bots yet.
+ */
+function itemPlan(state: BattleState, unit: Unit, tiles: Point[]): AiPlan | null {
+  if (!unit.pouch.length) return null;
+  const allies = state.units.filter((u) => u.team === 'player' && !u.civilian && u.status !== 'lost');
+  const use = (abilityId: string, who: Unit[], why: string): AiPlan | null => {
+    if (!abilityReady(unit, abilityId)) return null;
+    for (const w of who) {
+      const t = reachWith(state, unit, tiles, abilityId, w);
+      if (t) return { unitId: unit.id, moveTo: t, action: { abilityId, target: w.pos }, facing: unit.facing, score: 1, reason: `${why} ${w.id}` };
+    }
+    return null;
+  };
+  const hurt = (f: number) => allies.filter((u) => u.status === 'ok' && u.hp < u.base.hp * f).sort((a, b) => a.hp / a.base.hp - b.hp / b.base.hp);
+  return (
+    use('item:smellingSalts', allies.filter((u) => u.status === 'downed').sort((a, b) => a.reviveCounter - b.reviveCounter), 'salts on') ??
+    use('item:herbPoultice', hurt(ITEM_TUNE.poulticeBelow), 'poultice on') ??
+    use('item:gritTonic', allies.filter((u) => u.status === 'ok' && u.modifiers.some((m) => (m.move ?? 0) < 0)), 'tonic on')
+  );
+}
+
+/** Best throw of a no-damage item: hit chance × the value it brings. */
+function throwPlan(state: BattleState, unit: Unit, tiles: Point[], abilityId: string, value: number): AiPlan | null {
+  if (!abilityReady(unit, abilityId)) return null;
+  let best: AiPlan | null = null;
+  for (const t of tiles) {
+    for (const target of targetTiles(state, unit, abilityId, t)) {
+      const v = previewAction(state, unit, abilityId, target, t).victims[0];
+      const foe = v && state.units.find((u) => u.id === v.unitId);
+      if (!v || !foe || foe.modifiers.some((m) => m.dot)) continue;
+      const score = (v.hit / 100) * Math.min(value, foe.hp);
+      if (!best || score > best.score) best = { unitId: unit.id, moveTo: t, action: { abilityId, target }, facing: facingToward(t, target, unit.facing), score, reason: `throw ${abilityId} for ${score.toFixed(1)}` };
+    }
+  }
+  return best;
 }
