@@ -5,7 +5,7 @@ import { canEndMove, moveTree, occupant, pathTo } from './pathfinding';
 import { nextRandom } from './rng';
 import { hasPassive, teamMorale } from './stats';
 import { advance } from './timeline';
-import type { BattleEvent, Facing, GridMap, GroupDef, ObjectiveState, Point, Team, TwistState, Unit, VictimResult, VowState } from './types';
+import type { BattleEvent, Facing, GridMap, GroupDef, ObjectiveState, Point, Team, TwistState, Unit, VictimResult, VowId, VowState } from './types';
 import { onDowned, onIntercept, onSpared, onStrike, resolveVowsAtEnd } from './vows';
 
 export interface BattleState {
@@ -23,6 +23,8 @@ export interface BattleState {
   events: BattleEvent[];
   /** Sworn vows by unit id (§9). */
   vows: Record<string, VowState>;
+  /** Per-map vow goal overrides (field maps). */
+  vowGoals?: Partial<Record<VowId, number>>;
   /** Scripted twists for this battle (slice spec §10), in data order. */
   twists: (TwistState & { units: UnitSetup[] })[];
   /** Enemy groups by id and whether each is awake (gear spec A2.2). */
@@ -83,6 +85,7 @@ export function createBattle(setup: BattleSetup, seed = 1): BattleState {
     seed,
     events: [],
     vows: {},
+    vowGoals: setup.vowGoals ?? {},
     twists: (setup.twists ?? []).map(({ units, ...def }) => ({ def, units, announced: false, fired: false })),
     groups: Object.fromEntries((setup.groups ?? []).map((g) => [g.id, { def: g, awake: !!g.awake }])),
     objectives: (setup.objectives ?? []).map((def) => ({ def, progress: 0, done: false, failed: false })),

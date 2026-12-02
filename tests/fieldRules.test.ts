@@ -5,6 +5,7 @@ import { canEndMove, moveTree, reachableTiles } from '../src/core/pathfinding';
 import { key } from '../src/core/grid';
 import { fieldSetup, parseMap, type BattleSetup, type FieldMap } from '../src/data';
 import { fieldStats } from '../scripts/sim';
+import { swearVow, vowDef } from '../src/core/vows';
 import { flatRows, unit } from './helpers';
 
 /** Gear spec A2: roads, sleeping groups and objectives. */
@@ -161,6 +162,21 @@ describe('field map loader', () => {
     expect(squad[1]).toMatchObject({ classId: 'warden', name: 'Warden' });
     expect(squad[1]!.abilities).toContain('shieldBash');
     expect(() => fieldSetup(m, { squad: ['maren', 'tobin', 'wren'] , deploy: { tobin: 'flank', wren: 'flank' } })).toThrow(/no free tile/);
+  });
+  it('rejects unknown deploy zones and units listed twice', () => {
+    expect(() => fieldSetup(map, { deploy: { wren: 'nowhere' } })).toThrow(/unknown deploy zone nowhere/);
+    expect(() => fieldSetup(map, { squad: ['maren', 'maren'] })).toThrow(/maren is listed twice/);
+    expect(() => fieldSetup({ ...map, guests: ['maren'] }, { squad: ['maren', 'tobin'] })).toThrow(/listed twice/);
+  });
+  it('always fields guests, within deployMax, and passes per-map vow goals on', () => {
+    const m: FieldMap = { ...map, deployMax: 3, guests: ['warden'], vowGoals: { loneBlade: 2 } };
+    const s = fieldSetup(m, { squad: ['maren', 'tobin', 'wren', 'calla'] });
+    expect(s.units.filter((u) => u.team === 'player').map((u) => u.id)).toEqual(['maren', 'tobin', 'warden']);
+    const b = createBattle(s, 1);
+    swearVow(b, 'maren', 'loneBlade');
+    swearVow(b, 'tobin', 'bulwark');
+    expect(b.vows.maren!.goal).toBe(2);
+    expect(b.vows.tobin!.goal).toBe(vowDef('bulwark').goal);
   });
   it('trees cost 2 to enter', () => {
     const s = createBattle(fieldSetup(map), 1);

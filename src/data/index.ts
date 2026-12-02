@@ -2,7 +2,7 @@
 // this file only reshapes it for the engine.
 import raw from './prototype-data.json';
 import slice from './slice-battles.json';
-import type { AbilityDef, Facing, GridMap, GroupDef, ObjectiveDef, Point, Prop, Stats, Tile, TileKind, TwistDef, WakeTrigger } from '../core/types';
+import type { AbilityDef, Facing, GridMap, GroupDef, ObjectiveDef, Point, Prop, Stats, Tile, TileKind, TwistDef, VowId, WakeTrigger } from '../core/types';
 
 export type Rules = typeof raw.rules;
 export const RULES: Rules = raw.rules;
@@ -131,7 +131,7 @@ export interface UnitSetup {
 /** A spawn twist carries the units it brings in. */
 export interface TwistSetup extends TwistDef { units: UnitSetup[] }
 
-export interface BattleSetup { map: GridMap; units: UnitSetup[]; twists?: TwistSetup[]; groups?: GroupDef[]; objectives?: ObjectiveDef[] }
+export interface BattleSetup { map: GridMap; units: UnitSetup[]; twists?: TwistSetup[]; groups?: GroupDef[]; objectives?: ObjectiveDef[]; vowGoals?: Partial<Record<VowId, number>> }
 
 export function millFordSetup(): BattleSetup {
   const units: UnitSetup[] = [];
@@ -217,6 +217,10 @@ export interface FieldMap {
   squad?: string[];
   /** Deploy zone per unit id (default: main). */
   deploy?: Record<string, string>;
+  /** Units always fielded on this map (e.g. a fifth unit), after the squad and within deployMax. */
+  guests?: string[];
+  /** Per-map vow goals, e.g. {"loneBlade": 2}. */
+  vowGoals?: Partial<Record<VowId, number>>;
 }
 
 const pt = (p: number[]): Point => ({ x: p[0]!, y: p[1]! });
@@ -285,10 +289,14 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
   const zones = new Map(f.deployZones.map((z) => [z.id, z.tiles.map(pt).sort((a, b) => a.y - b.y || a.x - b.x)]));
   const mainId = zones.has('main') ? 'main' : f.deployZones[0]!.id;
   const deploy = { ...f.deploy, ...opts.deploy };
-  const ids = (opts.squad ?? f.squad ?? raw.playerUnits.map((p) => p.id)).slice(0, f.deployMax ?? Infinity);
+  for (const [id, zone] of Object.entries(deploy)) if (!zones.has(zone)) throw new Error(`${f.name}: unknown deploy zone ${zone} for ${id}`);
+  const squad = opts.squad ?? f.squad ?? raw.playerUnits.map((p) => p.id);
+  const guests = f.guests ?? [];
+  for (const [i, id] of [...squad, ...guests].entries()) if ([...squad, ...guests].indexOf(id) !== i) throw new Error(`${f.name}: unit ${id} is listed twice`);
+  const ids = [...squad.slice(0, Math.max(0, (f.deployMax ?? Infinity) - guests.length)), ...guests];
   const units: UnitSetup[] = ids.map((id) => {
     const zone = deploy[id] ?? mainId;
-    const spot = zones.get(zone)?.shift();
+    const spot = zones.get(zone)!.shift();
     if (!spot) throw new Error(`${f.name}: no free tile in deploy zone ${zone} for ${id}`);
     return squadUnit(id, level, spot);
   });
@@ -302,5 +310,5 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
     id: o.id, kind: o.kind, tiles: (o.tiles ?? []).map(pt), required: o.required ?? false,
     ...(o.unit ? { unit: o.unit } : {}), ...(o.turns ? { turns: o.turns } : {}), ...(o.anyOf ? { anyOf: o.anyOf } : {}),
   }));
-  return { map, units, groups, objectives };
+  return { map, units, groups, objectives, ...(f.vowGoals ? { vowGoals: f.vowGoals } : {}) };
 }
