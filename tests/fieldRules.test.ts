@@ -153,6 +153,15 @@ describe('field map loader', () => {
     expect(s.groups![0]!.triggers![1]).toEqual({ turn: 4 });
     expect(s.objectives![0]).toMatchObject({ kind: 'defeat', unit: 'r', anyOf: 'win', required: true });
   });
+  it('fields recruits by class id and puts units in their deploy zones, capped by deployMax', () => {
+    const m: FieldMap = { ...map, size: [4, 4], deployZones: [{ id: 'main', tiles: [[1, 3], [2, 3]] }, { id: 'flank', tiles: [[0, 2]] }], deployMax: 3 };
+    const s = fieldSetup(m, { squad: ['maren', 'warden', 'wren', 'tobin'], deploy: { wren: 'flank' } });
+    const squad = s.units.filter((u) => u.team === 'player');
+    expect(squad.map((u) => [u.id, u.pos.x, u.pos.y])).toEqual([['maren', 1, 3], ['warden', 2, 3], ['wren', 0, 2]]);
+    expect(squad[1]).toMatchObject({ classId: 'warden', name: 'Warden' });
+    expect(squad[1]!.abilities).toContain('shieldBash');
+    expect(() => fieldSetup(m, { squad: ['maren', 'tobin', 'wren'] , deploy: { tobin: 'flank', wren: 'flank' } })).toThrow(/no free tile/);
+  });
   it('trees cost 2 to enter', () => {
     const s = createBattle(fieldSetup(map), 1);
     const a = s.units[0]!;
@@ -163,5 +172,20 @@ describe('field map loader', () => {
     const s = createBattle(fieldSetup(map), 1);
     const f = fieldStats(s);
     expect(f).toMatchObject({ contactRound: null, squadTurns: 0, idleTurns: 0 });
+  });
+});
+
+describe('squad bots on field maps (gear spec G2)', () => {
+  it('a unit with its own reach objective runs for it only with no awake foe within 4', async () => {
+    const { newSquadMemory, planSquadTurn } = await import('../src/core/squadAi');
+    const objectives = [{ id: 'exit', kind: 'reach' as const, unit: 'p', tiles: [{ x: 0, y: 0 }], required: true }];
+    const near = setup(flatRows(10, 10), [unit('p', 'player', 'bowhand', 5, 9), unit('e', 'enemy', 'sellsword', 8, 9)], { objectives, groups: [{ id: 'g', awake: true }] });
+    near.units[1]!.group = 'g';
+    act(near, 'p');
+    expect(planSquadTurn(near, near.units[0]!, newSquadMemory(near, { millFord: false })).reason).not.toMatch(/^objective exit/);
+    const far = setup(flatRows(10, 10), [unit('p', 'player', 'bowhand', 5, 9), unit('e', 'enemy', 'sellsword', 9, 0)], { objectives, groups: [{ id: 'g', awake: true }] });
+    far.units[1]!.group = 'g';
+    act(far, 'p');
+    expect(planSquadTurn(far, far.units[0]!, newSquadMemory(far, { millFord: false })).reason).toMatch(/^objective exit/);
   });
 });

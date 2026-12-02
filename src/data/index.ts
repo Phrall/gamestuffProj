@@ -213,6 +213,10 @@ export interface FieldMap {
   enemies: (SliceUnit & { group?: string })[];
   props?: { id: string; pos: number[]; blocks: 'move' | 'none'; height: number }[];
   objectives?: { id: string; kind: ObjectiveDef['kind']; unit?: string; tiles?: number[][]; turns?: number; required?: boolean; anyOf?: string }[];
+  /** Squad unit ids to field (default: the Mill Ford four), capped by deployMax. */
+  squad?: string[];
+  /** Deploy zone per unit id (default: main). */
+  deploy?: Record<string, string>;
 }
 
 const pt = (p: number[]): Point => ({ x: p[0]!, y: p[1]! });
@@ -244,8 +248,26 @@ function fieldTrigger(t: Trigger, w: number, h: number): WakeTrigger {
   return { tiles };
 }
 
-/** A field map battle. The squad (deploy order: Maren, Tobin, Calla, Wren) fills the main zone front row first. */
-export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: string[] } = {}): BattleSetup {
+/**
+ * A squad unit by id: one of the Mill Ford four in their prototype class, or an oath-class recruit by class id
+ * (warden, duelist), all at the squad level.
+ */
+function squadUnit(id: string, level: number, pos: Point): UnitSetup {
+  const p = raw.playerUnits.find((x) => x.id === id);
+  if (p) {
+    const cls = CLASSES[p.class]!;
+    return { id: p.id, name: p.name, team: 'player', classId: p.class, leader: false, stats: deriveStats(p.class, level), abilities: [...cls.abilities], pos, facing: 'N' };
+  }
+  const c = (slice.classes as Record<string, { name: string; abilities: string[] }>)[id];
+  if (!c) throw new Error(`unknown squad unit ${id}`);
+  return { id, name: c.name, team: 'player', classId: id, leader: false, stats: deriveStats(id, level), abilities: [...c.abilities], pos, facing: 'N' };
+}
+
+/**
+ * A field map battle. Each squad unit (default order: Maren, Tobin, Calla, Wren) takes the next free tile of
+ * its deploy zone (main unless `deploy` says otherwise), front row first. At most deployMax units deploy.
+ */
+export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: string[]; deploy?: Record<string, string> } = {}): BattleSetup {
   const [w, h] = f.size as [number, number];
   const tiles = f.rows.flatMap((row, y) => {
     const cells = row.trim().split(/\s+/);
@@ -260,14 +282,15 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
   }
   const map: GridMap = { id: f.name.replace(/\W+/g, '-').toLowerCase(), name: f.name, width: w, height: h, tiles, props };
   const level = opts.squadLevel ?? f.squadLevel;
-  const main = f.deployZones.find((z) => z.id === 'main') ?? f.deployZones[0]!;
-  const spots = main.tiles.map(pt).sort((a, b) => a.y - b.y || a.x - b.x);
-  const ids = (opts.squad ?? raw.playerUnits.map((p) => p.id)).slice(0, Math.min(f.deployMax ?? Infinity, spots.length));
-  const units: UnitSetup[] = ids.map((id, i) => {
-    const p = raw.playerUnits.find((x) => x.id === id);
-    if (!p) throw new Error(`unknown squad unit ${id}`);
-    const cls = CLASSES[p.class]!;
-    return { id: p.id, name: p.name, team: 'player', classId: p.class, leader: false, stats: deriveStats(p.class, level), abilities: [...cls.abilities], pos: spots[i]!, facing: 'N' };
+  const zones = new Map(f.deployZones.map((z) => [z.id, z.tiles.map(pt).sort((a, b) => a.y - b.y || a.x - b.x)]));
+  const mainId = zones.has('main') ? 'main' : f.deployZones[0]!.id;
+  const deploy = { ...f.deploy, ...opts.deploy };
+  const ids = (opts.squad ?? f.squad ?? raw.playerUnits.map((p) => p.id)).slice(0, f.deployMax ?? Infinity);
+  const units: UnitSetup[] = ids.map((id) => {
+    const zone = deploy[id] ?? mainId;
+    const spot = zones.get(zone)?.shift();
+    if (!spot) throw new Error(`${f.name}: no free tile in deploy zone ${zone} for ${id}`);
+    return squadUnit(id, level, spot);
   });
   for (const e of f.enemies) units.push({ ...sliceUnit(e, 'enemy'), ...(e.group ? { group: e.group } : {}) });
   const groups: GroupDef[] = f.groups.map((g) => ({
