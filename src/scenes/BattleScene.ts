@@ -1282,6 +1282,11 @@ export default class BattleScene extends Phaser.Scene {
   private pauseFocus = 0;
 
   private closeOverlay(): void {
+    // The sheet hides the bottom HUD, which would otherwise show undimmed under it (UX review of #71).
+    if (this.overlayKind === 'sheet') {
+      this.setBottomHud(!this.dialogueOn);
+      this.time.delayedCall(0, () => { if (this.overlayKind !== 'sheet') { this.rebuildButtons(); this.refresh(); } });
+    }
     for (const o of this.overlay) o.destroy();
     this.overlay = [];
     this.overlayKind = null;
@@ -1385,6 +1390,8 @@ export default class BattleScene extends Phaser.Scene {
     this.closeOverlay();
     const u = getUnit(this.state, unitId);
     this.overlayKind = 'sheet';
+    this.setBottomHud(false);
+    for (const b of this.buttons) for (const o of [b.bg, b.skin, ...b.objs]) (o as unknown as Phaser.GameObjects.Components.Visible | null)?.setVisible(false);
     this.sheet = keep ?? { unitId, focus: 0, open: null };
     const sh = this.sheet;
     const before = new Set(this.children.list);
@@ -1433,8 +1440,11 @@ export default class BattleScene extends Phaser.Scene {
     const deltaText = (d: SheetStatDelta) => `${d.amount > 0 ? '+' : '−'}${Math.abs(d.amount)} ${d.cause}`;
     rows.forEach((r, i) => {
       const open = sh.open === i;
-      const lines = open ? [r.parts.join('   '), ...r.deltas.map((d) => `${deltaText(d)} (${d.left})`)] : [];
-      const h = open ? 11 * Math.max(2, lines.length) : 11;
+      // Open: the full equation first (UX review of #71), then any extra notes and each status, trait or vow delta.
+      const eq = `${r.label} ${r.text} = ${r.parts[0] ?? r.text}${r.deltas.map((d) => ` ${d.amount > 0 ? '+' : '−'} ${Math.abs(d.amount)}`).join('')}`;
+      const notes = r.parts.slice(1);
+      const lines = open ? [eq, ...notes, ...r.deltas.map((d) => `${deltaText(d)} (${d.left})`)] : [];
+      const h = open ? 11 * lines.length : 11;
       if (open) g.fillStyle(INK.ink3, 1).fillRect(X(px + 4), X(py + ry), X(214), X(h)).fillStyle(INK.line, 1).fillRect(X(px + 4), X(py + ry), X(214), X(1)).fillRect(X(px + 4), X(py + ry + h - 1), X(214), X(1));
       if (sh.focus === i) g.lineStyle(X(1), MARK.bone, 0.7).strokeRect(X(px + 4.5), X(py + ry + 0.5), X(213), X(h - 1));
       const sum = r.deltas.reduce((n, d) => n + d.amount, 0);
@@ -1442,7 +1452,10 @@ export default class BattleScene extends Phaser.Scene {
       T(10, ry + 1, `${open ? '▾ ' : ''}${r.label}`, 14, open ? BONE : INK.dimHex);
       T(62, ry + 1, r.text, 14, col).setOrigin(1, 0);
       if (open) {
-        lines.forEach((ln, k) => T(70, ry + 1 + k * 11, ln, 14, k === 0 ? INK.dimHex : r.deltas[k - 1]!.amount > 0 ? INK.upHex : INK.downHex).setWordWrapWidth(X(146)));
+        lines.forEach((ln, k) => {
+          const d = r.deltas[k - 1 - notes.length];
+          T(70, ry + 1 + k * 11, ln, 14, d ? (d.amount > 0 ? INK.upHex : INK.downHex) : k === 0 ? BONE : INK.dimHex);
+        });
       } else if (r.deltas.length) {
         T(70, ry + 1, r.deltas.map(deltaText).join(', '), 14, col);
       } else if (r.short) T(70, ry + 1, r.short, 14, INK.muteHex);
