@@ -167,6 +167,7 @@ describe('field map loader', () => {
     expect(() => fieldSetup(map, { deploy: { wren: 'nowhere' } })).toThrow(/unknown deploy zone nowhere/);
     expect(() => fieldSetup(map, { squad: ['maren', 'maren'] })).toThrow(/maren is listed twice/);
     expect(() => fieldSetup({ ...map, guests: ['maren'] }, { squad: ['maren', 'tobin'] })).toThrow(/listed twice/);
+    expect(() => fieldSetup(map, { squad: ['maren', 'tobin', 'ash'] })).toThrow(/unknown squad unit ash/);
   });
   it('always fields guests, within deployMax, and passes per-map vow goals on', () => {
     const m: FieldMap = { ...map, deployMax: 3, guests: ['warden'], vowGoals: { loneBlade: 2 } };

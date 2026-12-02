@@ -87,6 +87,45 @@ export function deriveStats(statClass: string, level: number, loadout: Loadout =
   };
 }
 
+export type SheetStatKey = 'atk' | 'mag' | 'def' | 'res' | 'spd' | 'move' | 'jump' | 'eva' | 'hit';
+/** One derived stat and where it comes from: a short inline source and a full breakdown (gear spec E1). */
+export interface StatSource { value: number; short: string; parts: string[] }
+
+/**
+ * Where each derived stat comes from, on the same path as deriveStats, so the unit sheet can't drift from the
+ * numbers the battle uses (a test checks value === deriveStats for every class, level and loadout).
+ */
+export function statSources(statClass: string, level: number, loadout: Loadout = {}): Record<SheetStatKey, StatSource> {
+  const c = STAT_CLASSES[statClass]!;
+  const acc = loadout.accessory ? gearItem(statClass, 'accessory', loadout.accessory) : undefined;
+  const a = attributesAt(statClass, level);
+  const at = (k: Attr) => a[k] + (acc?.attrs?.[k] ?? 0);
+  const attr = (k: Attr) => `${k.toUpperCase()} ${at(k)}`;
+  const accNote = (k: Attr) => (acc?.attrs?.[k] ? [`${k.toUpperCase()} ${at(k)} includes +${acc.attrs[k]} ${acc.name}`] : []);
+  const wi = loadout.weapon ? gearItem(statClass, 'weapon', loadout.weapon) : undefined;
+  const ai = loadout.armor ? gearItem(statClass, 'armor', loadout.armor) : undefined;
+  const w: Weapon = wi ? (wi.gear ?? {}) : WEAPONS[c.weapon]!;
+  const ar: Armor = ai ? { def: ai.gear?.def ?? 0, res: ai.gear?.res ?? 0, weight: ai.gear?.weight ?? 0 } : ARMOR[c.armor]!;
+  const wName = (wi?.name ?? c.weapon).toLowerCase(), aName = (ai?.name ?? c.armor).toLowerCase();
+  const perk = (k: 'jump' | 'hit') => [wi, ai, acc].filter((i) => i?.perk?.[k]).map((i) => ({ n: i!.perk![k]!, name: i!.name }));
+  const join = (xs: string[]) => xs.filter(Boolean).join(' + ') || '0';
+  const half = (k: Attr, d: number) => `${k.toUpperCase()} ${at(k)}/${d} → ${Math.floor(at(k) / d)}`;
+  const src = (value: number, short: string, extra: string[] = []): StatSource => ({ value, short, parts: [short, ...extra] });
+  const jumpPerks = perk('jump'), hitPerks = perk('hit');
+  const evaRaw = at('agi') + Math.floor(at('dex') / 2) - ar.weight;
+  return {
+    atk: src(at('str') + (w.atk ?? 0), join([w.atk ? `${wName} ${w.atk}` : '', attr('str')]), accNote('str')),
+    mag: src(at('int') + (w.mag ?? 0), join([w.mag ? `${wName} ${w.mag}` : '', attr('int')]), accNote('int')),
+    def: src(ar.def + Math.floor(at('vit') / 5), join([ar.def ? `${aName} ${ar.def}` : '', half('vit', 5)]), accNote('vit')),
+    res: src(ar.res + Math.floor(at('wil') / 2), join([ar.res ? `${aName} ${ar.res}` : '', half('wil', 2)]), accNote('wil')),
+    spd: src(2 + Math.floor(at('agi') / 2), `2 + ${half('agi', 2)}`, accNote('agi')),
+    move: src(c.move, `class ${c.move}`),
+    jump: src(c.jump + jumpPerks.reduce((n, p) => n + p.n, 0), join([`class ${c.jump}`, ...jumpPerks.map((p) => `${p.name} ${p.n}`)])),
+    eva: src(Math.max(0, evaRaw), `${attr('agi')} + ${half('dex', 2)}${ar.weight ? ` − ${aName} weight ${ar.weight}` : ''}`, [...accNote('agi'), ...accNote('dex')]),
+    hit: src(Math.floor(at('dex') / 2) + hitPerks.reduce((n, p) => n + p.n, 0), join([half('dex', 2), ...hitPerks.map((p) => `${p.name} ${p.n}`)]), accNote('dex')),
+  };
+}
+
 /** Abilities granted by gear perks. */
 export function gearAbilities(loadout: Loadout = {}): string[] {
   return [loadout.weapon, loadout.armor, loadout.accessory].flatMap((id) => (id && ITEMS[id]?.perk?.grantsAbility ? [ITEMS[id]!.perk!.grantsAbility!] : []));
@@ -233,7 +272,7 @@ export function millFordSetup(): BattleSetup {
     const ex = e as typeof e & { leader?: boolean; holdUntilWithin?: number; prefersHeight?: number; healBelow?: number };
     units.push({
       id: e.id, name: e.name, team: 'enemy', classId: null, leader: !!ex.leader,
-      stats: deriveStats(e.statClass, e.level), abilities: [...e.abilities],
+      stats: deriveStats(e.statClass, e.level), abilities: [...e.abilities], statClass: e.statClass, level: e.level,
       pos: { x: e.pos[0]!, y: e.pos[1]! }, facing: e.facing as Facing,
       ai: { holdUntilWithin: ex.holdUntilWithin, prefersHeight: ex.prefersHeight, healBelow: ex.healBelow },
     });
@@ -249,7 +288,7 @@ type SliceUnit = { id: string; name: string; statClass: string; level: number; p
 function sliceUnit(u: SliceUnit, team: 'player' | 'enemy', civilian = false): UnitSetup {
   return {
     id: u.id, name: u.name, team, classId: null, leader: !!u.leader,
-    stats: deriveStats(u.statClass, u.level), abilities: [...(u.abilities ?? [])],
+    stats: deriveStats(u.statClass, u.level), abilities: [...(u.abilities ?? [])], statClass: u.statClass, level: u.level,
     pos: { x: u.pos[0]!, y: u.pos[1]! }, facing: u.facing as Facing,
     ...(u.yieldBelow !== undefined ? { yieldBelow: u.yieldBelow } : {}),
     ...(u.prefers ? { prefers: u.prefers as UnitSetup['prefers'] } : {}),
@@ -393,7 +432,9 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
   const squad = opts.squad ?? f.squad ?? raw.playerUnits.map((p) => p.id);
   const guests = f.guests ?? [];
   for (const [i, id] of [...squad, ...guests].entries()) if ([...squad, ...guests].indexOf(id) !== i) throw new Error(`${f.name}: unit ${id} is listed twice`);
-  const ids = [...squad.slice(0, Math.max(0, (f.deployMax ?? Infinity) - guests.length)), ...guests];
+  for (const id of [...squad, ...guests]) if (!raw.playerUnits.some((p) => p.id === id) && !(id in slice.classes)) throw new Error(`unknown squad unit ${id}`);
+  const room = Math.max(0, (f.deployMax ?? Infinity) - guests.length);
+  const ids = [...squad.slice(0, room), ...guests];
   // Role-based auto-deploy: within each zone, melee take the front row from the centre out, ranged the front
   // row from the edges in, healers the back row from the centre; anyone left takes the nearest free tile.
   const foes = f.enemies.map((e) => pt(e.pos));
