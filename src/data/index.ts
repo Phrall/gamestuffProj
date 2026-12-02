@@ -2,7 +2,7 @@
 // this file only reshapes it for the engine.
 import raw from './prototype-data.json';
 import slice from './slice-battles.json';
-import type { AbilityDef, Facing, GridMap, GroupDef, ObjectiveDef, Point, Prop, Stats, Tile, TileKind, TwistDef, WakeTrigger } from '../core/types';
+import type { AbilityDef, Facing, GridMap, GroupDef, ObjectiveDef, Point, Prop, Stats, Tile, TileKind, TwistDef, VowId, WakeTrigger } from '../core/types';
 
 export type Rules = typeof raw.rules;
 export const RULES: Rules = raw.rules;
@@ -131,7 +131,7 @@ export interface UnitSetup {
 /** A spawn twist carries the units it brings in. */
 export interface TwistSetup extends TwistDef { units: UnitSetup[] }
 
-export interface BattleSetup { map: GridMap; units: UnitSetup[]; twists?: TwistSetup[]; groups?: GroupDef[]; objectives?: ObjectiveDef[] }
+export interface BattleSetup { map: GridMap; units: UnitSetup[]; twists?: TwistSetup[]; groups?: GroupDef[]; objectives?: ObjectiveDef[]; vowGoals?: Partial<Record<VowId, number>> }
 
 export function millFordSetup(): BattleSetup {
   const units: UnitSetup[] = [];
@@ -217,6 +217,10 @@ export interface FieldMap {
   squad?: string[];
   /** Deploy zone per unit id (default: main). */
   deploy?: Record<string, string>;
+  /** Units always fielded on this map (e.g. a fifth unit), after the squad and within deployMax. */
+  guests?: string[];
+  /** Per-map vow goals, e.g. {"loneBlade": 2}. */
+  vowGoals?: Partial<Record<VowId, number>>;
 }
 
 const pt = (p: number[]): Point => ({ x: p[0]!, y: p[1]! });
@@ -263,6 +267,23 @@ function squadUnit(id: string, level: number, pos: Point): UnitSetup {
   return { id, name: c.name, team: 'player', classId: id, leader: false, stats: deriveStats(id, level), abilities: [...c.abilities], pos, facing: 'N' };
 }
 
+type DeployRole = 'front' | 'ranged' | 'back';
+/** Deploy role by class: melee front, bows ranged, mages (healers) back. */
+export function deployRole(id: string): DeployRole {
+  const cls = raw.playerUnits.find((x) => x.id === id)?.class ?? id;
+  return cls === 'bowhand' ? 'ranged' : cls === 'hedgeMage' ? 'back' : 'front';
+}
+
+/** depth: how far a tile sits behind the zone's front line (along the axis pointing at the foes); off: how far from the zone's centre line. */
+function deployAxes(zone: Point[], foes: Point[]): { depth: (t: Point) => number; off: (t: Point) => number } {
+  const c = (ps: Point[], k: 'x' | 'y') => ps.reduce((a, p) => a + p[k], 0) / ps.length;
+  const cx = c(zone, 'x'), cy = c(zone, 'y');
+  const dx = foes.length ? c(foes, 'x') - cx : 0, dy = foes.length ? c(foes, 'y') - cy : -1;
+  return Math.abs(dy) >= Math.abs(dx)
+    ? { depth: (t) => (dy < 0 ? t.y : -t.y), off: (t) => Math.abs(t.x - cx) }
+    : { depth: (t) => (dx < 0 ? t.x : -t.x), off: (t) => Math.abs(t.y - cy) };
+}
+
 /**
  * A field map battle. Each squad unit (default order: Maren, Tobin, Calla, Wren) takes the next free tile of
  * its deploy zone (main unless `deploy` says otherwise), front row first. At most deployMax units deploy.
@@ -285,13 +306,33 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
   const zones = new Map(f.deployZones.map((z) => [z.id, z.tiles.map(pt).sort((a, b) => a.y - b.y || a.x - b.x)]));
   const mainId = zones.has('main') ? 'main' : f.deployZones[0]!.id;
   const deploy = { ...f.deploy, ...opts.deploy };
-  const ids = (opts.squad ?? f.squad ?? raw.playerUnits.map((p) => p.id)).slice(0, f.deployMax ?? Infinity);
-  const units: UnitSetup[] = ids.map((id) => {
-    const zone = deploy[id] ?? mainId;
-    const spot = zones.get(zone)?.shift();
-    if (!spot) throw new Error(`${f.name}: no free tile in deploy zone ${zone} for ${id}`);
-    return squadUnit(id, level, spot);
-  });
+  for (const [id, zone] of Object.entries(deploy)) if (!zones.has(zone)) throw new Error(`${f.name}: unknown deploy zone ${zone} for ${id}`);
+  const squad = opts.squad ?? f.squad ?? raw.playerUnits.map((p) => p.id);
+  const guests = f.guests ?? [];
+  for (const [i, id] of [...squad, ...guests].entries()) if ([...squad, ...guests].indexOf(id) !== i) throw new Error(`${f.name}: unit ${id} is listed twice`);
+  const ids = [...squad.slice(0, Math.max(0, (f.deployMax ?? Infinity) - guests.length)), ...guests];
+  // Role-based auto-deploy: within each zone, melee take the front row from the centre out, ranged the front
+  // row from the edges in, healers the back row from the centre; anyone left takes the nearest free tile.
+  const foes = f.enemies.map((e) => pt(e.pos));
+  const spots = new Map<string, Point>();
+  for (const [zone, free] of zones) {
+    const members = ids.filter((id) => (deploy[id] ?? mainId) === zone);
+    const { depth, off } = deployAxes(free, foes);
+    const front = Math.min(...free.map(depth));
+    const order: Record<DeployRole, (a: Point, b: Point) => number> = {
+      front: (a, b) => depth(a) - depth(b) || off(a) - off(b),
+      ranged: (a, b) => (depth(a) === front ? 0 : 1) - (depth(b) === front ? 0 : 1) || off(b) - off(a) || depth(a) - depth(b),
+      back: (a, b) => depth(b) - depth(a) || off(a) - off(b),
+    };
+    const rank: DeployRole[] = ['front', 'ranged', 'back'];
+    for (const id of [...members].sort((a, b) => rank.indexOf(deployRole(a)) - rank.indexOf(deployRole(b)))) {
+      const spot = [...free].sort(order[deployRole(id)])[0];
+      if (!spot) throw new Error(`${f.name}: no free tile in deploy zone ${zone} for ${id}`);
+      free.splice(free.indexOf(spot), 1);
+      spots.set(id, spot);
+    }
+  }
+  const units: UnitSetup[] = ids.map((id) => squadUnit(id, level, spots.get(id)!));
   for (const e of f.enemies) units.push({ ...sliceUnit(e, 'enemy'), ...(e.group ? { group: e.group } : {}) });
   const groups: GroupDef[] = f.groups.map((g) => ({
     id: g.id, awake: g.awake,
@@ -302,5 +343,5 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
     id: o.id, kind: o.kind, tiles: (o.tiles ?? []).map(pt), required: o.required ?? false,
     ...(o.unit ? { unit: o.unit } : {}), ...(o.turns ? { turns: o.turns } : {}), ...(o.anyOf ? { anyOf: o.anyOf } : {}),
   }));
-  return { map, units, groups, objectives };
+  return { map, units, groups, objectives, ...(f.vowGoals ? { vowGoals: f.vowGoals } : {}) };
 }

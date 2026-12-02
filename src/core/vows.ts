@@ -13,7 +13,7 @@ export function vowDef(id: VowId): VowDef & { name: string; goal: number; kept: 
 
 /** Swear a vow before the battle starts. One per unit. */
 export function swearVow(state: BattleState, unitId: string, vowId: VowId): void {
-  const goal = vowDef(vowId).goal;
+  const goal = state.vowGoals?.[vowId] ?? vowDef(vowId).goal;
   state.vows[unitId] = { vowId, status: 'intact', progress: 0, goal, frozen: false };
   emit(state, { type: 'vowSworn', unitId, vowId });
 }

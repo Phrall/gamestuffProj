@@ -5,6 +5,7 @@ import { canEndMove, moveTree, reachableTiles } from '../src/core/pathfinding';
 import { key } from '../src/core/grid';
 import { fieldSetup, parseMap, type BattleSetup, type FieldMap } from '../src/data';
 import { fieldStats } from '../scripts/sim';
+import { swearVow, vowDef } from '../src/core/vows';
 import { flatRows, unit } from './helpers';
 
 /** Gear spec A2: roads, sleeping groups and objectives. */
@@ -161,6 +162,28 @@ describe('field map loader', () => {
     expect(squad[1]).toMatchObject({ classId: 'warden', name: 'Warden' });
     expect(squad[1]!.abilities).toContain('shieldBash');
     expect(() => fieldSetup(m, { squad: ['maren', 'tobin', 'wren'] , deploy: { tobin: 'flank', wren: 'flank' } })).toThrow(/no free tile/);
+  });
+  it('rejects unknown deploy zones and units listed twice', () => {
+    expect(() => fieldSetup(map, { deploy: { wren: 'nowhere' } })).toThrow(/unknown deploy zone nowhere/);
+    expect(() => fieldSetup(map, { squad: ['maren', 'maren'] })).toThrow(/maren is listed twice/);
+    expect(() => fieldSetup({ ...map, guests: ['maren'] }, { squad: ['maren', 'tobin'] })).toThrow(/listed twice/);
+  });
+  it('always fields guests, within deployMax, and passes per-map vow goals on', () => {
+    const m: FieldMap = { ...map, deployMax: 3, guests: ['warden'], vowGoals: { loneBlade: 2 } };
+    const s = fieldSetup(m, { squad: ['maren', 'tobin', 'wren', 'calla'] });
+    expect(s.units.filter((u) => u.team === 'player').map((u) => u.id)).toEqual(['maren', 'tobin', 'warden']);
+    const b = createBattle(s, 1);
+    swearVow(b, 'maren', 'loneBlade');
+    swearVow(b, 'tobin', 'bulwark');
+    expect(b.vows.maren!.goal).toBe(2);
+    expect(b.vows.tobin!.goal).toBe(vowDef('bulwark').goal);
+  });
+  it('auto-deploys by role: melee front centre, ranged front edge, healers back', () => {
+    const zone = [0, 1, 2, 3].flatMap((x) => [[x, 2], [x, 3]]);
+    const m: FieldMap = { ...map, rows: ['0 0 0 0', '0 0 0 0', '0 0 0 0', '0 0 0 0'], props: [], deployZones: [{ id: 'main', tiles: zone }], deployMax: 5, guests: ['warden'] };
+    const s = fieldSetup(m, { squad: ['calla', 'wren', 'maren', 'tobin'] });
+    const at = Object.fromEntries(s.units.filter((u) => u.team === 'player').map((u) => [u.id, [u.pos.x, u.pos.y]]));
+    expect(at).toEqual({ maren: [1, 2], tobin: [2, 2], warden: [0, 2], wren: [3, 2], calla: [1, 3] });
   });
   it('trees cost 2 to enter', () => {
     const s = createBattle(fieldSetup(map), 1);
