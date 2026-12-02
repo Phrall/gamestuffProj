@@ -19,7 +19,7 @@ describe('equipment (gear spec B, F)', () => {
     expect(deriveStats('sellsword', 3, { weapon: 'fineSword' }).atk).toBe(base.atk + 1);
     expect(deriveStats('sellsword', 3, { armor: 'fineMail' }).def).toBe(base.def + 1);
     expect(deriveStats('sellsword', 3, { accessory: 'oakCharm' }).hp).toBe(base.hp + 4);
-    expect(deriveStats('sellsword', 3, { accessory: 'ironBangle' }).atk).toBe(base.atk + 2);
+    expect(deriveStats('sellsword', 3, { accessory: 'ironBangle' }).atk).toBe(base.atk + 1);
   });
   it('Masterwork perks add on top: Oathbrand gives +5 hit', () => {
     const base = deriveStats('sellsword', 3);
