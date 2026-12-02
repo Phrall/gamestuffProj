@@ -12,6 +12,14 @@ const url = (name: string): string => {
   return hit[1];
 };
 
+// Ink and bone HUD pieces (UX ui-revamp §2.2), drawn by tools/art/build_ink_ui.py with Art's ui16 icons.
+const inkFiles = import.meta.glob('../assets/art/ink-ui/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const inkUrl = (name: string): string => {
+  const hit = Object.entries(inkFiles).find(([p]) => p.endsWith(`/${name}.png`));
+  if (!hit) throw new Error(`missing HUD art ${name}`);
+  return hit[1];
+};
+
 // B+C art (Art, 64x32 grid): Yar's Mill Ford terrain atlas (CC-BY 3.0, see assets/CREDITS.md) and the 48x64 units.
 const bcFiles = import.meta.glob('../assets/art/bc/*.{png,json}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const bcUrl = (file: string): string => {
@@ -43,13 +51,13 @@ export function preloadArt(scene: Phaser.Scene): void {
   scene.load.atlas(UNITS48, bcUrl('units48.png'), bcUrl('units48.json'));
   scene.load.atlas(SIGILS, bcUrl('sigils26.png'), bcUrl('sigils26.json'));
   scene.load.image('bow', url('bow'));
-  scene.load.image('gui-panel', url('gui-panel'));
-  for (const s of BUTTON_STATES) scene.load.image(`gui-button-${s}`, url(`gui-button-${s}`));
+  scene.load.image('gui-panel', inkUrl('gui-panel'));
+  for (const s of BUTTON_STATES) scene.load.image(`gui-button-${s}`, inkUrl(`gui-button-${s}`));
   // HUD at 1 lp (UX §8): action tabs, timeline chips, the camera plate and the small round buttons.
-  for (let i = 0; i < 4; i++) { scene.load.image(`gui-tab-${i}`, url(`gui-tab-${i}`)); scene.load.image(`gui-chip-${i}`, url(`gui-chip-${i}`)); }
-  scene.load.image('gui-plate', url('gui-plate'));
-  for (const k of ['gui-less', 'gui-more', 'gui-left', 'gui-right', 'gui-rotl', 'gui-rotr', 'gui-centre']) scene.load.spritesheet(k, url(k), { frameWidth: 16, frameHeight: 16 });
-  for (const k of ['gui-options', 'gui-help']) scene.load.spritesheet(k, url(k), { frameWidth: 24, frameHeight: 24 });
+  for (let i = 0; i < 4; i++) { scene.load.image(`gui-tab-${i}`, inkUrl(`gui-tab-${i}`)); scene.load.image(`gui-chip-${i}`, inkUrl(`gui-chip-${i}`)); }
+  scene.load.image('gui-plate', inkUrl('gui-plate'));
+  for (const k of ['gui-less', 'gui-more', 'gui-left', 'gui-right', 'gui-rotl', 'gui-rotr', 'gui-centre']) scene.load.spritesheet(k, inkUrl(k), { frameWidth: 16, frameHeight: 16 });
+  for (const k of ['gui-options', 'gui-help']) scene.load.spritesheet(k, inkUrl(k), { frameWidth: 24, frameHeight: 24 });
 }
 
 /** Layout units per art pixel: HUD pieces draw at 1 lp (view.ts LP). */
@@ -64,12 +72,12 @@ export function hudPanel(scene: Phaser.Scene, x: number, y: number, wLp: number,
 /** 9-slice C plate at 1 lp (camera cluster, round-button backs). */
 export function hudPlate(scene: Phaser.Scene, x: number, y: number, wLp: number, hLp: number): Phaser.GameObjects.NineSlice | null {
   if (!guiOn(scene)) return null;
-  return scene.add.nineslice(x, y, 'gui-plate', undefined, wLp, hLp, 6, 6, 6, 6).setOrigin(0).setScale(HUD_SCALE);
+  return scene.add.nineslice(x, y, 'gui-plate', undefined, wLp, hLp, PANEL_SLICE, PANEL_SLICE, PANEL_SLICE, PANEL_SLICE).setOrigin(0).setScale(HUD_SCALE);
 }
 
 /** TabC frames: 0 rest, 1 hover, 2 pressed, 3 disabled and cooldown. */
 export type TabFrame = 0 | 1 | 2 | 3;
-const TAB_SLICE = { l: 8, r: 10 };
+const TAB_SLICE = { l: 4, r: 4 };
 
 /** Action button: the TabC sheet 3-sliced to wLp x 22 lp. */
 export function hudTab(scene: Phaser.Scene, x: number, y: number, wLp: number): Phaser.GameObjects.NineSlice | null {
@@ -93,25 +101,25 @@ export function hudImage(scene: Phaser.Scene, x: number, y: number, key: string,
   return scene.add.image(x, y, key, frame).setOrigin(0).setScale(HUD_SCALE);
 }
 
-// ---------- Dragon Regalia GUI (tiopalada, CC0): gold frames, fills darkened by the build script ----------
+// ---------- panels and buttons: one code-drawn look at 1 lp per texel (UX ui-revamp §2.2) ----------
 export const BUTTON_STATES = ['rest', 'hover', 'selected', 'disabled', 'primary', 'primary-hover'] as const;
 export type ButtonState = (typeof BUTTON_STATES)[number];
-const PANEL_SLICE = 16;
-const BUTTON_SLICE = { x: 14, y: 9 };
+const PANEL_SLICE = 4;
+const BUTTON_SLICE = { x: 4, y: 4 };
 
 /** NineSlice only renders under WebGL; on the canvas renderer the HUD keeps its plain rectangles. */
 const guiOn = (scene: Phaser.Scene) => scene.game.renderer.type === Phaser.WEBGL && scene.textures.exists('gui-panel');
 
-/** A framed HUD panel (top-left origin), or null when the GUI art can't draw. */
+/** A framed HUD panel (top-left origin, size in layout units), or null when the GUI art can't draw. */
 export function guiPanel(scene: Phaser.Scene, x: number, y: number, w: number, h: number): Phaser.GameObjects.NineSlice | null {
   if (!guiOn(scene)) return null;
-  return scene.add.nineslice(x, y, 'gui-panel', undefined, w, h, PANEL_SLICE, PANEL_SLICE, PANEL_SLICE, PANEL_SLICE).setOrigin(0);
+  return scene.add.nineslice(x, y, 'gui-panel', undefined, w / HUD_SCALE, h / HUD_SCALE, PANEL_SLICE, PANEL_SLICE, PANEL_SLICE, PANEL_SLICE).setOrigin(0).setScale(HUD_SCALE);
 }
 
 /** A framed button background (top-left origin); switch its look with setButtonState. */
 export function guiButton(scene: Phaser.Scene, x: number, y: number, w: number, h: number): Phaser.GameObjects.NineSlice | null {
   if (!guiOn(scene)) return null;
-  const b = scene.add.nineslice(x, y, 'gui-button-rest', undefined, w, h, BUTTON_SLICE.x, BUTTON_SLICE.x, BUTTON_SLICE.y, BUTTON_SLICE.y).setOrigin(0);
+  const b = scene.add.nineslice(x, y, 'gui-button-rest', undefined, w / HUD_SCALE, h / HUD_SCALE, BUTTON_SLICE.x, BUTTON_SLICE.x, BUTTON_SLICE.y, BUTTON_SLICE.y).setOrigin(0).setScale(HUD_SCALE);
   b.setData('state', 'rest');
   return b;
 }

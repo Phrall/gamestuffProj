@@ -6,7 +6,10 @@
   <title>Oathbound</title>
   <style>
     html, body { margin: 0; height: 100%; background: #111; }
-    #game { width: 100%; height: 100%; overflow: hidden; }
+    /* Backdrop (UX ui-revamp §2.1): a vertical gradient with a vignette to 50% black at the corners. */
+    #game { width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.5) 100%),
+                  linear-gradient(#2a2f33 0%, #1d1f27 55%, #17140f 100%); }
     canvas { display: block; }
   </style>
 </head>

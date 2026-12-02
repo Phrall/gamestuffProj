@@ -5,7 +5,7 @@ Prototype art is from free packs, downloaded 2026-11-26. Each license was checke
 | Asset pack | Used for | Source | Author | License |
 |---|---|---|---|---|
 | Tiny Tactics - Battle Kit I (v1.0) | Iso terrain (grass, dirt, water, bridge, pavement, heights, slopes, stairs), trees, rocks, logs, fences; Fighter, Mage and Cleric units and weapons, recoloured for all party and enemy units | https://tiopalada.itch.io/tiny-tactics-battle-kit-i | Gabriel "tiopalada" Lima | CC0 1.0 |
-| Tiny RPG - Dragon Regalia GUI (v1.0) | 9-slice frames, buttons, bars, cursors (target cursor as vow sigil stand-in), portrait frame | https://tiopalada.itch.io/tiny-rpg-dragon-regalia-gui | Gabriel "tiopalada" Lima | CC0 1.0 |
+| Tiny RPG - Dragon Regalia GUI (v1.0) | Target cursor colours only. The HUD frames and buttons were retired on 2026-12-01 for code-drawn panels (tools/art/build_ink_ui.py) | https://tiopalada.itch.io/tiny-rpg-dragon-regalia-gui | Gabriel "tiopalada" Lima | CC0 1.0 |
 | Isometric 64x64 Outside Tileset | Mill Ford terrain at 64x32 (B+C art): ground slabs, water, ford, bridge, boulders, pines, bushes, reeds, pebbles, log | https://opengameart.org/content/isometric-64x64-outside-tileset | Yar | CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/) |
 | Pixel Bow Pack | Bows for the Bowhand and Court Archer | https://stealthix.itch.io/pixel-bow-pack | Stealthix | CC0 1.0 |
 
