@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ABILITIES, CLASSES, millFordSetup } from '../data';
+import { ABILITIES, CLASSES, RULES, millFordSetup } from '../data';
 import { planTurn } from '../core/ai';
 import { activeUnit, createBattle, endTurn, getUnit, moveUnit, startNextTurn, useAbility, type BattleState } from '../core/battle';
 import { abilityReady, areaTiles, inRange, previewAction, targetTiles } from '../core/combat';
@@ -19,7 +19,7 @@ import { mulberry32 } from '../core/rng';
 import { dangerZone, engagedUnits, type Reach } from '../core/threat';
 import { SwingLayer, type SwingHost } from './swing';
 import { isLowSide, swingDepth, swingPoint, type SwingView } from '../render/swing';
-import { HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, guiPanel, hasArt, hudImage, hudPanel, hudPlate, hudTab, setButtonState, setTabFrame, type ButtonState, type TabFrame } from '../art';
+import { HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, guiPanel, hasArt, hudBoxSkin, hudImage, hudPanel, hudPlate, setBoxFrame, setButtonState, UI16, type BoxFrame, type ButtonState } from '../art';
 import { abilitySound, buttonSounds, cycleVolume, initVolume, isAttack, playMusic, sfx, sting, toggleMute, volumeLabel } from '../audio';
 
 type Mode =
@@ -88,7 +88,10 @@ export const abilityLabel = (id: string): string => {
 /** lp to layout units (view.ts: 2 layout units per lp). The HUD is specified in lp (UX §8). */
 const X = (v: number): number => v * LP;
 /** Top of the map safe area in lp: under the timeline chips and their name labels (QA S3; UX §8 said 50). */
-const SAFE_TOP = 48;
+/** Safe area for camera framing (UX ui-revamp §3): clear of the timeline, the bottom cards and the camera strip. */
+const SAFE_TOP = 42;
+const SAFE_BOTTOM = 80;
+const SAFE_RIGHT = 28;
 /** Framing puts a box edge exactly on the safe edge; float error must not read that as out (QA on #59). */
 const EDGE_EPS = 1;
 const DARK = '#1f1e1b';
@@ -98,7 +101,10 @@ const BONE = '#ede6d3';
 const CURSOR = { edge: 0x131549, pulse: [0xf7eddc, 0xf4a13a, 0xf4a13a, 0xf9d42f, 0xf8dfa6] } as const;
 
 /** What the target panel shows (UX §8). */
-interface PanelView { head: string; name?: string; big?: string; detail?: string; value?: { s: string; warn: boolean }; lines: string[]; strip?: string }
+interface Rect { x: number; y: number; w: number; h: number }
+
+/** Target card content (UX ui-revamp §3): portrait unit, header, sub line, big numbers with reasons, HP bar, lines, warning strip. */
+interface PanelView { unit?: Unit; head: string; sub?: string; big?: string; reasons?: string[]; hp?: { now: number; after: number; max: number; team: 'player' | 'enemy' }; lines: string[]; strip?: string }
 
 const text = (scene: Phaser.Scene, x: number, y: number, s: string, size = 14, color: string = COLORS.text) => // crisp via view.installCrispText
   scene.add.text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, color });
@@ -107,6 +113,8 @@ const text = (scene: Phaser.Scene, x: number, y: number, s: string, size = 14, c
 const BONE_EDGE = 0xede6d3;
 /** Danger zone toggle (UX slice §1): off at launch, then kept for the session, across battles. */
 let dangerOn = false;
+/** The player has moved a unit this session; the move hint stops showing (UX ui-revamp §3). */
+let movedOnce = false;
 /** Camera C test: animated 3D swing between the 4 views (?swing=0 turns it off; ?swingms=N sets its length). */
 const swingParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 const swingOn = swingParams.get('swing') !== '0';
@@ -148,7 +156,6 @@ export default class BattleScene extends Phaser.Scene {
   /** Per tile, above the hatch: range outlines, boundaries and tile marks. */
   private lines: Phaser.GameObjects.Graphics[] = [];
   private dangerCache: { sig: string; zone: { tiles: Point[]; reaches: Reach[] } } | null = null;
-  private dangerChip: { bg: Phaser.GameObjects.Rectangle; label: Phaser.GameObjects.Text } | null = null;
   private shiftKey: Phaser.Input.Keyboard.Key | null = null;
   private views = new Map<string, UnitView>();
   /** Camera C test: the 3D swing layer while the board turns (null at rest). */
@@ -179,25 +186,30 @@ export default class BattleScene extends Phaser.Scene {
   private chips: Phaser.GameObjects.GameObject[] = [];
 
   private timeline!: Phaser.GameObjects.Container;
-  private moraleText!: Phaser.GameObjects.Text;
-  private unitTitle!: Phaser.GameObjects.Text;
-  private unitClass!: Phaser.GameObjects.Text;
-  private unitHp!: Phaser.GameObjects.Text;
-  private unitHpBar!: Phaser.GameObjects.Graphics;
-  private unitBody!: Phaser.GameObjects.Text;
+  /** Morale panel (UX ui-revamp §3). */
+  private morale!: { squad: Phaser.GameObjects.Text; squadVal: Phaser.GameObjects.Text; foe: Phaser.GameObjects.Text; foeVal: Phaser.GameObjects.Text; bars: Phaser.GameObjects.Graphics; at: Rect };
+  /** Unit card (§3). */
+  private card!: { portrait: Phaser.GameObjects.Container; name: Phaser.GameObjects.Text; cls: Phaser.GameObjects.Text; hpLabel: Phaser.GameObjects.Text; hpVal: Phaser.GameObjects.Text; bars: Phaser.GameObjects.Graphics; stats: Phaser.GameObjects.Text; foot: Phaser.GameObjects.Text; at: Rect };
   private unitVow!: Phaser.GameObjects.Graphics;
-  private unitVowText!: Phaser.GameObjects.Text;
-  private actionHead!: Phaser.GameObjects.Text;
-  /** Target panel rows (UX §8). */
-  private pv!: { head: Phaser.GameObjects.Text; name: Phaser.GameObjects.Text; big: Phaser.GameObjects.Text; detail: Phaser.GameObjects.Text; value: Phaser.GameObjects.Text; body: Phaser.GameObjects.Text; strip: Phaser.GameObjects.Rectangle; stripText: Phaser.GameObjects.Text; empty: Phaser.GameObjects.Text };
-  /** Target panel controls (UX §2, §3): Confirm names the action and target; arrows step targets. */
-  private confirm!: { bg: Phaser.GameObjects.Rectangle; label: Phaser.GameObjects.Text };
+  /** The armed or hovered action in one line over the action bar. */
+  private abilityLine!: Phaser.GameObjects.Text;
+  /** Contextual target card (§3). */
+  private pv!: { frame: Phaser.GameObjects.GameObject; portrait: Phaser.GameObjects.Container; head: Phaser.GameObjects.Text; sub: Phaser.GameObjects.Text; rule: Phaser.GameObjects.Rectangle; big: Phaser.GameObjects.Text; reasons: Phaser.GameObjects.Text; hpLabel: Phaser.GameObjects.Text; hpVal: Phaser.GameObjects.Text; bars: Phaser.GameObjects.Graphics; body: Phaser.GameObjects.Text; strip: Phaser.GameObjects.Rectangle; stripText: Phaser.GameObjects.Text };
+  private targetRect: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  /** The target card is showing (it hides when there is nothing to show). */
+  private cardShown = false;
+  /** The timeline chip under the pointer: its name shows under the strip. */
+  private chipHoverId: string | null = null;
+  /** HUD rects in lp; the board ignores pointer input inside them. */
+  private hudRects: Rect[] = [];
+  private compassImg: Phaser.GameObjects.Image | null = null;
+  private dangerBtn: Phaser.GameObjects.GameObject | null = null;
   private targetArrows: Phaser.GameObjects.GameObject[] = [];
   private hint!: Phaser.GameObjects.Text;
   private hintPlate!: Phaser.GameObjects.Rectangle;
   private logText!: Phaser.GameObjects.Text;
   private debugText!: Phaser.GameObjects.Text;
-  private buttons: { id: string; bg: Phaser.GameObjects.Rectangle; label: Phaser.GameObjects.Text; cd: Phaser.GameObjects.Text; ring: Phaser.GameObjects.Graphics; skin: Phaser.GameObjects.NineSlice | null; destroy: () => void }[] = [];
+  private buttons: { id: string; bg: Phaser.GameObjects.Rectangle; label: Phaser.GameObjects.Text; cd: Phaser.GameObjects.Text; skin: Phaser.GameObjects.NineSlice | null; objs: Phaser.GameObjects.GameObject[]; x: number; y: number; destroy: () => void }[] = [];
   private logTimes: number[] = [];
   private log: string[] = [];
   private eventCursor = 0;
@@ -309,7 +321,7 @@ export default class BattleScene extends Phaser.Scene {
         });
       });
       const go = add(this.add.rectangle(540 + ox, 524 + oy, 200, 40, 0x14532d).setOrigin(0).setStrokeStyle(2, 0x4ade80).setDepth(3001).setInteractive({ useHandCursor: true }));
-      const goSkin = this.skinButton(go, 'selected');
+      const goSkin = this.skinButton(go, 'primary');
       if (goSkin) add(goSkin);
       add(text(this, 640 + ox, 544 + oy, t('ui.deploy.begin'), 18).setOrigin(0.5).setDepth(3002));
       buttonSounds(this, go);
@@ -680,7 +692,11 @@ export default class BattleScene extends Phaser.Scene {
       // QA on #61: mid-swing the board can pass under the timeline; keep the ▼ from showing through it.
       if (this.swingView) {
         const top = this.toScreen({ x: v.over.x, y: v.over.y + v.marker.y - (this.tokenH + 15) });
-        v.marker.setVisible(top.y / layoutScale() >= X(SAFE_TOP));
+        // Hidden under the timeline band, or under the target card while it shows (UX ui-revamp §3).
+        const lx = top.x / layoutScale() / LP, ly = top.y / layoutScale() / LP;
+        const r = this.targetRect;
+        const underCard = this.cardShown && lx >= r.x && lx <= r.x + r.w && ly >= r.y - 6 && ly <= r.y + r.h;
+        v.marker.setVisible(ly >= SAFE_TOP && !underCard);
       } else if (!v.marker.visible) v.marker.setVisible(true);
     }
   }
@@ -967,12 +983,12 @@ export default class BattleScene extends Phaser.Scene {
     this.refresh();
   }
 
-  /** Chip look (UX slice §1): off is a dark plate with grey text; on is #A33A26 with bone text and a dark edge. */
+  /** Danger toggle in the camera strip (UX ui-revamp §3): court red fill when on. */
   private styleDangerChip(): void {
-    const c = this.dangerChip;
-    if (!c) return;
-    c.bg.setFillStyle(dangerOn ? DANGER : 0x1f1e1b, dangerOn ? 1 : 0.75).setStrokeStyle(X(1), MARK.edge, dangerOn ? 1 : 0);
-    c.label.setColor(dangerOn ? BONE : '#c9c7c1');
+    const b = this.dangerBtn as Phaser.GameObjects.Image | null;
+    if (!b?.active) return;
+    b.setData('on', dangerOn);
+    (b.getData('restyle') as (() => void) | undefined)?.();
   }
 
   private drawSigil(u: Unit, v: UnitView): void {
@@ -1046,132 +1062,153 @@ export default class BattleScene extends Phaser.Scene {
 
   /** Everything buildHud made, destroyed and rebuilt when the logical screen size changes. */
   private hudObjs: Phaser.GameObjects.GameObject[] = [];
-  /** Camera cluster rect in lp; the board ignores clicks there. */
-  private camRect = { x: 0, y: 0, w: 0, h: 0 };
   private compassAt = { x: 0, y: 0 };
   private hoverBtn = -1;
 
-  private buildHud(): void {
+private buildHud(): void {
     for (const o of this.hudObjs) o.destroy();
     this.hudObjs = [];
     for (const b of this.buttons) b.destroy();
     this.buttons = [];
     const before = new Set(this.children.list);
     const { w: W, h: H } = screenLp();
+    this.hudRects = [];
 
-    // Top left: Menu and Help, then the battle log.
-    this.hudButton(4, 4, 24, { key: 'gui-options', glyph: '≡', tip: 'Menu (Esc): volume, restart, quit', fn: () => this.openOverlay('pause') });
-    this.hudButton(32, 4, 24, { key: 'gui-help', glyph: '?', tip: 'Help (H): every key and control', fn: () => this.openOverlay('help') });
-    this.logText = text(this, X(4), X(32), '', 14).setDepth(1000).setWordWrapWidth(X(166)).setBackgroundColor('#1f1e1bb0').setPadding(X(2), X(1), X(2), X(1));
-    this.debugText = text(this, X(4), X(32), '', 14, '#a7f3d0').setDepth(1001).setBackgroundColor('#000000cc').setVisible(this.debug);
+    // Top left: Menu and Help (18 x 18, UX ui-revamp §3), then the battle log.
+    this.hudButton(6, 6, 18, { key: 'gui-ico18-menu', glyph: '≡', tip: 'Menu (Esc): volume, restart, quit', fn: () => this.openOverlay('pause') });
+    this.hudButton(27, 6, 18, { key: 'gui-ico18-help', glyph: '?', tip: 'Help (H): every key and control', fn: () => this.openOverlay('help') });
+    this.hudRects.push({ x: 6, y: 6, w: 39, h: 18 });
+    this.logText = text(this, X(6), X(28), '', 14).setDepth(1000).setWordWrapWidth(X(166)).setBackgroundColor('#16130fb0').setPadding(X(2), X(1), X(2), X(1));
+    this.debugText = text(this, X(6), X(28), '', 14, '#a7f3d0').setDepth(1001).setBackgroundColor('#000000cc').setVisible(this.debug);
 
-    // Top right: morale. Top centre: the turn timeline.
-    this.moraleText = text(this, X(W - 4), X(4), '', 14).setOrigin(1, 0).setAlign('right').setDepth(1000)
-      .setBackgroundColor('#1f1e1bb0').setPadding(X(2), X(1), X(2), X(1)).setInteractive();
-    this.moraleText.on('pointerover', () => {
+    // Top centre: the slim timeline panel. Top right: morale.
+    const tl = { x: Math.round(W / 2 - 152), y: 4, w: 304, h: 34 };
+    this.hudBox(tl.x, tl.y, tl.w, tl.h, 'panel', 0.8);
+    this.hudRects.push(tl);
+    this.timeline = this.add.container(0, 0).setDepth(1000);
+    const m = { x: W - 110, y: 6, w: 104, h: 28 };
+    this.hudBox(m.x, m.y, m.w, m.h);
+    this.hudRects.push(m);
+    this.morale = {
+      squad: text(this, X(m.x + 6), X(m.y + 3), '', 14, BONE).setDepth(1000),
+      squadVal: text(this, X(m.x + m.w - 6), X(m.y + 3), '', 14, BONE).setOrigin(1, 0).setDepth(1000),
+      foe: text(this, X(m.x + 6), X(m.y + 16), '', 14, BONE).setDepth(1000),
+      foeVal: text(this, X(m.x + m.w - 6), X(m.y + 16), '', 14, BONE).setOrigin(1, 0).setDepth(1000),
+      bars: this.add.graphics().setDepth(1000),
+      at: m,
+    };
+    const mz = this.add.zone(X(m.x), X(m.y), X(m.w), X(m.h)).setOrigin(0).setDepth(1000).setInteractive();
+    mz.on('pointerover', () => {
       const tier = teamMorale(this.state, 'player').name.toLowerCase();
       this.setHint(`${t(`ui.morale.${tier}.name`)}: ${t(`ui.morale.${tier}.tooltip`, moraleParams(tier))}`);
     });
-    this.moraleText.on('pointerout', () => this.refreshHint());
-    this.timeline = this.add.container(0, 0).setDepth(1000);
+    mz.on('pointerout', () => this.refreshHint());
 
-    // Hint plate, bottom edge at H - 100, centred; it grows upward for a long tooltip.
-    this.hintPlate = this.add.rectangle(X(W / 2), X(H - 100), X(220), X(13), MARK.edge, 0.75).setOrigin(0.5, 1).setDepth(999);
-    this.hint = text(this, X(W / 2), X(H - 101.5), '', 14, BONE).setOrigin(0.5, 1).setAlign('center').setDepth(1000);
-
-    // Bottom row: unit panel, action panel, target panel.
-    this.hudBox(4, H - 96, 176, 92);
-    this.unitTitle = text(this, X(12), X(H - 89), '', 32, BONE).setDepth(1000);
-    this.unitClass = text(this, X(170), X(H - 83), '', 14, COLORS.textDim).setOrigin(1, 0).setDepth(1000);
-    this.unitHp = text(this, X(12), X(H - 71), '', 14).setDepth(1000);
-    this.unitHpBar = this.add.graphics().setDepth(1000);
-    this.unitBody = text(this, X(12), X(H - 62), '', 14).setDepth(1000).setWordWrapWidth(X(160)).setMaxLines(4);
-    this.unitVow = this.add.graphics().setDepth(1000);
-    this.unitVowText = text(this, X(29), 0, '', 14).setOrigin(0, 0.5).setDepth(1000);
-
-    const ax = W / 2 - 136;
-    this.hudBox(ax, H - 96, 272, 92);
-    this.actionHead = text(this, X(ax + 10), X(H - 88), '', 14, COLORS.textDim).setDepth(1000);
-    text(this, X(ax + 10), X(H - 23), '1-6 act   Tab next   Enter ok   Esc back', 14, '#8c8981').setDepth(1000);
-
-    const tx = W - 180;
-    this.hudBox(tx, H - 96, 176, 92);
-    const px = X(tx + 10);
-    this.pv = {
-      head: text(this, px, X(H - 82), '', 14, BONE).setOrigin(0, 0.5).setDepth(1000),
-      name: text(this, px, 0, '', 14).setDepth(1000),
-      big: text(this, px, 0, '', 32, BONE).setDepth(1000),
-      detail: text(this, px, 0, '', 14, COLORS.textDim).setDepth(1000),
-      value: text(this, px, 0, '', 14).setDepth(1000),
-      body: text(this, px, 0, '', 14).setDepth(1000).setWordWrapWidth(X(156)),
-      strip: this.add.rectangle(X(tx + 8), X(H - 39), X(160), X(11), 0x5b1f17).setOrigin(0).setDepth(1000),
-      stripText: text(this, px + X(1), X(H - 29.5), '', 14, BONE).setOrigin(0, 0.5).setDepth(1001),
-      empty: text(this, X(tx + 88), X(H - 50), 'Hover a unit to see it here', 14, '#8c8981').setOrigin(0.5).setDepth(1000),
-    };
-    // Confirm (UX §2, §8): 160 x 16, bone primary, drawn in code so it stays on the 1 lp grid.
-    const cbg = this.add.rectangle(X(tx + 8), X(H - 26), X(160), X(16), MARK.bone).setOrigin(0).setStrokeStyle(X(1), MARK.edge).setDepth(1000).setInteractive({ useHandCursor: true });
-    const clabel = text(this, X(tx + 88), X(H - 18), '', 14, DARK).setOrigin(0.5).setDepth(1001);
-    cbg.on('pointerover', () => cbg.setFillStyle(0xf7f2e6).setStrokeStyle(X(1), MARK.edge));
-    cbg.on('pointerout', () => cbg.setFillStyle(MARK.bone).setStrokeStyle(X(1), MARK.edge));
-    cbg.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); sfx(this, 'ui_click'); this.confirmTarget(); });
-    this.confirm = { bg: cbg, label: clabel };
-    this.targetArrows = ([[-1, 'gui-left', '◀', W - 46], [1, 'gui-right', '▶', W - 28]] as const).map(([dir, key, glyph, x]) =>
-      this.hudButton(x, H - 90, 16, { key, glyph, tip: dir < 0 ? 'Previous target (Shift+Tab)' : 'Next target (Tab)', fn: () => this.cycleTarget(dir) }));
-
-    // Camera cluster on a 9-slice C plate above the target panel: rotate, compass, rotate | zoom out, zoom in, centre.
-    this.camRect = { x: W - 134, y: H - 128, w: 130, h: 28 };
-    const c = this.camRect;
+    // Camera strip on the right edge (§3): rotate left, compass, rotate right | zoom in, zoom out, centre | Danger.
+    const c = { x: W - 26, y: Math.round(H / 2 - 76), w: 22, h: 150 };
+    this.hudRects.push(c);
     this.hudBox(c.x, c.y, c.w, c.h, 'plate');
-    const by = c.y + 6;
-    this.hudButton(c.x + 6, by, 16, { key: 'gui-rotl', glyph: '⟲', tip: t('ui.camera.rotateLeft'), fn: () => this.rotateView(-1) });
-    this.compassAt = { x: X(c.x + 36), y: X(c.y + 14) };
+    const bx = c.x + 2;
+    this.hudButton(bx, c.y + 3, 18, { key: 'gui-ico18-rotL', glyph: '⟲', tip: t('ui.camera.rotateLeft'), fn: () => this.rotateView(-1) });
+    this.compassAt = { x: X(c.x + 11), y: X(c.y + 31) };
     this.compass = this.add.graphics().setDepth(1000);
-    this.compassLabel = text(this, 0, 0, 'N', 14, '#c0533f').setOrigin(0.5).setDepth(1001).setStroke(DARK, X(1));
-    this.hudButton(c.x + 50, by, 16, { key: 'gui-rotr', glyph: '⟳', tip: t('ui.camera.rotateRight'), fn: () => this.rotateView(1) });
-    this.hudButton(c.x + 74, by, 16, { key: 'gui-less', glyph: '−', tip: `${t('ui.camera.zoomOut')} (-)`, fn: () => this.zoomStep(-1) });
-    this.hudButton(c.x + 92, by, 16, { key: 'gui-more', glyph: '+', tip: `${t('ui.camera.zoomIn')} (+)`, fn: () => this.zoomStep(1) });
-    this.hudButton(c.x + 110, by, 16, { key: 'gui-centre', glyph: '◎', tip: `${t('ui.camera.center')} (C)`, fn: () => this.centerOnActive(true) });
+    this.compassImg = this.textures.exists(UI16) ? this.add.image(this.compassAt.x, this.compassAt.y, UI16, 'compass').setScale(LP).setDepth(1001) : null;
+    this.hudButton(bx, c.y + 41, 18, { key: 'gui-ico18-rotR', glyph: '⟳', tip: t('ui.camera.rotateRight'), fn: () => this.rotateView(1) });
+    const sep = this.add.graphics().setDepth(1000);
+    sep.fillStyle(INK.line, 0.6).fillRect(X(c.x + 4), X(c.y + 62), X(14), X(1)).fillRect(X(c.x + 4), X(c.y + 124), X(14), X(1));
+    this.hudButton(bx, c.y + 66, 18, { key: 'gui-ico18-zoomIn', glyph: '+', tip: `${t('ui.camera.zoomIn')} (+)`, fn: () => this.zoomStep(1) });
+    this.hudButton(bx, c.y + 85, 18, { key: 'gui-ico18-zoomOut', glyph: '−', tip: `${t('ui.camera.zoomOut')} (-)`, fn: () => this.zoomStep(-1) });
+    this.hudButton(bx, c.y + 104, 18, { key: 'gui-ico18-centre', glyph: '◎', tip: `${t('ui.camera.center')} (C)`, fn: () => this.centerOnActive(true) });
+    this.dangerBtn = this.hudButton(bx, c.y + 127, 18, { key: 'gui-ico18-danger', glyph: '◈', h: 20, tip: 'Danger zone: every tile an enemy could hit next turn (T)', fn: () => this.toggleDanger() });
     this.drawCompass();
-
-    // Danger toggle chip (UX slice §1): 64x16 lp, right-aligned just above the camera cluster.
-    const dbg = this.add.rectangle(X(W - 68), X(H - 148), X(64), X(16), 0x1f1e1b, 0.75).setOrigin(0).setDepth(1000).setInteractive({ useHandCursor: true });
-    const dlabel = text(this, X(W - 36), X(H - 140), '◈ Danger  T', 12, '#c9c7c1').setOrigin(0.5).setDepth(1001);
-    dbg.on('pointerover', () => this.setHint('Danger zone: every tile an enemy could hit next turn (T)'));
-    dbg.on('pointerout', () => this.refreshHint());
-    dbg.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.toggleDanger(); });
-    this.dangerChip = { bg: dbg, label: dlabel };
     this.styleDangerChip();
+
+    // Bottom left: the unit card (§3).
+    const uc = { x: 6, y: H - 74, w: 172, h: 68 };
+    this.hudBox(uc.x, uc.y, uc.w, uc.h);
+    this.hudRects.push(uc);
+    this.card = {
+      portrait: this.add.container(0, 0).setDepth(1000),
+      name: text(this, X(uc.x + 42), X(uc.y + 3), '', 32, BONE).setDepth(1000),
+      cls: text(this, X(uc.x + 42), X(uc.y + 20), '', 14, INK.dimHex).setDepth(1000),
+      hpLabel: text(this, X(uc.x + 6), X(uc.y + 37), 'HP', 14, INK.muteHex).setDepth(1000),
+      hpVal: text(this, X(uc.x + uc.w - 6), X(uc.y + 37), '', 14, BONE).setOrigin(1, 0).setDepth(1000),
+      bars: this.add.graphics().setDepth(1000),
+      stats: text(this, X(uc.x + 6), X(uc.y + 47), '', 14, BONE).setDepth(1000),
+      foot: text(this, X(uc.x + 6), X(uc.y + 57), '', 14, INK.dimHex).setDepth(1000),
+      at: uc,
+    };
+    this.unitVow = this.add.graphics().setDepth(1000);
+    const vz = this.add.zone(X(uc.x + uc.w - 22), X(uc.y + 4), X(18), X(18)).setOrigin(0).setDepth(1001).setInteractive();
+    vz.on('pointerover', () => { const a = activeUnit(this.state); const line = a ? this.vowLine(a) : ''; this.setHint(line || 'No vow sworn'); });
+    vz.on('pointerout', () => this.refreshHint());
+
+    // Bottom centre: the ability line over the action bar.
+    const ax = Math.round(W / 2 - 137);
+    this.abilityLine = text(this, X(ax), X(H - 61), '', 14, INK.dimHex).setDepth(1000);
+    this.hudRects.push({ x: ax, y: H - 53, w: 274, h: 47 });
+
+    // Hint plate, centred, bottom edge at H - 64 (one line while it adds something).
+    this.hintPlate = this.add.rectangle(X(W / 2), X(H - 64), X(220), X(13), INK.ink, 0.85).setOrigin(0.5, 1).setStrokeStyle(X(1), INK.line, 0.6).setDepth(999);
+    this.hint = text(this, X(W / 2), X(H - 65.5), '', 14, BONE).setOrigin(0.5, 1).setAlign('center').setDepth(1000);
+
+    // Bottom right: the contextual target card (§3), shown on hover, in targeting and in the move preview.
+    const tc = { x: W - 178, y: H - 90, w: 172, h: 84 };
+    this.targetRect = tc;
+    const frame = hudPanel(this, X(tc.x), X(tc.y), tc.w, tc.h);
+    const back = this.add.rectangle(X(tc.x), X(tc.y), X(tc.w), X(tc.h), COLORS.panel, 0.94).setOrigin(0).setStrokeStyle(X(1), COLORS.panelEdge).setDepth(999);
+    if (frame) { frame.setDepth(999); back.setVisible(false); }
+    const px = X(tc.x + 6);
+    this.pv = {
+      frame: frame ?? back,
+      portrait: this.add.container(0, 0).setDepth(1000),
+      head: text(this, X(tc.x + 32), X(tc.y + 5), '', 14, BONE).setDepth(1000),
+      sub: text(this, X(tc.x + 32), X(tc.y + 15), '', 14, INK.dimHex).setDepth(1000),
+      rule: this.add.rectangle(X(tc.x + 6), X(tc.y + 30), X(tc.w - 12), X(1), INK.line, 0.6).setOrigin(0).setDepth(1000),
+      big: text(this, px, X(tc.y + 32), '', 32, BONE).setDepth(1000),
+      reasons: text(this, X(tc.x + tc.w - 6), X(tc.y + 34), '', 14, INK.dimHex).setOrigin(1, 0).setAlign('right').setDepth(1000),
+      hpLabel: text(this, px, X(tc.y + 52), 'HP', 14, INK.muteHex).setDepth(1000),
+      hpVal: text(this, X(tc.x + tc.w - 6), X(tc.y + 52), '', 14, BONE).setOrigin(1, 0).setDepth(1000),
+      bars: this.add.graphics().setDepth(1000),
+      body: text(this, px, 0, '', 14).setDepth(1000).setWordWrapWidth(X(tc.w - 12)),
+      strip: this.add.rectangle(X(tc.x + 6), X(tc.y + tc.h - 15), X(tc.w - 12), X(11), 0x5b1f17).setOrigin(0).setDepth(1000),
+      stripText: text(this, px + X(2), X(tc.y + tc.h - 9.5), '', 14, BONE).setOrigin(0, 0.5).setDepth(1001),
+    };
+    this.targetArrows = ([[-1, 'gui-left', '◀', tc.x + tc.w - 40], [1, 'gui-right', '▶', tc.x + tc.w - 22]] as const).map(([dir, key, glyph, x]) =>
+      this.hudButton(x, tc.y + 6, 16, { key, glyph, tip: dir < 0 ? 'Previous target (Shift+Tab)' : 'Next target (Tab)', fn: () => this.cycleTarget(dir) }));
 
     this.hudObjs = this.children.list.filter((o) => !before.has(o));
     this.rebuildButtons();
   }
 
-  /** A framed HUD box: 9-slice B panel or C plate at 1 lp, with a plain rectangle under it as the canvas fallback. */
-  private hudBox(x: number, y: number, w: number, h: number, kind: 'panel' | 'plate' = 'panel'): void {
-    const r = this.add.rectangle(X(x), X(y), X(w), X(h), COLORS.panel, 0.94).setOrigin(0).setStrokeStyle(X(1), COLORS.panelEdge).setDepth(999);
+  /** A framed HUD box: 9-slice panel or plate at 1 lp, with a plain rectangle under it as the canvas fallback. */
+  private hudBox(x: number, y: number, w: number, h: number, kind: 'panel' | 'plate' = 'panel', alpha = 1): void {
+    const r = this.add.rectangle(X(x), X(y), X(w), X(h), COLORS.panel, 0.94 * alpha).setOrigin(0).setStrokeStyle(X(1), COLORS.panelEdge).setDepth(999);
     const s = kind === 'panel' ? hudPanel(this, X(x), X(y), w, h) : hudPlate(this, X(x), X(y), w, h);
-    if (s) { s.setDepth(999); r.setVisible(false); }
+    if (s) { s.setDepth(999).setAlpha(alpha); r.setVisible(false); }
   }
 
   /**
-   * A small HUD button at (x, y) lp, `size` lp square. With a sheet key it uses the pack's frames
-   * (0 rest, 1 hover, 2 pressed, 3 disabled); otherwise it is drawn in code: dark square, bone glyph.
+   * A small HUD button at (x, y) lp, `size` lp wide (and `h` tall). With a sheet key it uses its frames
+   * (0 rest, 1 hover, 2 pressed, 3 disabled, 4 on); otherwise it is drawn in code: dark square, bone glyph.
    */
-  private hudButton(x: number, y: number, size: number, o: { key?: string; glyph: string; tip: string; fn: () => void }): Phaser.GameObjects.GameObject {
+  private hudButton(x: number, y: number, size: number, o: { key?: string; glyph: string; tip: string; h?: number; fn: () => void }): Phaser.GameObjects.GameObject {
     const img = o.key ? hudImage(this, X(x), X(y), o.key, 0) : null;
+    const h = o.h ?? size;
     let hit: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle;
     let glyph: Phaser.GameObjects.Text | null = null;
     if (img) hit = img;
     else {
-      hit = this.add.rectangle(X(x), X(y), X(size), X(size), MARK.edge).setOrigin(0).setStrokeStyle(X(1), 0x5a5347);
-      glyph = text(this, X(x + size / 2), X(y + size / 2), o.glyph, size > 20 ? 32 : 14, BONE).setOrigin(0.5).setDepth(1001);
+      hit = this.add.rectangle(X(x), X(y), X(size), X(h), INK.ink2).setOrigin(0).setStrokeStyle(X(1), INK.line);
+      glyph = text(this, X(x + size / 2), X(y + h / 2), o.glyph, size > 20 ? 32 : 14, BONE).setOrigin(0.5).setDepth(1001);
     }
     hit.setDepth(1000).setInteractive({ useHandCursor: true });
-    const lit = 1;
     const look = (f: number) => {
-      if (img) img.setFrame(img.getData('off') ? 3 : f === 1 ? lit : f);
-      else (hit as Phaser.GameObjects.Rectangle).setFillStyle(f ? 0x3a3631 : MARK.edge).setStrokeStyle(X(1), f ? COLORS.gold : 0x5a5347);
+      hit.setData('look', f);
+      if (img) img.setFrame(img.getData('off') ? 3 : img.getData('on') ? 4 : f);
+      else (hit as Phaser.GameObjects.Rectangle).setFillStyle(hit.getData('on') ? DANGER : f ? INK.ink3 : INK.ink2).setStrokeStyle(X(1), f || hit.getData('on') ? INK.bone : INK.line);
     };
+    hit.setData('restyle', () => look((hit.getData('look') as number | undefined) ?? 0));
     hit.on('pointerover', () => { look(1); sfx(this, 'ui_hover'); this.setHint(o.tip); });
     hit.on('pointerout', () => { look(0); this.refreshHint(); });
     hit.on('pointerup', () => look(1));
@@ -1233,19 +1270,23 @@ export default class BattleScene extends Phaser.Scene {
     const shade = this.add.rectangle(0, 0, X(W), X(H), 0x000000, 0.55).setOrigin(0).setDepth(2900).setInteractive();
     shade.on('pointerdown', (p: Phaser.Input.Pointer, x: number, y: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, y, ev); this.closeOverlay(); });
     const pw = kind === 'help' ? 300 : 150;
-    const ph = kind === 'help' ? 168 : 110;
+    // Help fits its key list (UX review of #65); pause fits its four rows.
+    const left = ['Click: move, select, confirm', 'Right-click / Esc: back', '1-6: actions   W: wait', 'Tab / Shift+Tab: next target', 'Enter / Space: confirm', 'Arrows: facing after acting'];
+    const right = ['Drag, arrows: pan', 'Wheel, + / -: zoom', 'Q / E: rotate', 'C: centre on unit', 'R / Home: reset view', 'M: mute   T: danger   H: help'];
+    const probe = kind === 'help' ? text(this, 0, 0, left.join('\n'), 14).setLineSpacing(X(3)) : null;
+    const listH = probe ? Math.ceil(probe.height / LP) : 0;
+    probe?.destroy();
+    const ph = kind === 'help' ? 30 + listH + 22 : 110;
     const px = Math.round(W / 2 - pw / 2), py = Math.round(H / 2 - ph / 2);
-    const back = this.add.rectangle(X(px), X(py), X(pw), X(ph), COLORS.panel, 0.98).setOrigin(0).setStrokeStyle(X(1), COLORS.gold).setDepth(2901).setInteractive();
+    const back = this.add.rectangle(X(px), X(py), X(pw), X(ph), COLORS.panel, 0.98).setOrigin(0).setStrokeStyle(X(1), COLORS.panelEdge).setDepth(2901).setInteractive();
     back.on('pointerdown', stop);
     const frame = hudPanel(this, X(px), X(py), pw, ph);
     if (frame) { frame.setDepth(2901.5); back.setStrokeStyle(); }
     text(this, X(px + 12), X(py + 8), kind === 'help' ? 'Controls' : 'Paused', 32, BONE).setDepth(2902);
     if (kind === 'help') {
-      const left = ['Click: move, select, confirm', 'Right-click / Esc: back', '1-6: actions   W: wait', 'Tab / Shift+Tab: next target', 'Enter / Space: confirm', 'Arrows: facing after acting'];
-      const right = ['Drag, arrows: pan', 'Wheel, + / -: zoom', 'Q / E: rotate', 'C: centre on unit', 'R / Home: reset view', 'M: mute   D: debug   H: help'];
       text(this, X(px + 12), X(py + 30), left.join('\n'), 14).setDepth(2902).setLineSpacing(X(3));
       text(this, X(px + 156), X(py + 30), right.join('\n'), 14).setDepth(2902).setLineSpacing(X(3));
-      text(this, X(px + pw / 2), X(py + ph - 20), 'Click anywhere or Esc to close', 14, COLORS.textDim).setOrigin(0.5, 0).setDepth(2902);
+      text(this, X(px + pw / 2), X(py + ph - 16), 'Click anywhere or Esc to close', 14, INK.muteHex).setOrigin(0.5, 0).setDepth(2902);
     } else {
       const items: [() => string, () => void][] = [
         [() => 'Resume', () => this.closeOverlay()],
@@ -1272,150 +1313,207 @@ export default class BattleScene extends Phaser.Scene {
     this.overlay = this.children.list.filter((o) => !before.has(o));
   }
 
+/** Action bar (UX ui-revamp §3): up to 6 buttons, 44 x 42 at a 46 lp pitch, each with a key cap, cooldown, icon and short name. */
   private rebuildButtons(): void {
     for (const b of this.buttons) b.destroy();
     this.buttons = [];
     const u = activeUnit(this.state);
-    this.actionHead.setText(u && u.team === 'player' ? `${u.name} · actions` : u ? `${u.name} is acting` : '');
     if (!u || u.team !== 'player') return;
     const { w: W, h: H } = screenLp();
     const ids = u.abilities.filter((id) => ABILITIES[id]?.type !== 'passive');
     ids.push('wait');
+    // Seven or more squeeze the pitch rather than scroll (no unit has that many yet).
+    const pitch = ids.length > 6 ? Math.floor(274 / ids.length) : 46;
+    const bw = pitch - 2;
+    const x0 = Math.round(W / 2 - 137);
     ids.forEach((id, i) => {
-      // 3 x 2 grid of 82 x 22 tabs, 5 lp column gap and 4 lp row gap (UX §8).
-      const x = X(W / 2 - 128 + (i % 3) * 87);
-      const y = X(H - 77 + Math.floor(i / 3) * 26);
-      const bg = this.add.rectangle(x, y, X(82), X(22), 0x1f2937).setOrigin(0).setStrokeStyle(X(1), COLORS.panelEdge).setDepth(1000).setInteractive({ useHandCursor: true });
-      const skin = hudTab(this, x, y, 82);
+      const x = x0 + i * pitch, y = H - 48;
+      const objs: Phaser.GameObjects.GameObject[] = [];
+      const bg = this.add.rectangle(X(x), X(y), X(bw), X(42), INK.ink2).setOrigin(0).setStrokeStyle(X(1), INK.line).setDepth(1000).setInteractive({ useHandCursor: true });
+      const skin = hudBoxSkin(this, X(x), X(y), bw, 42);
       if (skin) { skin.setDepth(1000); bg.setFillStyle(0x000000, 0).setStrokeStyle(); }
-      const ring = this.add.graphics().setDepth(1001);
-      const label = text(this, x + X(6), y + X(10), '', 14).setOrigin(0, 0.5).setDepth(1001);
-      const cd = text(this, x + X(70), y + X(10), '', 14).setOrigin(1, 0.5).setDepth(1001);
+      const keyLabel = id === 'wait' ? 'W' : `${i + 1}`;
+      const cap = hudBoxSkin(this, X(x + 3), X(y + 3), 9, 9);
+      const capText = text(this, X(x + 7.5), X(y + 7.5), keyLabel, 14, INK.dimHex).setOrigin(0.5).setDepth(1002);
+      cap?.setTexture('gui-cap').setDepth(1001);
+      const cd = text(this, X(x + bw - 4), X(y + 3), '', 14, INK.dimHex).setOrigin(1, 0).setDepth(1001);
+      const frame = id === 'wait' ? 'wait' : id;
+      const icon = this.textures.exists(UI16) && this.textures.get(UI16).has(frame) ? this.add.image(X(x + bw / 2), X(y + 19), UI16, frame).setScale(LP).setDepth(1001) : null;
+      const label = text(this, X(x + bw / 2), X(y + 34), '', 14, BONE).setOrigin(0.5).setDepth(1001);
+      objs.push(bg, cap!, capText, cd, label);
+      if (skin) objs.push(skin);
+      if (icon) objs.push(icon);
       bg.on('pointerover', () => { sfx(this, 'ui_hover'); this.hoverBtn = i; this.refreshButtons(); });
       bg.on('pointerout', () => { this.hoverBtn = -1; this.refreshButtons(); this.refreshHint(); });
       bg.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.pressAction(i); });
       if (id !== 'wait') bg.on('pointerover', () => this.setHint(`${abilityLabel(id)}: ${t(`ui.abilities.${id}.tooltip`, abilityParams(id, effectiveStats(this.state, u).mag))}`));
       else bg.on('pointerover', () => this.setHint('Wait or end the turn, then choose a facing (W)'));
-      const destroy = () => { for (const o of [bg, skin, ring, label, cd]) o?.destroy(); };
-      this.buttons.push({ id, bg, label, cd, ring, skin, destroy });
+      const destroy = () => { for (const o of objs) o?.destroy(); };
+      this.buttons.push({ id, bg, label, cd, skin, objs: objs.filter((o) => o !== bg && o !== skin), x, y, destroy });
     });
     this.refreshButtons();
   }
 
   private refreshButtons(): void {
     const u = activeUnit(this.state);
+    let shown = '';
     this.buttons.forEach((b, i) => {
       let enabled = this.mode.kind === 'move' || this.mode.kind === 'target';
       let suffix = '';
       if (b.id !== 'wait' && u) {
         const cd = u.cooldowns[b.id] ?? 0;
-        if (cd > 0) suffix = `CD ${cd}`;
-        if (u.usedOnce.includes(b.id)) suffix = 'used';
+        if (cd > 0) suffix = `${cd}`;
+        if (u.usedOnce.includes(b.id)) suffix = '✕';
         enabled &&= !this.state.acted && abilityReady(u, b.id) && targetTiles(this.state, u, b.id).length > 0;
       }
       const selected = this.mode.kind === 'target' && this.mode.abilityId === b.id;
       const name = b.id === 'wait' ? (this.state.moved || this.state.acted ? t('ui.turn.endTurn') : t('ui.turn.wait')) : abilityShort(b.id);
-      b.label.setText(`${selected ? '▶' : i + 1} ${name}`);
+      b.label.setText(name);
+      // Pixel fonts come in whole sizes only: a long name is cut to fit the button.
+      const room = X((b.bg.width / LP) - 4);
+      let cut = name;
+      while (b.label.width > room && cut.length > 3) { cut = cut.slice(0, -1); b.label.setText(`${cut}.`); }
       b.cd.setText(suffix);
-      // A long label drops its key number rather than shrink (pixel fonts come in whole sizes only).
-      const room = X(82 - 6 - 12) - (suffix ? b.cd.width + X(3) : 0);
-      if (b.label.width > room) b.label.setText(selected ? `▶${name}` : name);
-      const frame: TabFrame = !enabled ? 3 : selected ? 2 : this.hoverBtn === i ? 1 : 0;
-      if (b.skin) {
-        setTabFrame(b.skin, frame);
-        const col = enabled ? BONE : INK.muteHex;
-        b.label.setColor(col);
-        b.cd.setColor(col);
-      } else {
-        b.bg.setFillStyle(selected ? 0x374151 : 0x1f2937).setStrokeStyle(X(1), selected ? COLORS.gold : COLORS.panelEdge);
-        b.label.setColor(enabled ? COLORS.text : '#4b5563');
-        b.cd.setColor(COLORS.textDim);
-      }
-      // Selected: a 2 lp bone outline with a 1 lp dark edge (UX §4, §8).
-      b.ring.clear();
-      if (selected) {
-        const { x, y } = b.bg;
-        b.ring.lineStyle(X(1), MARK.edge, 1).strokeRect(x - X(2.5), y - X(2.5), X(87), X(27));
-        b.ring.lineStyle(X(2), MARK.bone, 1).strokeRect(x - X(1), y - X(1), X(84), X(24));
-      }
+      const frame: BoxFrame = !enabled ? 3 : selected ? 2 : this.hoverBtn === i ? 1 : 0;
+      if (b.skin) setBoxFrame(b.skin, frame);
+      else b.bg.setFillStyle(selected || this.hoverBtn === i ? INK.ink3 : INK.ink2).setStrokeStyle(X(1), selected || this.hoverBtn === i ? INK.bone : INK.line);
+      // Armed: the button lifts 3 lp. Disabled: 50% (the skin frame carries it; the rest follows).
+      const lift = selected ? -X(3) : 0;
+      const dy = lift - ((b.bg.getData('lift') as number | undefined) ?? 0);
+      if (dy) { for (const o of [b.bg, b.skin, ...b.objs]) (o as unknown as { y: number } | null) && ((o as unknown as { y: number }).y += dy); b.bg.setData('lift', lift); }
+      for (const o of b.objs) (o as unknown as Phaser.GameObjects.Components.Alpha).setAlpha?.(enabled ? 1 : 0.5);
+      if (selected || (this.hoverBtn === i && !shown)) shown = b.id;
     });
+    this.abilityLine?.setText(shown ? this.abilityLineText(shown) : '');
   }
 
+  /** "Aimed Shot · range 3–6 · +15 hit, ends turn": the armed or hovered action in one line. */
+  private abilityLineText(id: string): string {
+    if (id === 'wait') return `${t('ui.turn.wait')} · act again sooner`;
+    const a = ABILITIES[id];
+    if (!a) return abilityLabel(id);
+    const u = activeUnit(this.state);
+    const parts = [abilityLabel(id)];
+    if (a.range) parts.push(a.range[0] === a.range[1] ? `range ${a.range[0]}` : `range ${a.range[0]}–${a.range[1]}`);
+    if (a.hitBonus) parts.push(`+${a.hitBonus} hit`);
+    if (a.area) parts.push('area');
+    const cd = u?.cooldowns[id] ?? 0;
+    if (cd > 0) parts.push(`ready in ${cd}`);
+    else if (a.cd) parts.push(`cooldown ${a.cd}`);
+    if (a.oncePerBattle) parts.push('once per battle');
+    return parts.join(' · ');
+  }
+
+  /**
+   * Slim timeline (UX ui-revamp §3): NEXT and the active name, the active chip 28 x 28 with a bone border, then
+   * 22 x 22 chips at a 25 lp pitch with a 2 lp faction band. The hovered or targeted unit gets a red outline,
+   * and a dashed ghost marks where the active unit lands after the armed action (or after waiting).
+   */
   private refreshTimeline(): void {
     this.timeline.removeAll(true);
     const { w: W } = screenLp();
+    const x0 = Math.round(W / 2 - 152);
     const active = this.state.activeId ?? undefined;
-    const entries = forecast(this.state.units, 8, active);
-    const x0 = W / 2 - 172;
-    this.timeline.add(text(this, X(x0 + 12), X(20), 'NEXT', 14, COLORS.textDim).setOrigin(0.5).setStroke(DARK, X(1)));
+    const entries = forecast(this.state.units, 9, active);
+    const a = activeUnit(this.state);
     const sel = this.mode.kind === 'target' ? this.mode.selected : undefined;
     const targetId = sel ? occupant(this.state, sel)?.id : undefined;
-    entries.forEach((e, i) => {
-      const u = getUnit(this.state, e.unitId);
-      const cx = x0 + 24 + i * 40 + 4;
+    const first = entries[0] ? getUnit(this.state, entries[0].unitId) : undefined;
+    this.timeline.add(text(this, X(x0 + 6), X(9), 'NEXT', 14, INK.muteHex));
+    let nm = first ? shortName(first) : '';
+    const nameT = text(this, X(x0 + 6), X(20), nm, 14, BONE);
+    while (nameT.width > X(34) && nm.length > 2) { nm = nm.slice(0, -1); nameT.setText(`${nm}.`); }
+    this.timeline.add(nameT);
+    // Where the active unit lands after this turn: armed means it will have acted.
+    let ghost = -1;
+    if (a && a.team === 'player') {
+      const c = RULES.ctAfterTurn;
+      const acted = this.state.acted || this.mode.kind === 'target';
+      const ct = this.state.moved && acted ? c.movedAndActed : this.state.moved || acted ? c.oneOnly : c.waited;
+      ghost = forecast(this.state.units, 9, a.id, ct).findIndex((e, i) => i > 0 && e.unitId === a.id);
+    }
+    let slot = 0;
+    const chip = (cx: number, cy: number, size: number, u: Unit, isActive: boolean, downed: boolean) => {
+      const out = downed || u.status !== 'ok';
       const lit = this.hoverUnitId === u.id;
-      const out = e.downed || u.status !== 'ok';
-      const team = u.team === 'player' ? FACTION.squadHp : FACTION.court;
-      const chip = hudImage(this, X(cx), X(4), `gui-chip-${out ? 3 : lit ? 2 : 0}`);
-      const hit = chip ?? this.add.rectangle(X(cx), X(4), X(32), X(32), u.team === 'player' ? 0x0c4a6e : 0x7f1d1d).setOrigin(0).setStrokeStyle(X(1), lit ? COLORS.hover : COLORS.panelEdge);
+      const skin = hudBoxSkin(this, X(cx), X(cy), size, size, out ? 3 : lit || isActive ? 1 : 0);
+      const hit = this.add.rectangle(X(cx), X(cy), X(size), X(size), out ? 0x2e2c2a : u.team === 'player' ? 0x28456a : 0x681f27, skin ? 0.001 : 1).setOrigin(0);
+      if (skin) this.timeline.add(skin);
       hit.setInteractive({ useHandCursor: true });
-      // A full refresh, so hovering an enemy's chip shows its reach on the map too (UX slice §2, QA on #52).
-      hit.on('pointerover', () => { this.hoverUnitId = u.id; this.refresh(); });
-      hit.on('pointerout', () => { this.hoverUnitId = null; this.refresh(); });
-      // Clicking a chip points at that unit's tile, so units hidden on the board can still be targeted.
+      hit.on('pointerover', () => { this.hoverUnitId = u.id; this.chipHoverId = u.id; this.refresh(); });
+      hit.on('pointerout', () => { this.hoverUnitId = null; this.chipHoverId = null; this.refresh(); });
       hit.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
         ev.stopPropagation();
         if (u.status === 'lost') return;
-        // In targeting a chip only selects (UX §3); it never confirms, even on the current selection (QA #43).
+        // In targeting a chip only selects (UX §3); it never confirms (QA #43).
         if (this.mode.kind === 'target') {
-          const a = activeUnit(this.state);
-          if (a && targetTiles(this.state, a, this.mode.abilityId).some((p) => samePoint(p, u.pos))) this.selectTarget(u.pos, true);
+          const au = activeUnit(this.state);
+          if (au && targetTiles(this.state, au, this.mode.abilityId).some((p) => samePoint(p, u.pos))) this.selectTarget(u.pos, true);
           return;
         }
         this.setHover({ ...u.pos });
         this.panTo(u.pos);
       });
       this.timeline.add(hit);
-      // Dark faction fill (Art): squad #28456A, Oathcourt #681F27, then the portrait and the 3 lp band.
-      this.timeline.add(this.add.rectangle(X(cx + 3), X(4 + 3), X(26), X(26), out ? 0x2e2c2a : u.team === 'player' ? 0x28456a : 0x681f27).setOrigin(0));
-      // Portrait: walk frame 0 facing SE, head and shoulders, 1 lp clear above the hair.
+      const inner = size - 2;
+      this.timeline.add(this.add.rectangle(X(cx + 1), X(cy + 1), X(inner), X(inner), out ? 0x2e2c2a : u.team === 'player' ? 0x28456a : 0x681f27).setOrigin(0));
       if (this.art) {
-        // Head and shoulders from the 48x64 idle frame: 26 x 26 lp from x 11, the hair 1 lp under the chip top.
-        const img = this.add.image(X(cx + 3 - 11), X(4 + 3 - 4), UNITS48, `${unit48(u)}_se_idle0`).setOrigin(0).setScale(LP).setCrop(11, 4, 26, 26);
+        // Head and shoulders from the 48x64 idle frame.
+        const img = this.add.image(X(cx + 1 - 11), X(cy + 1 - 4), UNITS48, `${unit48(u)}_se_idle0`).setOrigin(0).setScale(LP).setCrop(11, 4, inner, inner);
         if (out) img.setTint(0x6b6b6b);
         this.timeline.add(img);
-      } else {
-        this.timeline.add(text(this, X(cx + 16), X(18), glyphFor(u), 14).setOrigin(0.5));
+      } else this.timeline.add(text(this, X(cx + size / 2), X(cy + size / 2), glyphFor(u), 14).setOrigin(0.5));
+      this.timeline.add(this.add.rectangle(X(cx + 1), X(cy + size - 3), X(inner), X(2), out ? 0x4b4b4b : u.team === 'player' ? FACTION.squadHp : FACTION.court).setOrigin(0));
+      const g = this.add.graphics();
+      if (isActive) g.lineStyle(X(1), MARK.bone, 1).strokeRect(X(cx + 0.5), X(cy + 0.5), X(size - 1), X(size - 1));
+      if (u.id === targetId || (lit && !isActive)) g.lineStyle(X(1), MARK.target, 1).strokeRect(X(cx - 0.5), X(cy - 0.5), X(size + 1), X(size + 1));
+      this.timeline.add(g);
+      // Names show on hover only, under the strip.
+      if (this.chipHoverId === u.id) this.timeline.add(text(this, X(cx + size / 2), X(40), `${downed ? '☠ ' : ''}${u.name}`, 14, BONE).setOrigin(0.5, 0).setStroke(DARK, X(2)));
+    };
+    entries.forEach((e, i) => {
+      const u = getUnit(this.state, e.unitId);
+      if (i === 0) { chip(x0 + 40, 7, 28, u, u.id === active, e.downed); return; }
+      if (i === ghost) {
+        const gx = x0 + 72 + slot * 25;
+        if (gx + 22 <= x0 + 300) {
+          const g = this.add.graphics();
+          g.lineStyle(X(1), MARK.bone, 0.45);
+          for (let k = 0; k < 22; k += 4) {
+            g.lineBetween(X(gx + k), X(10), X(gx + Math.min(k + 2, 22)), X(10)).lineBetween(X(gx + k), X(32), X(gx + Math.min(k + 2, 22)), X(32));
+            g.lineBetween(X(gx), X(10 + k), X(gx), X(10 + Math.min(k + 2, 22))).lineBetween(X(gx + 22), X(10 + k), X(gx + 22), X(10 + Math.min(k + 2, 22)));
+          }
+          this.timeline.add(g);
+          if (a && this.art) this.timeline.add(this.add.image(X(gx + 1 - 11), X(11 - 4), UNITS48, `${unit48(a)}_se_idle0`).setOrigin(0).setScale(LP).setCrop(11, 4, 20, 20).setAlpha(0.45));
+          this.timeline.add(text(this, X(gx + 11), X(40), 'after', 14, INK.dimHex).setOrigin(0.5, 0).setStroke(DARK, X(2)));
+          slot++;
+        }
       }
-      this.timeline.add(this.add.rectangle(X(cx + 3), X(4 + 26), X(26), X(3), out ? 0x4b4b4b : team).setOrigin(0));
-      const ring = i === 0 ? MARK.bone : u.id === targetId ? MARK.target : null;
-      if (ring !== null) {
-        const g = this.add.graphics();
-        g.lineStyle(X(1), MARK.edge, 1).strokeRect(X(cx - 2.5), X(1.5), X(37), X(37));
-        g.lineStyle(X(2), ring, 1).strokeRect(X(cx - 1), X(3), X(34), X(34));
-        this.timeline.add(g);
-      }
-      let name = `${e.downed ? '☠' : ''}${shortName(u)}`;
-      const label = text(this, X(cx + 16), X(37), name, 14).setOrigin(0.5, 0).setStroke(DARK, X(1));
-      while (label.width > X(39) && name.length > 2) { name = name.slice(0, -1); label.setText(`${name}.`); }
-      this.timeline.add(label);
+      const cx = x0 + 72 + slot * 25;
+      if (cx + 22 > x0 + 300) return;
+      chip(cx, 10, 22, u, false, e.downed);
+      slot++;
     });
-    // Wait ghost (UX board): where the active unit would land if it waited (CT 40).
-    const a = activeUnit(this.state);
-    if (a && a.team === 'player' && !this.state.moved && !this.state.acted) {
-      const ghost = forecast(this.state.units, 8, a.id, 40).findIndex((e, i) => i > 0 && e.unitId === a.id);
-      if (ghost > 0) {
-        const gx = x0 + 24 + ghost * 40 + 20;
-        this.timeline.add(text(this, X(gx), X(47), `▲ ${t('ui.timeline.waitGhost')}`, 14, '#f5c451').setOrigin(0.5, 0).setStroke(DARK, X(1)));
-      }
-    }
   }
 
+  /** Morale panel (§3): "Squad 50 Steady" with a 2 lp bar, then the foe. */
   private refreshMorale(): void {
     const p = this.state.morale.player;
     const e = this.state.morale.enemy;
     const tier = (team: 'player' | 'enemy') => t(`ui.morale.${teamMorale(this.state, team).name.toLowerCase()}.name`);
-    this.moraleText.setText(`${t('ui.morale.squad')} ${t('ui.morale.label').toLowerCase()} ${p} ${tier('player')}\n${t('ui.morale.foe').padEnd(t('ui.morale.squad').length)} ${t('ui.morale.label').toLowerCase()} ${e} ${tier('enemy')}`);
+    const m = this.morale;
+    m.squad.setText(t('ui.morale.squad'));
+    m.squadVal.setText(`${p} ${tier('player')}`);
+    m.foe.setText(t('ui.morale.foe'));
+    m.foeVal.setText(`${e} ${tier('enemy')}`);
+    const { x, y, w } = m.at;
+    const bar = (by: number, v: number, col: number) => {
+      m.bars.fillStyle(INK.ink2, 1).fillRect(X(x + 6), X(by), X(w - 12), X(2));
+      m.bars.fillStyle(col, 1).fillRect(X(x + 6), X(by), X(Math.round((w - 12) * Math.max(0, Math.min(100, v)) / 100)), X(2));
+    };
+    m.bars.clear();
+    bar(y + 12, p, FACTION.squadHp);
+    bar(y + 25, e, FACTION.court);
     // Bark once when squad morale enters Shaken.
     const shaken = teamMorale(this.state, 'player').name === 'Shaken';
     if (shaken && !this.wasShaken) {
@@ -1430,18 +1528,28 @@ export default class BattleScene extends Phaser.Scene {
     return u.status !== 'ok' ? `${u.status.toUpperCase()} (${u.reviveCounter})` : cls;
   }
 
-  /** Stat rows shared by the unit panel and the hover card. */
+  /** Stat rows for the hover card. */
   private unitLines(u: Unit, withVow = true): string[] {
     const s = effectiveStats(this.state, u);
     const moraleMove = u.moraleMove ? ` (${u.moraleMove} Shaken)` : '';
     const mods = u.modifiers.map((m) => abilityLabel(m.source)).join(', ');
     return [
-      `CT ${u.ct}   Facing ${u.facing} ${this.screenArrow(u.facing)}`,
-      `Atk ${s.atk}  Mag ${s.mag}  Def ${s.def}  Res ${s.res}`,
-      `Spd ${s.spd}  Mv ${s.move}${moraleMove}  Jmp ${s.jump}  Eva ${s.eva}`,
+      `Atk ${s.atk}  Def ${s.def}  Res ${s.res}  Move ${s.move}${moraleMove}  Eva ${s.eva}`,
+      `Facing ${u.facing} ${this.screenArrow(u.facing)} · ${this.actsIn(u)}`,
       mods ? `Effects: ${mods}` : '',
       withVow ? this.vowLine(u) : '',
     ].filter(Boolean);
+  }
+
+  /** "acts again in 3": turns until this unit's next turn on the timeline. */
+  private actsIn(u: Unit): string {
+    if (u.status !== 'ok') return u.status === 'downed' ? `revive window ${u.reviveCounter}` : 'gone';
+    const isActive = u.id === this.state.activeId;
+    const c = RULES.ctAfterTurn;
+    const ct = this.state.moved && this.state.acted ? c.movedAndActed : this.state.moved || this.state.acted ? c.oneOnly : c.waited;
+    const list = forecast(this.state.units, 12, this.state.activeId ?? undefined, isActive ? ct : 0);
+    const i = list.findIndex((e, k) => (isActive ? k > 0 : true) && e.unitId === u.id);
+    return i < 0 ? 'acts later' : i === 0 ? 'acting now' : `acts in ${i}`;
   }
 
   /** Screen-space arrow for a world facing at the current rotation. */
@@ -1459,105 +1567,139 @@ export default class BattleScene extends Phaser.Scene {
     return `${vowName(v.vowId)} · ${t(`ui.sigil.${key}.label`)} · ${t(`ui.sigil.${key}.tooltip`, { progress, goal: v.goal })}`;
   }
 
-  /** Unit panel (UX §8): name in Pixelify 16, class, HP with a 60 x 5 bar, then CT, stats and the vow. */
+  /** A head-and-shoulders portrait with a faction border, into a container (top-left at x, y lp). */
+  private portrait(into: Phaser.GameObjects.Container, u: Unit, x: number, y: number, size: number): void {
+    into.removeAll(true);
+    const out = u.status !== 'ok';
+    const border = out ? 0x4b4b4b : u.team === 'player' ? FACTION.squad : FACTION.court;
+    into.add(this.add.rectangle(X(x), X(y), X(size), X(size), border).setOrigin(0));
+    into.add(this.add.rectangle(X(x + 1), X(y + 1), X(size - 2), X(size - 2), out ? 0x2e2c2a : u.team === 'player' ? 0x28456a : 0x681f27).setOrigin(0));
+    if (this.art) {
+      const crop = size - 2;
+      const ox = Math.round((48 - crop) / 2), oy = 4;
+      const img = this.add.image(X(x + 1 - ox), X(y + 1 - oy), UNITS48, `${unit48(u)}_se_idle0`).setOrigin(0).setScale(LP).setCrop(ox, oy, crop, Math.min(crop, 60));
+      if (out) img.setTint(0x6b6b6b);
+      into.add(img);
+    } else into.add(text(this, X(x + size / 2), X(y + size / 2), glyphFor(u), 14).setOrigin(0.5));
+  }
+
+  /** Unit card (§3): portrait, name, class, vow sigil, HP bar, one stat row, then facing and when it acts again. */
   private refreshUnitPanel(): void {
     const a = activeUnit(this.state);
-    this.unitHpBar.clear();
-    if (!a) { for (const o of [this.unitTitle, this.unitClass, this.unitHp, this.unitBody]) o.setText(''); return; }
-    this.unitTitle.setText(a.name).setColor(a.team === 'player' ? BONE : '#e0876a');
-    this.unitClass.setText(a.team === 'player' ? this.className(a) : `Enemy · ${this.className(a)}`);
-    this.unitHp.setText(`HP ${a.hp}/${a.base.hp}`);
-    const bx = this.unitHp.x + this.unitHp.width + X(4);
-    const by = Math.round((this.unitHp.y + this.unitHp.height / 2) / LP - 2.5) * LP;
-    const frac = Math.max(0, a.hp / a.base.hp);
-    this.unitHpBar.fillStyle(MARK.edge, 1).fillRect(bx - X(1), by - X(1), X(62), X(7));
-    this.unitHpBar.fillStyle(0x3a3631, 1).fillRect(bx, by, X(60), X(5));
-    this.unitHpBar.fillStyle(a.team === 'player' ? FACTION.squadHp : FACTION.court, 1).fillRect(bx, by, X(Math.round(60 * frac)), X(5));
-    this.unitBody.setText(this.unitLines(a, false));
+    const c = this.card;
+    c.bars.clear();
+    this.unitVow.clear();
+    c.hpLabel.setVisible(!!a);
+    if (!a) { for (const o of [c.name, c.cls, c.hpVal, c.stats, c.foot]) o.setText(''); c.portrait.removeAll(true); return; }
+    const { x, y, w } = c.at;
+    this.portrait(c.portrait, a, x + 6, y + 4, 30);
+    c.name.setText(a.name).setColor(a.team === 'player' ? BONE : '#e0876a');
+    c.cls.setText(a.team === 'player' ? this.className(a) : `Enemy · ${this.className(a)}`);
+    c.hpVal.setText(`${a.hp}/${a.base.hp}`);
+    const bx = x + 22, bw = w - 22 - 6 - c.hpVal.width / LP - 4;
+    c.bars.fillStyle(INK.ink2, 1).fillRect(X(bx), X(y + 40), X(bw), X(4));
+    c.bars.fillStyle(a.team === 'player' ? FACTION.squadHp : FACTION.court, 1).fillRect(X(bx), X(y + 40), X(Math.round(bw * Math.max(0, a.hp / a.base.hp))), X(4));
+    const s = effectiveStats(this.state, a);
+    c.stats.setText(`Atk ${s.atk}  Def ${s.def}  Res ${s.res}  Mv ${s.move}  Eva ${s.eva}`);
+    c.foot.setText(`Facing ${a.facing} ${this.screenArrow(a.facing)} · ${this.actsIn(a)}`);
     this.drawVowRow(a);
   }
 
-  /** Unit panel vow row (UX #47 review): a 13 lp sigil and "Lone Blade 0/1", or "No vow sworn" in grey. */
+  /** The vow sigil at the card's top right: a diamond in the vow state's colour, or a dashed ring when none is sworn. */
   private drawVowRow(u: Unit): void {
     const g = this.unitVow;
     g.clear();
-    const y = Math.round((this.unitBody.y + this.unitBody.height) / LP + 8) * LP;
-    this.unitVowText.setY(y);
+    const { x, y, w } = this.card.at;
+    const cx = X(x + w - 13), cy = X(y + 13);
     const v = this.state.vows[u.id];
-    if (!v) { this.unitVowText.setX(X(12)).setText('No vow sworn').setColor('#8c8981'); return; }
+    if (!v) {
+      g.lineStyle(X(1), INK.mute, 0.8);
+      for (let k = 0; k < 12; k += 2) g.beginPath().arc(cx, cy, X(6), (k / 12) * Math.PI * 2, ((k + 1) / 12) * Math.PI * 2).strokePath();
+      return;
+    }
     const held = v.status === 'intact' && v.progress >= v.goal;
     const frozen = v.frozen && v.status === 'intact';
     const color = v.status === 'broken' ? COLORS.violet : v.status === 'lapsed' ? COLORS.downed : held ? 0xf3e3b5 : COLORS.gold;
-    const cx = X(12 + 6.5);
-    const d = (r: number) => [{ x: cx, y: y - r }, { x: cx + r, y }, { x: cx, y: y + r }, { x: cx - r, y }];
-    g.fillStyle(MARK.edge, 1).fillPoints(d(X(6.5)), true);
-    g.fillStyle(color, frozen ? 0.4 : 1).fillPoints(d(X(5.5)), true);
-    const state = v.status === 'intact' && !held && !frozen ? '' : ` · ${t(`ui.sigil.${frozen ? 'frozen' : v.status === 'fulfilled' ? 'kept' : v.status === 'intact' ? 'held' : v.status}.label`)}`;
-    this.unitVowText.setX(X(29)).setColor(COLORS.text).setText(`${vowName(v.vowId)} ${v.progress}/${v.goal}${state}`);
+    const d = (r: number) => [{ x: cx, y: cy - r }, { x: cx + r, y: cy }, { x: cx, y: cy + r }, { x: cx - r, y: cy }];
+    g.fillStyle(MARK.edge, 1).fillPoints(d(X(7.5)), true);
+    g.fillStyle(color, frozen ? 0.4 : 1).fillPoints(d(X(6.5)), true);
   }
 
   private refreshPanels(preview: ActionPreview | null): void {
     this.refreshUnitPanel();
-    this.refreshTargetControls();
     const a = activeUnit(this.state);
-    let v: PanelView;
+    let v: PanelView | null = null;
     if (preview) v = this.previewView(preview);
-    else if (this.movePv) {
-      const [head = '', ...lines] = this.movePreviewText(this.movePv).split('\n');
-      v = { head, lines };
-    } else {
+    else if (this.movePv) v = this.moveView(this.movePv);
+    else {
       const hu = this.hover ? occupant(this.state, this.hover) : this.hoverUnitId ? getUnit(this.state, this.hoverUnitId) : undefined;
-      const reach = hu && hu.team === 'enemy' && hu.status === 'ok' && a?.team === 'player' ? [this.reachLine(hu)] : [];
-      // Same header as the target preview (#43): "Spear A · Court Spearman" where a short name exists.
-      const head = hu ? (shortName(hu) !== hu.name ? `${shortName(hu)} · ${hu.name}` : `${hu.name} · ${this.className(hu)}`) : '';
-      v = hu && hu.id !== a?.id ? { head, lines: [...reach, `HP ${hu.hp}/${hu.base.hp}`, ...this.unitLines(hu)] } : this.tileView();
+      if (hu && hu.id !== a?.id) {
+        const reach = hu.team === 'enemy' && hu.status === 'ok' && a?.team === 'player' ? [this.reachLine(hu)] : [];
+        v = { unit: hu, head: shortName(hu), sub: shortName(hu) !== hu.name ? hu.name : this.className(hu), hp: { now: hu.hp, after: hu.hp, max: hu.base.hp, team: hu.team }, lines: [...reach, ...this.unitLines(hu)] };
+      } else v = this.tileView();
     }
     this.showPanel(v);
+    this.refreshTargetControls(!!v);
   }
 
-  /** Target panel rows (UX §8): header, name row, hit and damage in Pixelify, HP after, then detail lines. */
-  private showPanel(v: PanelView): void {
+  /** The contextual target card (§3): hidden when there is nothing to show, so its space goes to the board. */
+  private showPanel(v: PanelView | null): void {
     const p = this.pv;
-    const { h: H } = screenLp();
-    const confirmOn = this.mode.kind === 'target' && !!this.mode.selected;
-    p.head.setText(v.head);
-    p.empty.setVisible(!v.head && !v.lines.length);
-    // Keep the header clear of the ◀ ▶ arrows.
-    while (p.head.width > X(124) && p.head.text.length > 3) p.head.setText(`${p.head.text.slice(0, -2)}…`);
-    let y = X(H - 74);
-    p.name.setText(v.name ?? '').setY(y);
-    if (v.name) y += X(9);
-    p.big.setText(v.big ?? '').setY(y - X(2));
-    if (v.big) y += X(15);
-    p.detail.setText(v.detail ?? '').setY(y);
-    // The HP-after value turns red-orange when the hit downs the target or leaves it under a third.
-    p.value.setText(v.value?.s ?? '').setColor(v.value?.warn ? '#c0533f' : COLORS.text).setPosition(p.detail.x + p.detail.width, y);
-    if (v.detail) y += X(9);
-    const stripY = confirmOn ? H - 39 : H - 21;
-    p.strip.setVisible(!!v.strip).setY(X(stripY));
-    p.stripText.setText(v.strip ?? '').setVisible(!!v.strip).setY(X(stripY + 5.5));
-    const bottom = X(v.strip ? stripY - 1 : confirmOn ? H - 27 : H - 10);
-    p.body.setY(y).setMaxLines(0).setText(v.lines.join('\n'));
+    const on = !!v && !!(v.head || v.lines.length);
+    this.cardShown = on;
+    for (const o of [p.frame, p.portrait, p.head, p.sub, p.rule, p.big, p.reasons, p.hpLabel, p.hpVal, p.bars, p.body, p.strip, p.stripText]) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(on);
+    if (!on || !v) return;
+    const { x, y, w, h } = this.targetRect;
+    const tx = v.unit ? x + 32 : x + 6;
+    if (v.unit) this.portrait(p.portrait, v.unit, x + 6, y + 5, 22);
+    else p.portrait.removeAll(true);
+    p.head.setX(X(tx)).setText(v.head);
+    // Keep the header clear of the ◀ ▶ arrows while targeting.
+    const room = X(w - (tx - x) - (this.mode.kind === 'target' ? 46 : 8));
+    while (p.head.width > room && p.head.text.length > 3) p.head.setText(`${p.head.text.slice(0, -2)}…`);
+    p.sub.setX(X(tx)).setText(v.sub ?? '');
+    while (p.sub.width > X(w - (tx - x) - 6) && p.sub.text.length > 3) p.sub.setText(`${p.sub.text.slice(0, -2)}…`);
+    let cy = y + 33;
+    p.big.setText(v.big ?? '').setY(X(cy - 1));
+    p.reasons.setText((v.reasons ?? []).join('\n')).setY(X(cy + 1));
+    if (v.big || v.reasons?.length) cy += 19;
+    p.bars.clear();
+    p.hpLabel.setVisible(!!v.hp).setY(X(cy));
+    p.hpVal.setVisible(!!v.hp).setY(X(cy));
+    if (v.hp) {
+      const { now, after, max, team } = v.hp;
+      p.hpVal.setText(after !== now ? `${now}→${after}` : `${now}/${max}`).setColor(after < now && (after <= 0 || after < max / 3) ? '#e7a08f' : BONE);
+      const bx = x + 20, bw = w - 20 - 6 - p.hpVal.width / LP - 4, by = cy + 3;
+      const col = team === 'player' ? FACTION.squadHp : FACTION.court;
+      const f = (n: number) => Math.round(bw * Math.max(0, Math.min(max, n)) / max);
+      p.bars.fillStyle(INK.ink2, 1).fillRect(X(bx), X(by), X(bw), X(4));
+      if (after < now) {
+        // The after-hit value, with a dark ghost segment for what the hit takes.
+        p.bars.fillStyle(col, 1).fillRect(X(bx), X(by), X(f(after)), X(4));
+        p.bars.fillStyle(0x5b1f17, 1).fillRect(X(bx + f(after)), X(by), X(f(now) - f(after)), X(4));
+      } else {
+        p.bars.fillStyle(col, 1).fillRect(X(bx), X(by), X(f(now)), X(4));
+        if (after > now) p.bars.fillStyle(INK.good, 1).fillRect(X(bx + f(now)), X(by), X(f(after) - f(now)), X(4));
+      }
+      cy += 11;
+    }
+    const stripY = y + h - 15;
+    p.strip.setVisible(!!v.strip);
+    p.stripText.setText(v.strip ?? '').setVisible(!!v.strip);
+    const bottom = X(v.strip ? stripY - 1 : y + h - 3);
+    p.body.setY(X(cy)).setMaxLines(0).setText(v.lines.join('\n'));
     const n = p.body.getWrappedText().length;
     const lh = n ? p.body.height / n : X(9);
-    p.body.setMaxLines(Math.max(0, Math.floor((bottom - y) / lh)) || 1).setText(v.lines.join('\n')).setVisible(bottom - y >= lh);
+    p.body.setMaxLines(Math.max(0, Math.floor((bottom - X(cy)) / lh)) || 1).setText(v.lines.join('\n')).setVisible(bottom - X(cy) >= lh);
   }
 
-  /** Show Confirm only once a target is selected, and the arrows while there is more than one target. */
-  private refreshTargetControls(): void {
+  /** Target arrows while there is more than one target (Confirm is a second click or Enter, §3 hint). */
+  private refreshTargetControls(cardOn: boolean): void {
     const u = activeUnit(this.state);
     const m = this.mode;
-    const sel = m.kind === 'target' ? m.selected : undefined;
     const valid = m.kind === 'target' && u ? targetTiles(this.state, u, m.abilityId) : [];
-    if (sel && m.kind === 'target') {
-      const who = occupant(this.state, sel);
-      const label = `Confirm · ${abilityShort(m.abilityId)} → ${who ? shortName(who) : `tile ${sel.x},${sel.y}`}`;
-      this.confirm.label.setText(label);
-      if (this.confirm.label.width > X(152)) this.confirm.label.setText(label.replace('Confirm · ', ''));
-    }
-    for (const o of [this.confirm.bg, this.confirm.label]) o.setVisible(!!sel);
     for (const a of this.targetArrows) {
-      const on = valid.length > 0;
+      const on = cardOn && valid.length > 0;
       const many = valid.length > 1;
       (a as Phaser.GameObjects.Image).setVisible(on).setAlpha(many ? 1 : 0.35);
       (a.getData('glyph') as Phaser.GameObjects.Text | undefined)?.setVisible(on).setAlpha(many ? 1 : 0.35);
@@ -1574,12 +1716,34 @@ export default class BattleScene extends Phaser.Scene {
     return i >= 0 ? `  ${i + 1} / ${order.length}` : '';
   }
 
-  private tileView(): PanelView {
-    if (!this.hover) return { head: '', lines: [] };
+private tileView(): PanelView | null {
+    if (!this.hover) return null;
     const tile = tileAt(this.state.map, this.hover);
-    if (!tile) return { head: '', lines: [] };
-    const kind = tile.bridge ? 'Bridge' : tile.kind === 'ground' ? 'Ground' : tile.kind === 'ford' ? 'Ford (costs 2)' : tile.kind === 'water' ? 'Water (impassable)' : 'Boulder (impassable)';
-    return { head: `Tile ${this.hover.x},${this.hover.y}`, lines: [kind, `Height ${tile.height}`] };
+    if (!tile) return null;
+    const kind = tile.bridge ? 'Bridge' : tile.road ? 'Road (+1 Move on road)' : tile.kind === 'ground' ? (tile.cost ? `Rough ground (costs ${tile.cost})` : 'Ground') : tile.kind === 'ford' ? 'Ford (costs 2)' : tile.kind === 'water' ? 'Water (impassable)' : 'Boulder (impassable)';
+    return { head: kind, sub: `Height ${tile.height} · tile ${this.hover.x},${this.hover.y}`, lines: [] };
+  }
+
+  /** Move preview (#21) in the card: who the unit could hit from the hovered tile, in words. */
+  private moveView(mp: MovePreview): PanelView {
+    const n = mp.threats.length;
+    const lines: string[] = [];
+    for (const th of mp.threats.slice(0, 4)) {
+      const names = th.abilities.map((a) => `${abilityShort(a.abilityId)}${a.hitsAlly ? ' ⚠' : ''}`).join(', ');
+      lines.push(`${shortName(getUnit(this.state, th.unitId))}: ${names} · ${sideTag(th)}${th.canDown ? ' ☠' : ''}`);
+    }
+    if (n > 4) lines.push(`+${n - 4} more`);
+    if (mp.threats.some((th) => th.abilities.some((a) => a.hitsAlly))) lines.push('⚠ would also catch an ally');
+    for (const x of mp.excluded) {
+      lines.push(x.reason === 'cooldown' ? t('ui.fromTile.cooling', { ability: abilityLabel(x.abilityId), n: x.readyIn ?? 0 }) : t('ui.fromTile.used', { ability: abilityLabel(x.abilityId) }));
+    }
+    if (mp.breaksLoneBlade) lines.push(t('ui.fromTile.breaksLoneBlade'));
+    // UX slice §2: a move tile inside the danger zone says who could hit it next turn.
+    const at = this.hover;
+    const by = at ? this.danger().reaches.filter((r) => r.hit.some((p) => samePoint(p, at))).map((r) => shortName(getUnit(this.state, r.unitId))) : [];
+    if (by.length) lines.push(`⚠ In reach of ${by.length}: ${by.join(', ')}`);
+    const u = activeUnit(this.state);
+    return { unit: u ?? undefined, head: n ? t('ui.fromTile.targets', { n }) : t('ui.fromTile.none'), sub: u ? `If ${u.name} moves here` : '', lines };
   }
 
   private previewView(p: ActionPreview): PanelView {
@@ -1592,17 +1756,17 @@ export default class BattleScene extends Phaser.Scene {
       if (vow && ally) v.lines.push(t('ui.preview.breaksVowDetail', { vow: vowName(vow.vowId), ally: ally.name }));
     }
     if (p.interceptedBy) v.lines.unshift(`Guarded: ${getUnit(this.state, p.interceptedBy).name} takes the hit`);
-    // An area hit lists one line per unit, allies first, so the ally line is never pushed under Confirm (QA #43).
+    // An area hit lists one line per unit, allies first (QA #43).
     if (p.victims.length > 1) {
       const name = (u: Unit) => (shortName(u) !== u.name ? shortName(u) : u.name);
       const mine = (id: string) => Number(getUnit(this.state, id).team === actor.team);
       const vs = [...p.victims].sort((a, b) => mine(b.unitId) - mine(a.unitId));
-      v.name = `Hits: ${vs.map((x) => { const u = getUnit(this.state, x.unitId); return `${name(u)}${u.team === actor.team && x.damage ? ' (ally)' : ''}`; }).join(', ')}`;
+      v.sub = `Hits ${vs.length}: ${vs.map((x) => name(getUnit(this.state, x.unitId))).join(', ')}`;
       for (const x of vs) {
         const u = getUnit(this.state, x.unitId);
         const ally = u.team === actor.team && x.damage ? '⚠ ' : '';
-        if (x.heal || x.revives) v.lines.push(`${name(u)}: ${x.revives ? 'revive, ' : ''}heal ${x.heal}  HP ${u.hp} → ${x.hpAfter}`);
-        else if (x.damage) v.lines.push(`${ally}${name(u)}: ${x.hit}%  ${x.damage} dmg  HP ${u.hp} → ${x.hpAfter}${x.downs ? ' ☠' : ''}`);
+        if (x.heal || x.revives) v.lines.push(`${name(u)}: ${x.revives ? 'revive, ' : ''}heal ${x.heal}  HP ${u.hp}→${x.hpAfter}`);
+        else if (x.damage) v.lines.push(`${ally}${name(u)}: ${x.hit}%  ${x.damage} dmg  HP ${u.hp}→${x.hpAfter}${x.downs ? ' ☠' : ''}`);
         else v.lines.push(`${name(u)}: ${describeEffect(p.abilityId)}`);
       }
       if (this.mode.kind === 'target' && !this.mode.selected) v.lines.push('Click to select');
@@ -1611,25 +1775,30 @@ export default class BattleScene extends Phaser.Scene {
     p.victims.forEach((x, i) => {
       const u = getUnit(this.state, x.unitId);
       const hitsAlly = !!x.damage && u.team === actor.team;
-      const who = `${hitsAlly ? '⚠ ' : ''}${shortName(u) !== u.name ? `${shortName(u)} · ` : ''}${u.name}${hitsAlly ? ' (ally!)' : ''}`;
-      const tags = [t(`ui.preview.${x.side}`), x.heightDiff > 0 ? `${t('ui.preview.highGround')} +${x.heightDiff}` : x.heightDiff < 0 ? `${t('ui.preview.lowGround')} ${x.heightDiff}` : ''].filter(Boolean).join(' · ');
-      if (i === 0 && (x.damage || x.heal || x.revives)) {
-        v.name = who;
+      const reasons = [t(`ui.preview.${x.side}`), x.heightDiff > 0 ? `${t('ui.preview.highGround')} +${x.heightDiff}` : x.heightDiff < 0 ? `${t('ui.preview.lowGround')} ${x.heightDiff}` : ''].filter(Boolean);
+      if (i === 0) {
+        v.unit = u;
+        v.head = `${hitsAlly ? '⚠ ' : ''}${shortName(u)}${hitsAlly ? ' (ally!)' : ''}`;
+        v.sub = `${abilityLabel(p.abilityId)}${this.targetCount()}${shortName(u) !== u.name ? ` · ${u.name}` : ''}`;
         if (x.heal || x.revives) {
-          v.big = `${x.revives ? 'Revive  ' : ''}Heal ${x.heal}`;
-          v.detail = `${t('ui.preview.hpAfter')} ${u.hp} → `;
-          v.value = { s: `${x.hpAfter}`, warn: false };
+          v.big = `${x.revives ? 'Revive ' : ''}+${x.heal}`;
+          v.hp = { now: u.hp, after: x.hpAfter, max: u.base.hp, team: u.team };
+        } else if (x.damage) {
+          v.big = `${x.hit}%  ${x.damage} dmg`;
+          v.reasons = [...reasons, ...(x.pushedTo ? ['pushed'] : [])];
+          v.hp = { now: u.hp, after: x.hpAfter, max: u.base.hp, team: u.team };
+          if (x.downs) v.lines.push('☠ This hit downs them');
         } else {
-          v.big = `${t('ui.preview.hit')} ${x.hit}%  ${t('ui.preview.damage')} ${x.damage}`;
-          v.detail = `${t('ui.preview.hpAfter')} ${u.hp} → `;
-          v.value = { s: `${x.hpAfter}${x.downs ? ' ☠' : ''}`, warn: x.downs || x.hpAfter < u.base.hp / 3 };
-          v.lines.unshift(`${tags}${x.pushedTo ? ' · pushed' : ''}`);
+          v.lines.push(describeEffect(p.abilityId));
+          v.hp = { now: u.hp, after: u.hp, max: u.base.hp, team: u.team };
         }
-      } else if (x.heal || x.revives) v.lines.push(`${u.name}: ${x.revives ? 'revive, ' : ''}heal ${x.heal}  HP ${u.hp} → ${x.hpAfter}`);
-      else if (x.damage) v.lines.push(`${who}: ${x.hit}% ${x.damage}  HP ${u.hp} → ${x.hpAfter}${x.downs ? ' ☠' : ''}`);
+      } else if (x.heal || x.revives) v.lines.push(`${u.name}: ${x.revives ? 'revive, ' : ''}heal ${x.heal}  HP ${u.hp}→${x.hpAfter}`);
+      else if (x.damage) v.lines.push(`${shortName(u)}: ${x.hit}% ${x.damage}  HP ${u.hp}→${x.hpAfter}${x.downs ? ' ☠' : ''}`);
       else v.lines.push(`${u.name}: ${describeEffect(p.abilityId)}`);
     });
-    if (this.mode.kind === 'target' && !this.mode.selected) v.lines.push('Click to select');
+    const mods = v.unit?.modifiers.map((m) => abilityLabel(m.source)) ?? [];
+    if (mods.length) v.lines.push(`Effects: ${[...new Set(mods)].join(', ')}`);
+    if (this.mode.kind === 'target' && !this.mode.selected) v.lines.push('Click to select, again to confirm');
     return v;
   }
 
@@ -1813,36 +1982,15 @@ export default class BattleScene extends Phaser.Scene {
     this.chips = [];
   }
 
-  private movePreviewText(mp: MovePreview): string {
-    const n = mp.threats.length;
-    const lines = [n ? t('ui.fromTile.targets', { n }) : t('ui.fromTile.none')];
-    for (const t of mp.threats.slice(0, 4)) {
-      const codes = t.abilities.map((a) => `${a.area ? `[${abilityCode(a.abilityId)}]` : abilityCode(a.abilityId)}${a.hitsAlly ? '⚠' : ''}`).join(' ');
-      lines.push(`${shortName(getUnit(this.state, t.unitId)).padEnd(12)} ${codes.padEnd(14)} ${sideTag(t)}${t.canDown ? ' ☠' : ''}`);
-    }
-    if (n > 4) lines.push(`+${n - 4} more`);
-    const used = [...new Set(mp.threats.flatMap((t) => t.abilities.map((a) => a.abilityId)))];
-    if (used.length) lines.push('', used.map((id) => `${abilityCode(id)} ${abilityLabel(id)}`).join(' · '));
-    if (mp.threats.some((t) => t.abilities.some((a) => a.hitsAlly))) lines.push('⚠ would also catch an ally');
-    for (const x of mp.excluded) {
-      lines.push(x.reason === 'cooldown' ? t('ui.fromTile.cooling', { ability: abilityLabel(x.abilityId), n: x.readyIn ?? 0 }) : t('ui.fromTile.used', { ability: abilityLabel(x.abilityId) }));
-    }
-    if (mp.breaksLoneBlade) lines.push(t('ui.fromTile.breaksLoneBlade'));
-    // UX slice §2: a move tile inside the danger zone says who could hit it next turn.
-    const at = this.hover;
-    const by = at ? this.danger().reaches.filter((r) => r.hit.some((p) => samePoint(p, at))).map((r) => shortName(getUnit(this.state, r.unitId))) : [];
-    if (by.length) lines.push(`⚠ In reach of ${by.length}: ${by.join(', ')}`);
-    return lines.join('\n');
-  }
-
   private refreshHint(): void {
     const u = activeUnit(this.state);
     let h = '';
     if (this.mode.kind === 'deploy') h = ''; // the swear panel carries its own Begin button
     else if (!u) h = '';
     else if (u.team === 'enemy') h = `${u.name} is acting…`;
-    else if (this.mode.kind === 'move') h = this.state.moved ? 'Choose an action, or End turn' : 'Click a blue tile to move, or choose an action';
-    else if (this.mode.kind === 'target') h = this.mode.selected ? 'Click again or Enter to confirm. Tab for next target.' : 'Click a target to select it. Tab cycles targets. Right-click to cancel';
+    // UX ui-revamp §3: the move hint hides once the player has moved once this session.
+    else if (this.mode.kind === 'move') h = movedOnce ? '' : this.state.moved ? 'Choose an action, or End turn' : 'Click a blue tile to move, or choose an action';
+    else if (this.mode.kind === 'target') h = this.mode.selected ? 'Click again or Enter to confirm · Tab next · Esc back' : 'Click a target, or Tab to cycle · Esc back';
     else if (this.mode.kind === 'facing') h = 'Choose facing: click a gold tile or use arrow keys, Enter to confirm';
     this.setHint(h);
   }
@@ -1984,10 +2132,10 @@ export default class BattleScene extends Phaser.Scene {
     this.refresh();
   }
 
-  /** Map safe area centre in layout units (UX §8: y SAFE_TOP to H - 117 lp); centring and pans aim here. */
+  /** Map safe area centre in layout units (UX ui-revamp §3: y SAFE_TOP to H - SAFE_BOTTOM, x 0 to W - SAFE_RIGHT); centring and pans aim here. */
   private safeCentre(): Vec {
     const { w: W, h: H } = screenLp();
-    return { x: X(W / 2), y: X((SAFE_TOP + H - 117) / 2) };
+    return { x: X((W - SAFE_RIGHT) / 2), y: X((SAFE_TOP + H - SAFE_BOTTOM) / 2) };
   }
 
   /** Camera scroll that puts world point w at the safe-area centre. */
@@ -2006,7 +2154,7 @@ export default class BattleScene extends Phaser.Scene {
     const b = this.mapBounds();
     const { w: W, h: H } = screenLp();
     const z = this.cameras.main.zoom / layoutScale(); // device px per world px, over device px per lp
-    const sw = X(W) / z, sh = X(H - 117 - SAFE_TOP) / z; // safe area in world px
+    const sw = X(W - SAFE_RIGHT) / z, sh = X(H - SAFE_BOTTOM - SAFE_TOP) / z; // safe area in world px
     const fit = (v: number, lo: number, hi: number, span: number) => {
       const a = lo - span * 0.25 + span / 2, c = hi + span * 0.25 - span / 2;
       return a > c || hi - lo <= span ? (lo + hi) / 2 : Math.min(c, Math.max(a, v));
@@ -2064,7 +2212,7 @@ export default class BattleScene extends Phaser.Scene {
     if (!box) return null;
     const { w: W, h: H } = screenLp();
     const z = this.cameras.main.zoom / layoutScale();
-    const sw = X(W) / z, sh = X(H - 117 - SAFE_TOP) / z;
+    const sw = X(W - SAFE_RIGHT) / z, sh = X(H - SAFE_BOTTOM - SAFE_TOP) / z;
     const active = activeUnit(this.state);
     if ((box.r - box.l <= sw && box.b - box.t <= sh) || !active) return box;
     return this.unitsBox(engagedUnits(this.state, active)) ?? box;
@@ -2075,7 +2223,7 @@ export default class BattleScene extends Phaser.Scene {
     if (!box) return want;
     const { w: W, h: H } = screenLp();
     const z = this.cameras.main.zoom / layoutScale();
-    const sw = X(W) / z, sh = X(H - 117 - SAFE_TOP) / z;
+    const sw = X(W - SAFE_RIGHT) / z, sh = X(H - SAFE_BOTTOM - SAFE_TOP) / z;
     // Too big to fit: centre across, and keep the top row clear of the timeline (that's where picks were lost).
     const axis = (v: number, lo: number, hi: number, span: number, tooBig: number) => (hi - lo > span ? tooBig : Math.min(lo + span / 2, Math.max(hi - span / 2, v)));
     // Framing a subset: within the room the subset leaves, keep as much of everyone's top row clear as it can.
@@ -2092,7 +2240,7 @@ export default class BattleScene extends Phaser.Scene {
     const ls = layoutScale();
     const { w: W, h: H } = screenLp();
     const tl = this.toScreen({ x: box.l, y: box.t }), br = this.toScreen({ x: box.r, y: box.b });
-    return tl.y / ls < X(SAFE_TOP) - EDGE_EPS || br.y / ls > X(H - 117) + EDGE_EPS || tl.x / ls < -EDGE_EPS || br.x / ls > X(W) + EDGE_EPS;
+    return tl.y / ls < X(SAFE_TOP) - EDGE_EPS || br.y / ls > X(H - SAFE_BOTTOM) + EDGE_EPS || tl.x / ls < -EDGE_EPS || br.x / ls > X(W - SAFE_RIGHT) + EDGE_EPS;
   }
 
   private lastLayoutScale = layoutScale();
@@ -2111,10 +2259,13 @@ export default class BattleScene extends Phaser.Scene {
   /** True when the pointer is over the board area, not the timeline strip or the bottom panels. */
   private onBoard(p: Phaser.Input.Pointer): boolean {
     const s = layoutScale() * LP; // pointer is in canvas pixels; the HUD is laid out in lp
-    const x = p.x / s, y = p.y / s;
-    const c = this.camRect;
-    if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) return false;
-    return y > 46 && y < screenLp().h - 96;
+    return !this.inHud(p.x / s, p.y / s);
+  }
+
+  /** True when a point in lp is over a HUD panel (the target card only while it shows). */
+  private inHud(x: number, y: number): boolean {
+    const rects = this.cardShown ? [...this.hudRects, this.targetRect] : this.hudRects;
+    return rects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
   }
 
   /** Zoom steps keep every art pixel a whole number of device pixels (src/view.ts, UX camera spec). */
@@ -2172,7 +2323,7 @@ export default class BattleScene extends Phaser.Scene {
     const out = pts.some((p) => {
       const c = this.toScreen(this.tc(p.x, p.y, this.drawH(p)));
       const top = (c.y - 60 * z) / ls, bottom = (c.y + 12 * z) / ls, l = (c.x - 20 * z) / ls, r = (c.x + 20 * z) / ls;
-      return top < X(SAFE_TOP) - EDGE_EPS || bottom > X(H - 117) + EDGE_EPS || l < -EDGE_EPS || r > X(W) + EDGE_EPS;
+      return top < X(SAFE_TOP) - EDGE_EPS || bottom > X(H - SAFE_BOTTOM) + EDGE_EPS || l < -EDGE_EPS || r > X(W - SAFE_RIGHT) + EDGE_EPS;
     });
     if (!out) return;
     const ws = pts.map((p) => this.tc(p.x, p.y, this.drawH(p)));
@@ -2375,21 +2526,22 @@ export default class BattleScene extends Phaser.Scene {
     return { x: c.scrollX + c.width / 2 + (s.x * ls - c.width / 2) / c.zoom, y: c.scrollY + c.height / 2 + (s.y * ls - c.height / 2) / c.zoom };
   }
 
+  /** Compass (§3): Art's needle icon, turned with the view in 90° steps only so its pixels stay crisp. */
   private drawCompass(): void {
+    const d = screenDir(this.iso, DIRS.N);
+    // North's screen direction snapped to the nearest of the four diagonals the board can show.
+    const ang = Math.atan2(d.y, d.x) + Math.PI / 2; // 0 when north points straight up
+    const step = Math.round((ang - Math.PI / 4) / (Math.PI / 2));
+    if (this.compassImg?.active) { this.compassImg.setRotation(step * (Math.PI / 2)); return; }
     const g = this.compass;
     if (!g?.active) return;
     const { x: cx, y: cy } = this.compassAt;
-    const d = screenDir(this.iso, DIRS.N);
     const len = Math.hypot(d.x, d.y);
     const nx = d.x / len, ny = d.y / len;
-    const r = X(9);
     g.clear();
-    g.fillStyle(MARK.edge).fillCircle(cx, cy, r + X(1)).fillStyle(0x3a3631).fillCircle(cx, cy, r);
-    g.fillStyle(0xc0533f).fillTriangle(cx + nx * X(7), cy + ny * X(7), cx - ny * X(2.5), cy + nx * X(2.5), cx + ny * X(2.5), cy - nx * X(2.5));
-    g.fillStyle(0xb9b2a2).fillTriangle(cx - nx * X(6), cy - ny * X(6), cx - ny * X(2.5), cy + nx * X(2.5), cx + ny * X(2.5), cy - nx * X(2.5));
-    this.compassLabel?.setPosition(cx + nx * X(13), cy + ny * X(12));
+    g.fillStyle(MARK.edge).fillCircle(cx, cy, X(8)).fillStyle(INK.ink2).fillCircle(cx, cy, X(7));
+    g.fillStyle(0xc0533f).fillTriangle(cx + nx * X(6), cy + ny * X(6), cx - ny * X(2), cy + nx * X(2), cx + ny * X(2), cy - nx * X(2));
   }
-  private compassLabel?: Phaser.GameObjects.Text;
 
   /** The ink panel behind a HUD rectangle; the rectangle stays as the plain fallback (canvas renderer). */
   private skinPanel(r: Phaser.GameObjects.Rectangle): Phaser.GameObjects.NineSlice | null {
@@ -2515,7 +2667,7 @@ export default class BattleScene extends Phaser.Scene {
     const raw = this.toScreen(this.tc(p.x, p.y, this.drawH(p)));
     const sx = raw.x / ls, sy = raw.y / ls;
     const { w: W, h: H } = screenLp();
-    if (sx > 80 && sx < X(W) - 80 && sy > X(SAFE_TOP) + 60 && sy < X(H - 117) - 20) return;
+    if (sx > 80 && sx < X(W - SAFE_RIGHT) - 80 && sy > X(SAFE_TOP) + 60 && sy < X(H - SAFE_BOTTOM) - 20) return;
     const c = this.cameras.main;
     const to = this.scrollToSafe(this.tc(p.x, p.y, this.drawH(p)));
     this.tweens.add({ targets: c, scrollX: to.x, scrollY: to.y, duration: 150, ease: 'Sine.easeOut' });
@@ -2557,6 +2709,7 @@ export default class BattleScene extends Phaser.Scene {
       if (samePoint(p, u.pos) || !tree.has(key(p)) || occupant(this.state, p)) return;
       this.mode = { kind: 'busy' };
       const path = moveUnit(this.state, u.id, p);
+      movedOnce = true;
       await this.animateMove(u, path);
       this.mode = { kind: 'move' };
       this.refresh();
@@ -2845,9 +2998,8 @@ export default class BattleScene extends Phaser.Scene {
         const sy = (p.y - cam.scrollY - cam.height / 2) * cam.zoom + cam.height / 2;
         const ls = layoutScale();
         const L = layoutSize();
-        const lx = sx / ls / LP, ly = sy / ls / LP, cr = this.camRect;
-        const inCam = lx >= cr.x && lx <= cr.x + cr.w && ly >= cr.y && ly <= cr.y + cr.h;
-        if (ly > 46 && ly < screenLp().h - 96 && sx >= 0 && sx / ls <= L.w && !inCam) {
+        const lx = sx / ls / LP, ly = sy / ls / LP;
+        if (!this.inHud(lx, ly) && ly > 0 && ly < screenLp().h && sx >= 0 && sx / ls <= L.w) {
           // Canvas pixels to page pixels (the canvas is shown at 1/devicePixelRatio and letterboxed).
           const r = this.game.canvas.getBoundingClientRect();
           return { x: r.left + (sx * r.width) / this.game.canvas.width, y: r.top + (sy * r.height) / this.game.canvas.height };
@@ -2884,11 +3036,6 @@ export default class BattleScene extends Phaser.Scene {
 const PV = { bone: 0xede6d3, ring: 0xc0533f };
 
 /** Two-letter stand-in for the ability icon until Art's icons land. */
-function abilityCode(id: string): string {
-  const words = abilityLabel(id).split(' ');
-  return words.length > 1 ? words.map((w) => w[0]).join('') : words[0]!.slice(0, 2);
-}
-
 function sideTag(t: Threat): string {
   if (t.braced) return 'Front (Braced)';
   return t.side[0]!.toUpperCase() + t.side.slice(1);

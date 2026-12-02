@@ -129,4 +129,31 @@ for key, name in ICON_BUTTONS.items():
         f.alpha_composite(g, (off, off + (1 if i == 2 else 0)) if i == 2 and size > 16 else (off, off))
         sheet.alpha_composite(f, (i * size, 0))
     sheet.save(os.path.join(out, f'{key}.png'))
+
+# Stage 2 (§3): small boxes for nine-slicing any button, chip or slot (12x12, 4 px slices, no shadow):
+# 0 rest, 1 hover or focus, 2 armed or selected, 3 disabled.
+for i, o in enumerate(STATES):
+    box(12, 12, hi=True, **o).save(os.path.join(out, f'gui-btn-{i}.png'))
+box(12, 12, hi=False, fill=INK3, border=LINE).save(os.path.join(out, 'gui-cap.png'))
+
+# 18 lp icon buttons for the top-left pair and the camera strip: 4 frames as above.
+for name in ['menu', 'help', 'rotL', 'rotR', 'zoomIn', 'zoomOut', 'centre', 'map', 'nextGroup', 'undo']:
+    sheet = Image.new('RGBA', (18 * 4, 18), CLEAR)
+    for i, st in enumerate(STATES):
+        f = box(18, 18, hi=True, **st)
+        g = icon(name).copy()
+        if i == 3:
+            g.putalpha(g.getchannel('A').point(lambda a: a // 2))
+        f.alpha_composite(g, (1, 1))
+        sheet.alpha_composite(f, (i * 18, 0))
+    sheet.save(os.path.join(out, f'gui-ico18-{name}.png'))
+
+# Danger toggle, 18x20: rest, hover, pressed, disabled, then on (court red fill, bone border).
+DANGER_ON = dict(fill=rgba('#A33A26'), border=BONE)
+sheet = Image.new('RGBA', (18 * 5, 20), CLEAR)
+for i, st in enumerate(STATES + [DANGER_ON]):
+    f = box(18, 20, hi=True, **st)
+    f.alpha_composite(icon('danger'), (1, 2))
+    sheet.alpha_composite(f, (i * 18, 0))
+sheet.save(os.path.join(out, 'gui-ico18-danger.png'))
 print('wrote', len(os.listdir(out)), 'files to', out)
