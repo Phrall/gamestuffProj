@@ -203,6 +203,9 @@ export default class BattleScene extends Phaser.Scene {
   private hudRects: Rect[] = [];
   /** Unit card, ability line and hint objects (hidden while dialogue plays). */
   private bottomHud: Phaser.GameObjects.GameObject[] = [];
+  /** Timeline chip rects (lp) for clicks the rebuilt strip misses. */
+  private chipHits: (Rect & { id: string })[] = [];
+  private cardFrame?: Phaser.GameObjects.Components.Visible;
   private dialogueOn = false;
   private compassImg: Phaser.GameObjects.Image | null = null;
   private dangerBtn: Phaser.GameObjects.GameObject | null = null;
@@ -1132,7 +1135,7 @@ export default class BattleScene extends Phaser.Scene {
     // Bottom left: the unit card (§3).
     const beforeBottom = new Set(this.children.list);
     const uc = { x: 6, y: H - 74, w: 172, h: 68 };
-    this.hudBox(uc.x, uc.y, uc.w, uc.h);
+    this.cardFrame = this.hudBox(uc.x, uc.y, uc.w, uc.h);
     this.hudRects.push(uc);
     this.card = {
       portrait: this.add.container(0, 0).setDepth(1000),
@@ -1195,13 +1198,16 @@ export default class BattleScene extends Phaser.Scene {
   private setBottomHud(on: boolean): void {
     for (const o of this.bottomHud) if (o.active) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(on);
     if (!on) this.showPanel(null);
+    // Showing everything again also shows the card's HP label; the panel hides it when no unit is active (deploy).
+    else this.refreshUnitPanel();
   }
 
   /** A framed HUD box: 9-slice panel or plate at 1 lp, with a plain rectangle under it as the canvas fallback. */
-  private hudBox(x: number, y: number, w: number, h: number, kind: 'panel' | 'plate' = 'panel', alpha = 1): void {
+  private hudBox(x: number, y: number, w: number, h: number, kind: 'panel' | 'plate' = 'panel', alpha = 1): Phaser.GameObjects.Components.Visible {
     const r = this.add.rectangle(X(x), X(y), X(w), X(h), COLORS.panel, 0.94 * alpha).setOrigin(0).setStrokeStyle(X(1), COLORS.panelEdge).setDepth(999);
     const s = kind === 'panel' ? hudPanel(this, X(x), X(y), w, h) : hudPlate(this, X(x), X(y), w, h);
     if (s) { s.setDepth(999).setAlpha(alpha); r.setVisible(false); }
+    return s ?? r;
   }
 
   /**
@@ -1426,8 +1432,26 @@ export default class BattleScene extends Phaser.Scene {
    * 22 x 22 chips at a 25 lp pitch with a 2 lp faction band. The hovered or targeted unit gets a red outline,
    * and a dashed ghost marks where the active unit lands after the armed action (or after waiting).
    */
+  /**
+   * A click on a timeline chip: select it as a target while targeting (never confirms, QA #43), else pan to it.
+   * Hovering a chip rebuilds the strip, so the scene's own pointerdown also routes clicks here through
+   * chipHits when the rebuilt chip hasn't been hit-tested yet (QA, PR 66).
+   */
+  private chipClick(id: string): void {
+    const u = getUnit(this.state, id);
+    if (u.status === 'lost') return;
+    if (this.mode.kind === 'target') {
+      const au = activeUnit(this.state);
+      if (au && targetTiles(this.state, au, this.mode.abilityId).some((p) => samePoint(p, u.pos))) this.selectTarget(u.pos, true);
+      return;
+    }
+    this.setHover({ ...u.pos });
+    this.panTo(u.pos);
+  }
+
   private refreshTimeline(): void {
     this.timeline.removeAll(true);
+    this.chipHits = [];
     const { w: W } = screenLp();
     const x0 = Math.round(W / 2 - 152);
     const active = this.state.activeId ?? undefined;
@@ -1463,16 +1487,9 @@ export default class BattleScene extends Phaser.Scene {
       hit.on('pointerout', () => { this.hoverUnitId = null; this.chipHoverId = null; this.refresh(); });
       hit.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
         ev.stopPropagation();
-        if (u.status === 'lost') return;
-        // In targeting a chip only selects (UX §3); it never confirms (QA #43).
-        if (this.mode.kind === 'target') {
-          const au = activeUnit(this.state);
-          if (au && targetTiles(this.state, au, this.mode.abilityId).some((p) => samePoint(p, u.pos))) this.selectTarget(u.pos, true);
-          return;
-        }
-        this.setHover({ ...u.pos });
-        this.panTo(u.pos);
+        this.chipClick(u.id);
       });
+      this.chipHits.push({ x: cx, y: cy, w: size, h: size, id: u.id });
       this.timeline.add(hit);
       const inner = size - 2;
       this.timeline.add(this.add.rectangle(X(cx + 1), X(cy + 1), X(inner), X(inner), out ? 0x2e2c2a : u.team === 'player' ? 0x28456a : 0x681f27).setOrigin(0));
@@ -1616,7 +1633,9 @@ export default class BattleScene extends Phaser.Scene {
     const c = this.card;
     c.bars.clear();
     this.unitVow.clear();
-    c.hpLabel.setVisible(!!a);
+    c.hpLabel.setVisible(!!a && !this.dialogueOn);
+    // No active unit (deploy): no empty card either.
+    this.cardFrame?.setVisible(!!a && !this.dialogueOn);
     if (!a) { for (const o of [c.name, c.cls, c.hpVal, c.stats, c.foot]) o.setText(''); c.portrait.removeAll(true); return; }
     const { x, y, w } = c.at;
     this.portrait(c.portrait, a, x + 6, y + 4, 30);
@@ -2080,6 +2099,11 @@ export default class BattleScene extends Phaser.Scene {
       this.setHover(t);
     });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (!over.length && p.leftButtonDown()) {
+        const s = layoutScale() * LP, lx = p.x / s, ly = p.y / s;
+        const c = this.chipHits.find((r) => lx >= r.x && lx < r.x + r.w && ly >= r.y && ly < r.y + r.h);
+        if (c) { this.chipClick(c.id); return; }
+      }
       if (over.length || !this.onBoard(p)) { if (p.rightButtonDown()) this.cancel(); return; }
       this.drag = { x: p.x, y: p.y, moved: false, button: p.button };
     });
@@ -2325,7 +2349,8 @@ export default class BattleScene extends Phaser.Scene {
 
   /** True when a point in lp is over a HUD panel (the target card only while it shows). */
   private inHud(x: number, y: number): boolean {
-    const rects = this.cardShown ? [...this.hudRects, this.targetRect] : this.hudRects;
+    const card = (this.cardFrame as { visible?: boolean } | undefined)?.visible === false ? this.card.at : null;
+    const rects = (this.cardShown ? [...this.hudRects, this.targetRect] : this.hudRects).filter((r) => r !== card);
     return rects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
   }
 
