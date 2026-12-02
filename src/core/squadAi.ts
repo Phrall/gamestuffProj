@@ -20,10 +20,12 @@ export interface SquadMemory {
   squadSize: number;
   /** Mill Ford's opening hold (rule 3) and Wren's hill. Off for the slice battles. */
   millFord: boolean;
+  /** Gear spec G2 experiment: a Bulwark unit with its own reach objective leaves its wards to run for it. */
+  runnerLeavesWards: boolean;
 }
 
-export function newSquadMemory(state: BattleState, opts: { millFord?: boolean } = {}): SquadMemory {
-  return { squadTurns: 0, squadSize: state.units.filter((u) => u.team === 'player' && !u.civilian).length, millFord: opts.millFord ?? true };
+export function newSquadMemory(state: BattleState, opts: { millFord?: boolean; runnerLeavesWards?: boolean } = {}): SquadMemory {
+  return { squadTurns: 0, squadSize: state.units.filter((u) => u.team === 'player' && !u.civilian).length, millFord: opts.millFord ?? true, runnerLeavesWards: opts.runnerLeavesWards ?? false };
 }
 
 /** Slice spec §7: a squad unit ends next to a villager when a Raider is within this many tiles. */
@@ -32,7 +34,7 @@ export const SCREEN_REACH = 6;
 const HILL: Point = { x: 2, y: 7 };
 export const TUNE = { braceReach: 4, mendGuardianBelow: 0.9, callaKeepAway: 4 };
 const ok = (state: BattleState, team: string) => state.units.filter((u) => u.team === team && u.status === 'ok');
-const isMelee = (u: Unit) => u.classId === 'sellsword';
+const isMelee = (u: Unit) => u.classId === 'sellsword' || u.classId === 'warden' || u.classId === 'duelist';
 
 function holding(state: BattleState, mem: SquadMemory): boolean {
   if (!mem.millFord) return false;
@@ -60,8 +62,10 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
     const close = tiles.filter((p) => allies.some((a) => manhattan(a.pos, p) <= 3));
     if (close.length) tiles = close;
   }
+  // Gear spec G2: a unit with its own reach objective and no awake foe near makes for it, even off its wards.
+  const runner = mem.runnerLeavesWards && runnerFree(state, unit);
   // Rule 5: Maren (Bulwark) ends next to Calla or Wren, closest to the enemy.
-  if (vow?.vowId === 'bulwark' && (vow.status === 'intact' || vow.status === 'fulfilled')) {
+  if (!runner && vow?.vowId === 'bulwark' && (vow.status === 'intact' || vow.status === 'fulfilled')) {
     const wards = ok(state, 'player').filter((a) => a.classId === 'hedgeMage' || a.classId === 'bowhand');
     const near = tiles.filter((p) => wards.some((w) => manhattan(w.pos, p) === 1));
     if (near.length) tiles = near.sort((a, b) => nearestEnemyDist(state, a) - nearestEnemyDist(state, b));
@@ -91,7 +95,7 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
   // Rule 4: Sellsword braces under melee pressure when it can't down anyone.
   // Rule 4b (Nov 27): a Bulwark guardian braces at any HP when a melee foe is within TUNE.braceReach tiles.
   const guarding = vow?.vowId === 'bulwark' && vow.status === 'intact';
-  if (isMelee(unit) && abilityReady(unit, 'brace') && (guarding || unit.hp < unit.base.hp * 0.6)) {
+  if (isMelee(unit) && unit.abilities.includes('brace') && abilityReady(unit, 'brace') && (guarding || unit.hp < unit.base.hp * 0.6)) {
     const reach = guarding ? TUNE.braceReach : 1;
     const meleeAdjacent = ok(state, 'enemy').some((e) => manhattan(e.pos, unit.pos) <= reach && e.abilities.some((a) => a === 'strike' || a === 'thrust' || a === 'cleave'));
     const canDown = bestAttack(state, unit, tiles, (p, s) => (p.victims.some((v) => v.downs) ? s : 0));
@@ -128,7 +132,7 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
   }
   const plan = fieldGoal(state, unit, tiles) ?? advance(state, unit, tiles);
   // Bulwark: if advancing would leave her wards, prefer the best ward-adjacent tile instead.
-  if (vow?.vowId === 'bulwark' && tiles.length && !tiles.some((t) => samePoint(t, plan.moveTo))) {
+  if (!runner && vow?.vowId === 'bulwark' && tiles.length && !tiles.some((t) => samePoint(t, plan.moveTo))) {
     return { ...plan, moveTo: tiles[0]!, reason: 'guard' };
   }
   return plan;
@@ -166,18 +170,28 @@ function callaSupport(state: BattleState, unit: Unit, tiles: Point[]): AiPlan | 
   return null;
 }
 
+/** Gear spec G2: a unit with its own reach objective heads for it only while every awake foe is this far away. */
+export const RUNNER_CLEARANCE = 4;
+
+/** The unit has an open reach objective of its own and every awake foe is at least RUNNER_CLEARANCE away. */
+function runnerFree(state: BattleState, unit: Unit): boolean {
+  if (!state.objectives.some((o) => !o.done && !o.failed && o.def.unit === unit.id && o.def.tiles.length)) return false;
+  return ok(state, 'enemy').filter((e) => !isAsleep(state, e)).every((e) => manhattan(e.pos, unit.pos) >= RUNNER_CLEARANCE);
+}
+
 /**
  * Big maps (gear spec A5): with groups or objectives, head for the nearest awake foe; with none awake, an open
- * objective (an escorted unit always heads for its own); then the nearest sleeping group, to wake it.
+ * objective; then the nearest sleeping group, to wake it. A unit with its own objective heads for it first,
+ * once no awake foe is within RUNNER_CLEARANCE tiles (otherwise it fights with the rest).
  */
 function fieldGoal(state: BattleState, unit: Unit, tiles: Point[]): AiPlan | null {
   if (!Object.keys(state.groups).length && !state.objectives.length) return null;
   const adj = (p: Point) => [{ x: p.x + 1, y: p.y }, { x: p.x - 1, y: p.y }, { x: p.x, y: p.y + 1 }, { x: p.x, y: p.y - 1 }];
   const open = state.objectives.filter((o) => !o.done && !o.failed);
-  const mine = open.find((o) => o.def.unit === unit.id);
-  if (mine) return advanceTo(state, unit, tiles, mine.def.tiles, `objective ${mine.def.id}`);
   const foes = ok(state, 'enemy');
   const awake = foes.filter((e) => !isAsleep(state, e));
+  const mine = runnerFree(state, unit) ? open.find((o) => o.def.unit === unit.id && o.def.tiles.length) : undefined;
+  if (mine) return advanceTo(state, unit, tiles, mine.def.tiles, `objective ${mine.def.id}`);
   if (awake.length) return advanceTo(state, unit, tiles, awake.flatMap((e) => adj(e.pos)), 'engage');
   const goal = open.find((o) => o.def.required && !o.def.unit) ?? open.find((o) => !o.def.unit);
   if (goal) return advanceTo(state, unit, tiles, goal.def.tiles, `objective ${goal.def.id}`);
