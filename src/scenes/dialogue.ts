@@ -1,42 +1,62 @@
 import Phaser from 'phaser';
-import { hudPanel } from '../art';
-import { layoutSize } from '../view';
+import { hudPanel, UNITS48 } from '../art';
+import { LP, layoutSize } from '../view';
+import { RAW_DATA } from '../data';
 import { t, unitName } from '../data/strings';
-import { COLORS, FONT } from './theme';
+import { COLORS, FACTION, FONT, INK } from './theme';
 
 export interface Line { id: string; speaker: string; text: string }
 
+const SQUAD = new Set(RAW_DATA.playerUnits.map((p) => p.id));
+
 /**
- * Show scene lines one at a time in a box over the bottom panels (HUD depth).
+ * Show scene lines one at a time in a lower-third panel (UX ui-revamp §3): (W/2 − 220, H − 74) lp, 440 x 68,
+ * a 40 x 40 portrait, the name in bone with a 2 lp faction underline, the line, and the keys at the bottom right.
  * Click, Space or Enter advances; Esc skips the rest. Calls `done` once at the end.
  */
-export function playDialogue(scene: Phaser.Scene, lines: Line[], done: () => void, y?: number): void {
+export function playDialogue(scene: Phaser.Scene, lines: Line[], done: () => void): void {
   if (!lines.length) { done(); return; }
-  // Over the bottom HUD row (UX §8: panels at H - 96 lp, 92 lp tall), full width less a 4 lp margin.
   const L = layoutSize();
-  const w = L.w - 16;
-  y ??= L.h - 192;
-  const box = scene.add.rectangle(8, y, w, 184, COLORS.panel, 0.97).setOrigin(0).setStrokeStyle(2, COLORS.gold).setDepth(3100).setInteractive();
-  // The ink panel on top when the GUI art can draw; the solid box under it hides the HUD panels.
-  const frame = hudPanel(scene, 8, y, w / 2, 92)?.setDepth(3100.5) ?? null;
+  const X = (v: number) => v * LP;
+  const W = L.w / LP, H = L.h / LP;
+  const x = Math.round(W / 2 - 220), y = H - 74, w = 440, h = 68;
+  const box = scene.add.rectangle(X(x), X(y), X(w), X(h), COLORS.panel, 0.97).setOrigin(0).setStrokeStyle(X(1), COLORS.panelEdge).setDepth(3100).setInteractive({ useHandCursor: true });
+  const frame = hudPanel(scene, X(x), X(y), w, h)?.setDepth(3100.5) ?? null;
   if (frame) box.setStrokeStyle();
-  const who = scene.add.text(30, y + 14, '', { fontFamily: FONT, fontSize: '16px', color: '#f5c451' }).setDepth(3101);
-  const body = scene.add.text(30, y + 42, '', { fontFamily: FONT, fontSize: '18px', color: COLORS.text, wordWrap: { width: w - 60 }, lineSpacing: 6 }).setDepth(3101);
-  const help = scene.add.text(w - 12, y + 162, 'Click / Space: next   Esc: skip', { fontFamily: FONT, fontSize: '11px', color: COLORS.textDim }).setOrigin(1, 0.5).setDepth(3101);
+  const portrait = scene.add.container(0, 0).setDepth(3101);
+  const who = scene.add.text(X(x + 54), X(y + 4), '', { fontFamily: FONT, fontSize: '32px', color: '#ede6d3' }).setDepth(3101);
+  const underline = scene.add.rectangle(X(x + 54), X(y + 21), X(10), X(2), FACTION.squad).setOrigin(0).setDepth(3101);
+  const body = scene.add.text(X(x + 54), X(y + 26), '', { fontFamily: FONT, fontSize: '14px', color: COLORS.text, wordWrap: { width: X(w - 62) }, lineSpacing: X(2) }).setDepth(3101);
+  const help = scene.add.text(X(x + w - 6), X(y + h - 4), '[Space] next   [Esc] skip', { fontFamily: FONT, fontSize: '14px', color: INK.muteHex }).setOrigin(1, 1).setDepth(3101);
   let i = 0;
   let finished = false;
   const show = () => {
     const l = lines[i]!;
-    const name = l.speaker === 'narrator' ? '' : (t(`speakers.${l.speaker}`) || unitName(l.speaker));
+    const narrator = l.speaker === 'narrator';
+    const name = narrator ? '' : (t(`speakers.${l.speaker}`) || unitName(l.speaker));
+    const squad = SQUAD.has(l.speaker);
     who.setText(name);
-    body.setText(l.text).setColor(l.speaker === 'narrator' ? COLORS.textDim : COLORS.text);
+    underline.setVisible(!!name).setFillStyle(squad ? FACTION.squad : FACTION.court).setSize(Math.max(X(10), who.width), X(2));
+    portrait.removeAll(true);
+    const frameKey = `${l.speaker}_se_idle0`;
+    const hasFace = !narrator && scene.textures.exists(UNITS48) && scene.textures.get(UNITS48).has(frameKey);
+    const tx = hasFace ? x + 54 : x + 10;
+    who.setX(X(tx));
+    underline.setX(X(tx));
+    body.setX(X(tx)).setWordWrapWidth(X(w - (tx - x) - 8)).setY(X(name ? y + 26 : y + 8));
+    if (hasFace) {
+      portrait.add(scene.add.rectangle(X(x + 6), X(y + 6), X(40), X(40), squad ? FACTION.squad : FACTION.court).setOrigin(0));
+      portrait.add(scene.add.rectangle(X(x + 7), X(y + 7), X(38), X(38), squad ? 0x28456a : 0x681f27).setOrigin(0));
+      portrait.add(scene.add.image(X(x + 7 - 5), X(y + 7 - 2), UNITS48, frameKey).setOrigin(0).setScale(LP).setCrop(5, 2, 38, 38));
+    }
+    body.setText(l.text).setColor(narrator ? COLORS.textDim : COLORS.text);
     console.info('[oathbound] line', l.id);
   };
   const end = () => {
     if (finished) return;
     finished = true;
     scene.input.keyboard?.off('keydown', onKey);
-    for (const o of [box, who, body, help, frame]) o?.destroy();
+    for (const o of [box, who, underline, body, help, frame, portrait]) o?.destroy();
     done();
   };
   const next = () => { if (finished) return; i += 1; if (i >= lines.length) end(); else show(); };

@@ -32,6 +32,8 @@ export const TERRAIN = 'millford64';
 export const HEIGHTS = 'height64';
 export const UNITS48 = 'units48';
 export const SIGILS = 'sigils26';
+/** Art's ui16 atlas (Dec 1): 16x16 ability, gear, item, status and UI icons, plus 8x8 status minis. */
+export const UI16 = 'ui16';
 
 type Body = 'fighter' | 'fighter_oc' | 'mage' | 'cleric' | 'cleric_oc';
 type Weapon = 'IronSword' | 'IronAxe' | 'WoodenStaff' | 'Scepter' | 'bow';
@@ -50,6 +52,11 @@ export function preloadArt(scene: Phaser.Scene): void {
   scene.load.atlas(HEIGHTS, bcUrl('height64.png'), bcUrl('height64.json'));
   scene.load.atlas(UNITS48, bcUrl('units48.png'), bcUrl('units48.json'));
   scene.load.atlas(SIGILS, bcUrl('sigils26.png'), bcUrl('sigils26.json'));
+  scene.load.atlas(UI16, bcUrl('ui16.png'), bcUrl('ui16.json'));
+  for (let i = 0; i < 4; i++) scene.load.image(`gui-btn-${i}`, inkUrl(`gui-btn-${i}`));
+  scene.load.image('gui-cap', inkUrl('gui-cap'));
+  for (const k of ['menu', 'help', 'rotL', 'rotR', 'zoomIn', 'zoomOut', 'centre', 'map', 'nextGroup', 'undo']) scene.load.spritesheet(`gui-ico18-${k}`, inkUrl(`gui-ico18-${k}`), { frameWidth: 18, frameHeight: 18 });
+  scene.load.spritesheet('gui-ico18-danger', inkUrl('gui-ico18-danger'), { frameWidth: 18, frameHeight: 20 });
   scene.load.image('bow', url('bow'));
   scene.load.image('gui-panel', inkUrl('gui-panel'));
   for (const s of BUTTON_STATES) scene.load.image(`gui-button-${s}`, inkUrl(`gui-button-${s}`));
@@ -95,6 +102,25 @@ export function setTabFrame(b: Phaser.GameObjects.NineSlice, f: TabFrame): void 
   b.setSlices(width, height, TAB_SLICE.l, TAB_SLICE.r, 0, 0);
 }
 
+/** Box frames for any button, chip or slot (UX ui-revamp §2.2): 0 rest, 1 hover, 2 armed, 3 disabled. */
+export type BoxFrame = 0 | 1 | 2 | 3;
+
+/** A nine-sliced ink box at 1 lp per texel, size in lp; restyle with setBoxFrame. */
+export function hudBoxSkin(scene: Phaser.Scene, x: number, y: number, wLp: number, hLp: number, f: BoxFrame = 0): Phaser.GameObjects.NineSlice | null {
+  if (!guiOn(scene)) return null;
+  const b = scene.add.nineslice(x, y, `gui-btn-${f}`, undefined, wLp, hLp, 4, 4, 4, 4).setOrigin(0).setScale(HUD_SCALE);
+  b.setData('frame', f);
+  return b;
+}
+
+export function setBoxFrame(b: Phaser.GameObjects.NineSlice, f: BoxFrame): void {
+  if (b.getData('frame') === f) return;
+  b.setData('frame', f);
+  const { width, height } = b;
+  b.setTexture(`gui-btn-${f}`);
+  b.setSlices(width, height, 4, 4, 4, 4);
+}
+
 /** A 1 lp image from the HUD sheets (chips, round buttons, arrows), top-left origin. */
 export function hudImage(scene: Phaser.Scene, x: number, y: number, key: string, frame = 0): Phaser.GameObjects.Image | null {
   if (!guiOn(scene) || !scene.textures.exists(key)) return null;
@@ -137,7 +163,7 @@ const ART_KEYS = [TERRAIN, UNITS48];
 /** Crisp pixels for the art only (text and vector UI stay smooth), plus the walk and attack animations. */
 export function setupArt(scene: Phaser.Scene): void {
   for (const k of scene.textures.getTextureKeys()) {
-    if (k === 'tileset' || k === TERRAIN || k === UNITS48 || k === SIGILS || k === 'bow' || k.startsWith('gui-') || k.startsWith('weapon-') || BODIES.some((b) => k.startsWith(`${b}-`))) {
+    if (k === 'tileset' || k === TERRAIN || k === UNITS48 || k === SIGILS || k === UI16 || k === 'bow' || k.startsWith('gui-') || k.startsWith('weapon-') || BODIES.some((b) => k.startsWith(`${b}-`))) {
       scene.textures.get(k).setFilter(Phaser.Textures.FilterMode.NEAREST);
     }
   }
