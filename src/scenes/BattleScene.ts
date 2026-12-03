@@ -248,6 +248,7 @@ export default class BattleScene extends Phaser.Scene {
     this.lastBarkAt = {};
     this.iso = { ...this.iso, rot: 0, mapW: this.state.map.width, mapH: this.state.map.height };
     this.mapGfx = [];
+    this.boundsCache = null;
     this.sorted = new WeakSet();
     this.drag = null;
     this.vowChoice = Object.fromEntries(setup.units.filter((u) => u.team === 'player').map((u) => [u.id, u.suggestedVow ?? null]));
@@ -307,10 +308,13 @@ export default class BattleScene extends Phaser.Scene {
     this.mode = { kind: 'busy' };
     this.refresh();
     const order: (VowId | null)[] = [null, 'bulwark', 'loneBlade'];
+    const guests = new Set(this.setup.guests ?? []);
+    for (const id of guests) this.vowChoice[id] = null;
     const draw = () => {
       if (this.mode.kind !== 'deploy') return;
       for (const o of this.deployUi) o.destroy();
       this.deployUi = [];
+      if (this.setup.deployZones) { this.drawDeployColumn(order, guests, draw, begin); return; }
       // Laid out for 1280 x 720 layout units; centred on the actual screen (UX §8).
       const L = layoutSize();
       const ox = Math.round((L.w - 1280) / 4) * 2, oy = Math.round((L.h - 720) / 4) * 2;
@@ -351,6 +355,7 @@ export default class BattleScene extends Phaser.Scene {
       if (this.mode.kind !== 'deploy' || this.overlayKind) return;
       for (const o of this.deployUi) o.destroy();
       this.deployUi = [];
+      this.deployRect = null;
       for (const [id, vow] of Object.entries(this.vowChoice)) if (vow) swearVow(this.state, id, vow);
       this.input.keyboard?.off('keydown-ENTER', begin);
       console.info('[oathbound] battle start', JSON.stringify({ seed, battle: this.battleId, map: this.state.map.id, vows: this.vowChoice }));
@@ -376,8 +381,111 @@ export default class BattleScene extends Phaser.Scene {
         this.refreshHint();
         this.redrawDeploy = draw;
         draw();
+        if (this.setup.deployZones) this.frameDeploy();
       });
     });
+  }
+
+  /** Deploy column for big maps (review of #73): 220 lp down the left inside the safe area, Begin at its foot. */
+  private static readonly DEPLOY_COL = { x: 6, w: 220 };
+
+  private drawDeployColumn(order: (VowId | null)[], guests: Set<string>, redraw: () => void, begin: () => void): void {
+    const add = <T extends Phaser.GameObjects.GameObject>(o: T) => { this.deployUi.push(o); return o; };
+    const { h: H } = screenLp();
+    const col = { x: BattleScene.DEPLOY_COL.x, y: SAFE_TOP, w: BattleScene.DEPLOY_COL.w, h: H - SAFE_TOP - 6 };
+    const stop = (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => ev.stopPropagation();
+    add(this.add.rectangle(X(col.x), X(col.y), X(col.w), X(col.h), INK.ink, 0.96).setOrigin(0).setStrokeStyle(X(1), INK.line).setDepth(3000).setInteractive()).on('pointerdown', stop);
+    add(text(this, X(col.x + 8), X(col.y + 6), t('ui.deploy.title'), 24, BONE).setDepth(3001));
+    const sub = add(text(this, X(col.x + 8), X(col.y + 26), t('ui.deploy.subtitle'), 13, INK.dimHex).setDepth(3001).setWordWrapWidth(X(col.w - 16)));
+    let y = col.y + 26 + Math.ceil(sub.height / LP) + 8;
+    const zones = this.setup.deployZones ?? [];
+    for (const u of this.state.units.filter((x) => x.team === 'player' && !x.civilian)) {
+      const guest = guests.has(u.id);
+      const cls = CLASSES[u.classId!]?.name ?? '';
+      add(text(this, X(col.x + 8), X(y), `${u.name}  ${cls}${guest ? ' (guest)' : ''}`, 14, BONE).setDepth(3001));
+      // Zone chip (UX big-maps §5): click to move the unit to the next zone that has room.
+      const zone = this.setup.zoneOf?.[u.id] ?? zones[0]?.id ?? '';
+      if (zones.length > 1) {
+        const chip = add(this.add.rectangle(X(col.x + col.w - 52), X(y - 1), X(44), X(11), INK.ink3, 1).setOrigin(0).setStrokeStyle(X(1), INK.line).setDepth(3001).setInteractive({ useHandCursor: true }));
+        add(text(this, X(col.x + col.w - 30), X(y + 4.5), zone.replace(/^./, (c) => c.toUpperCase()), 14, BONE).setOrigin(0.5).setDepth(3002));
+        chip.on('pointerdown', (p: Phaser.Input.Pointer, x: number, yy: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, yy, ev); this.cycleZone(u.id); redraw(); });
+        chip.on('pointerover', () => this.setHint(`${u.name}: deploy zone ${zone}. Click for the next zone.`));
+      }
+      y += 12;
+      if (!guest) {
+        const choice = this.vowChoice[u.id] ?? null;
+        const btn = add(this.add.rectangle(X(col.x + 8), X(y), X(col.w - 16), X(16), choice ? 0x3b2f12 : INK.ink2).setOrigin(0).setStrokeStyle(X(1), choice ? COLORS.gold : INK.line).setDepth(3001).setInteractive({ useHandCursor: true }));
+        const skin = this.skinButton(btn, choice ? 'selected' : 'rest');
+        if (skin) add(skin);
+        const label = choice ? `${vowName(choice)}: ${t(`ui.vows.${choice}.progress`, vowParams(choice, 0))}` : t('ui.deploy.noVow');
+        add(text(this, X(col.x + 14), X(y + 8), label, 14, choice ? '#f5c451' : INK.dimHex).setOrigin(0, 0.5).setDepth(3002));
+        btn.on('pointerdown', (p: Phaser.Input.Pointer, x: number, yy: number, ev: Phaser.Types.Input.EventData) => {
+          stop(p, x, yy, ev);
+          this.vowChoice[u.id] = order[(order.indexOf(choice) + 1) % order.length]!;
+          sfx(this, this.vowChoice[u.id] ? 'vow_sworn' : 'ui_back');
+          redraw();
+        });
+        y += 18;
+      }
+      y += 6;
+    }
+    const goY = col.y + col.h - 30;
+    const chosen = [...new Set(Object.values(this.vowChoice).filter((v): v is VowId => !!v))];
+    if (chosen.length) {
+      const notes = add(text(this, X(col.x + 8), X(y), chosen.map((v) => `${vowName(v)}: ${t(`ui.vows.${v}.summary`, vowParams(v))} ${t(`ui.vows.${v}.breaks`, vowParams(v))}`).join('\n\n'), 13, INK.dimHex).setDepth(3001).setWordWrapWidth(X(col.w - 16)));
+      if (y + notes.height / LP > goY - 4) notes.setVisible(false);
+    }
+    const go = add(this.add.rectangle(X(col.x + col.w / 2 - 80), X(goY), X(160), X(22), 0x14532d).setOrigin(0).setStrokeStyle(X(1), 0x4ade80).setDepth(3001).setInteractive({ useHandCursor: true }));
+    const goSkin = this.skinButton(go, 'primary');
+    if (goSkin) add(goSkin);
+    add(text(this, X(col.x + col.w / 2), X(goY + 11), t('ui.deploy.begin'), 18).setOrigin(0.5).setDepth(3002));
+    buttonSounds(this, go);
+    go.on('pointerdown', (p: Phaser.Input.Pointer, x: number, yy: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, yy, ev); begin(); });
+    // Zone labels on the map (UX big-maps §5): a bone label at each zone's centre.
+    if (zones.length > 1) for (const z of zones) {
+      const c = z.tiles.reduce((a, p) => ({ x: a.x + p.x / z.tiles.length, y: a.y + p.y / z.tiles.length }), { x: 0, y: 0 });
+      const h = Math.max(...z.tiles.map((p) => this.drawH(p)));
+      const w = this.tc(c.x, c.y, h);
+      add(text(this, w.x, w.y + 18, z.id.replace(/^./, (ch) => ch.toUpperCase()), 14, BONE).setOrigin(0.5).setDepth(990).setStroke(DARK, 4));
+    }
+    this.deployRect = { x: col.x, y: col.y, w: col.w, h: col.h };
+  }
+
+  /** The deploy column, so the board ignores clicks under it. */
+  private deployRect: Rect | null = null;
+
+  /** Move a squad unit to the next deploy zone with room; everyone is placed again by the role rules. */
+  private cycleZone(id: string): void {
+    const zones = this.setup.deployZones ?? [];
+    const cur = this.setup.zoneOf?.[id] ?? zones[0]?.id;
+    for (let k = 1; k < zones.length; k++) {
+      const next = zones[(zones.findIndex((z) => z.id === cur) + k) % zones.length]!.id;
+      try {
+        const setup = battleSetup(this.battleId, { deploy: { ...this.setup.zoneOf, [id]: next } });
+        for (const su of setup.units.filter((x) => x.team === 'player')) {
+          const u = this.state.units.find((x) => x.id === su.id);
+          if (u) { u.pos = { ...su.pos }; u.facing = su.facing; this.placeUnit(u, u.pos); }
+        }
+        this.setup = { ...this.setup, zoneOf: setup.zoneOf };
+        sfx(this, 'ui_click');
+        this.frameDeploy(next);
+        this.refresh();
+        return;
+      } catch { /* that zone is full: try the next one */ }
+    }
+    sfx(this, 'ui_back');
+  }
+
+  /** Pan so a deploy zone (default: where the squad stands) sits in the middle of the space right of the column. */
+  private frameDeploy(zoneId?: string): void {
+    const tiles = zoneId ? this.setup.deployZones?.find((z) => z.id === zoneId)?.tiles ?? [] : this.state.units.filter((u) => u.team === 'player').map((u) => u.pos);
+    if (!tiles.length) return;
+    const ws = tiles.map((p) => this.tc(p.x, p.y, this.drawH(p)));
+    const w = { x: ws.reduce((a, q) => a + q.x, 0) / ws.length, y: ws.reduce((a, q) => a + q.y, 0) / ws.length - 20 };
+    const { w: W, h: H } = screenLp();
+    const left = BattleScene.DEPLOY_COL.x + BattleScene.DEPLOY_COL.w;
+    const to = this.scrollToScreen(w, X((left + W - SAFE_RIGHT) / 2), X((SAFE_TOP + H - 6) / 2));
+    this.tweens.add({ targets: this.cameras.main, scrollX: to.x, scrollY: to.y, duration: 250, ease: 'Sine.easeOut' });
   }
 
   // ---------- map and units ----------
@@ -1371,9 +1479,12 @@ export default class BattleScene extends Phaser.Scene {
       this.time.delayedCall(0, () => { if (this.overlayKind !== 'sheet') { this.rebuildButtons(); this.refresh(); } });
     }
     for (const o of this.overlay) o.destroy();
+    const had = this.overlayKind;
     this.overlay = [];
     this.overlayKind = null;
     this.sheet = null;
+    // Review of #73: the pause menu draws over deploy with deploy hidden; deploy comes back on close.
+    if (had && this.mode.kind === 'deploy') this.redrawDeploy?.();
     this.pauseRows = [];
     this.pauseFocus = 0;
   }
@@ -1381,6 +1492,7 @@ export default class BattleScene extends Phaser.Scene {
   private openOverlay(kind: 'pause' | 'help'): void {
     this.closeOverlay();
     this.overlayKind = kind;
+    for (const o of this.deployUi) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible?.(false);
     const before = new Set(this.children.list);
     const { w: W, h: H } = screenLp();
     const stop = (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => ev.stopPropagation();
@@ -2574,10 +2686,15 @@ export default class BattleScene extends Phaser.Scene {
 
   /** Camera scroll that puts world point w at the safe-area centre. */
   private scrollToSafe(w: Vec): Vec {
-    const c = this.cameras.main;
     const s = this.safeCentre();
+    return this.scrollToScreen(w, s.x, s.y);
+  }
+
+  /** Camera scroll that puts world point w at a screen point given in layout units. */
+  private scrollToScreen(w: Vec, sx: number, sy: number): Vec {
+    const c = this.cameras.main;
     const ls = layoutScale();
-    return { x: w.x - c.width / 2 - (s.x * ls - c.width / 2) / c.zoom, y: w.y - c.height / 2 - (s.y * ls - c.height / 2) / c.zoom };
+    return { x: w.x - c.width / 2 - (sx * ls - c.width / 2) / c.zoom, y: w.y - c.height / 2 - (sy * ls - c.height / 2) / c.zoom };
   }
 
   /**
@@ -2599,7 +2716,16 @@ export default class BattleScene extends Phaser.Scene {
   /** Middle of the drawn map: from the highest tile top to the bottom of the level -1 slabs, at this rotation. */
   private mapMiddle(): Vec { const b = this.mapBounds(); return { x: (b.l + b.r) / 2, y: (b.t + b.b) / 2 }; }
 
+  private boundsCache: { rot: number; b: { l: number; r: number; t: number; b: number } } | null = null;
   private mapBounds(): { l: number; r: number; t: number; b: number } {
+    const rot = this.iso.rot ?? 0;
+    if (!this.swingView && this.boundsCache?.rot === rot) return this.boundsCache.b;
+    const b = this.measureBounds();
+    if (!this.swingView) this.boundsCache = { rot, b };
+    return b;
+  }
+
+  private measureBounds(): { l: number; r: number; t: number; b: number } {
     const { width, height } = this.state.map;
     let t = Infinity, b = -Infinity, l = Infinity, r = -Infinity;
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
@@ -2700,6 +2826,7 @@ export default class BattleScene extends Phaser.Scene {
   private inHud(x: number, y: number): boolean {
     const card = (this.cardFrame as { visible?: boolean } | undefined)?.visible === false ? this.card.at : null;
     const rects = (this.cardShown ? [...this.hudRects, this.targetRect] : this.hudRects).filter((r) => r !== card);
+    if (this.mode.kind === 'deploy' && this.deployRect) rects.push(this.deployRect);
     return rects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
   }
 
@@ -2721,20 +2848,21 @@ export default class BattleScene extends Phaser.Scene {
     return { l: c.scrollX + c.width / 2 - hw, r: c.scrollX + c.width / 2 + hw, t: c.scrollY + c.height / 2 - hh, b: c.scrollY + c.height / 2 + hh };
   }
 
-  /** UX big-maps §1: the view centre stays within the board's screen bounds plus 3 tiles, so the board can't be lost. */
+  /**
+   * UX big-maps §1 (review of #73): the view stays inside the board's screen bounding box plus 3 tiles on each
+   * side; on an axis where the view is bigger than that, the board is centred on that axis instead.
+   */
   private clampCamera(): void {
-    const { width, height } = this.state.map;
-    const pts = [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]].map(([x, y]) => this.tc(x!, y!, 0));
+    const b = this.mapBounds();
     const mx = 3 * this.iso.tileW, my = 3 * this.iso.tileH;
-    const minX = Math.min(...pts.map((p) => p.x)) - mx, maxX = Math.max(...pts.map((p) => p.x)) + mx;
-    const minY = Math.min(...pts.map((p) => p.y)) - my, maxY = Math.max(...pts.map((p) => p.y)) + my;
     const c = this.cameras.main;
     const v = this.worldView();
-    const cx = (v.l + v.r) / 2, cy = (v.t + v.b) / 2;
-    if (cx < minX) c.scrollX += minX - cx;
-    if (cx > maxX) c.scrollX -= cx - maxX;
-    if (cy < minY) c.scrollY += minY - cy;
-    if (cy > maxY) c.scrollY -= cy - maxY;
+    const axis = (lo: number, hi: number, vlo: number, vhi: number): number => {
+      if (vhi - vlo >= hi - lo) return (lo + hi) / 2 - (vlo + vhi) / 2;
+      return vlo < lo ? lo - vlo : vhi > hi ? hi - vhi : 0;
+    };
+    c.scrollX += axis(b.l - mx, b.r + mx, v.l, v.r);
+    c.scrollY += axis(b.t - my, b.b + my, v.t, v.b);
   }
 
   /** Screen point of a world point (camera matrix only updates at render, so by hand). */

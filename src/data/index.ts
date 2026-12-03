@@ -260,6 +260,8 @@ export interface BattleSetup {
   /** Field maps: the deploy zones, and which zone each squad unit started in. */
   deployZones?: { id: string; tiles: Point[] }[];
   zoneOf?: Record<string, string>;
+  /** Field maps: guest unit ids (always fielded, no vow choice). */
+  guests?: string[];
 }
 
 export function millFordSetup(): BattleSetup {
@@ -487,7 +489,7 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
   }));
   const deployZones = f.deployZones.map((z) => ({ id: z.id, tiles: z.tiles.map(pt) }));
   const zoneOf = Object.fromEntries(ids.map((id) => [id, deploy[id] ?? mainId]));
-  return { map, units, groups, objectives, deployZones, zoneOf, ...(f.vowGoals ? { vowGoals: f.vowGoals } : {}) };
+  return { map, units, groups, objectives, deployZones, zoneOf, guests, ...(f.vowGoals ? { vowGoals: f.vowGoals } : {}) };
 }
 
 // ---------- battle picker (UX big-maps §6) ----------
@@ -529,11 +531,11 @@ export function isBattleId(id: string | null | undefined): id is BattleId {
 }
 
 /** The setup for a battle by id. */
-export function battleSetup(id: BattleId): BattleSetup {
+export function battleSetup(id: BattleId, opts: { deploy?: Record<string, string> } = {}): BattleSetup {
   if (id === 'millFord') return millFordSetup();
   if (id in FIELD_MAPS) {
     const k = id as keyof typeof FIELD_MAPS;
-    return fieldSetup(FIELD_MAPS[k], FIELD_SQUAD[k] ? { squad: FIELD_SQUAD[k] } : {});
+    return fieldSetup(FIELD_MAPS[k], { ...(FIELD_SQUAD[k] ? { squad: FIELD_SQUAD[k] } : {}), ...(opts.deploy ? { deploy: opts.deploy } : {}) });
   }
   return sliceSetup(id as SliceBattleId);
 }
