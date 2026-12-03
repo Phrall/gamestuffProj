@@ -30,6 +30,8 @@ const bcUrl = (file: string): string => {
 export const TERRAIN = 'millford64';
 /** Art's height v2 tiles (half steps, ramps, banks, stairs, bridge ramps), placed like millford64 slabs. */
 export const HEIGHTS = 'height64';
+/** Art's field64 (Dec 3): big-map road, forest floor, mill-ruin rubble and weir caps, placed like height64. */
+export const FIELD = 'field64';
 export const UNITS48 = 'units48';
 export const SIGILS = 'sigils26';
 /** Art's ui16 atlas (Dec 1): 16x16 ability, gear, item, status and UI icons, plus 8x8 status minis. */
@@ -50,6 +52,7 @@ export function preloadArt(scene: Phaser.Scene): void {
   scene.load.spritesheet('tileset', url('tileset'), { frameWidth: 32, frameHeight: 32 });
   scene.load.atlas(TERRAIN, bcUrl('millford64.png'), bcUrl('millford64.json'));
   scene.load.atlas(HEIGHTS, bcUrl('height64.png'), bcUrl('height64.json'));
+  scene.load.atlas(FIELD, bcUrl('field64.png'), bcUrl('field64.json'));
   scene.load.atlas(UNITS48, bcUrl('units48.png'), bcUrl('units48.json'));
   scene.load.atlas(SIGILS, bcUrl('sigils26.png'), bcUrl('sigils26.json'));
   scene.load.atlas(UI16, bcUrl('ui16.png'), bcUrl('ui16.json'));

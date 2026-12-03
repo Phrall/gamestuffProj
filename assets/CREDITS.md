@@ -17,7 +17,7 @@ Notes
 - Recoloured or edited versions are our own changes to CC0 art.
 
 
-In the repo: `assets/art/bc/` holds Art's B+C atlases: `millford64` (Yar's tiles, recoloured and extended), `units48` (our own 48x64 units) and `sigils26` (our own vow sigils). `assets/art/tiny-tactics/` holds the files the game uses, copied and recoloured by `tools/art/build_tiny_tactics.py` (the Oathcourt pale grey and gold variants are our edits). `assets/art/pixel-v1/` is Art's own draft art, kept as a fallback. `assets/audio/` is original, made by `tools/audio/generate_audio.py`.
+In the repo: `assets/art/bc/` holds Art's B+C atlases: `millford64` (Yar's tiles, recoloured and extended), `units48` (our own 48x64 units), `sigils26` (our own vow sigils) and `field64` (big-map road, forest floor, rubble and weir: Yar's grass and dirt, CC-BY 3.0, with our own stone, mud and edge shapes). `assets/art/tiny-tactics/` holds the files the game uses, copied and recoloured by `tools/art/build_tiny_tactics.py` (the Oathcourt pale grey and gold variants are our edits). `assets/art/pixel-v1/` is Art's own draft art, kept as a fallback. `assets/audio/` is original, made by `tools/audio/generate_audio.py`.
 
 ## Fonts
 

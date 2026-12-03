@@ -21,7 +21,7 @@ import { mulberry32 } from '../core/rng';
 import { dangerZone, engagedUnits, type Reach } from '../core/threat';
 import { SwingLayer, type SwingHost } from './swing';
 import { isLowSide, swingDepth, swingPoint, type SwingView } from '../render/swing';
-import { HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, guiPanel, hasArt, hudBoxSkin, hudImage, hudPanel, hudPlate, setBoxFrame, setButtonState, UI16, type BoxFrame, type ButtonState } from '../art';
+import { FIELD, HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, guiPanel, hasArt, hudBoxSkin, hudImage, hudPanel, hudPlate, setBoxFrame, setButtonState, UI16, type BoxFrame, type ButtonState } from '../art';
 import { abilitySound, buttonSounds, cycleVolume, initVolume, isAttack, playMusic, sfx, sting, toggleMute, volumeLabel } from '../audio';
 
 type Mode =
@@ -145,17 +145,6 @@ const BANKS: Record<string, Record<string, string>> = {
   millFord: { '0,3': 'S', '1,3': 'S', '8,3': 'S', '9,3': 'S', '0,6': 'N', '1,6': 'N', '8,6': 'N', '9,6': 'N' },
 };
 const LOGICAL: Record<'N' | 'E' | 'S' | 'W', Vec> = { N: { x: 0, y: -1 }, E: { x: 1, y: 0 }, S: { x: 0, y: 1 }, W: { x: -1, y: 0 } };
-
-/** Field-map terrain looks (big-maps): legend terrains that have no tiles of their own yet. */
-const ROAD_TINT = [0xd9c49a, 0xb08a5e] as const;
-function fieldLook(t: Tile | undefined): 'rock' | 'road' | 'trees' | null {
-  if (!t) return null;
-  const terr = t.terrain ?? '';
-  if (t.kind === 'wall' || /ruin|wall|weir/i.test(terr)) return 'rock';
-  if (t.road || /road|bridge/i.test(terr)) return 'road';
-  if (/tree/i.test(terr)) return 'trees';
-  return null;
-}
 
 const MILL_FORD_PROPS: Record<string, string> = {
   '0,0': 'pine_a', '9,9': 'pine_a', '9,0': 'pine_b', '0,1': 'pine_b',
@@ -457,8 +446,8 @@ export default class BattleScene extends Phaser.Scene {
   /** Height v2: px a unit stands below its tile's standing height on that view's shape (Art's feetDy). */
   private feet = new Map<string, number>();
   private heightFrame(name: string): string | undefined { return this.textures.get(HEIGHTS).has(name) ? name : undefined; }
-  private frameFeet(name: string): number {
-    const f = this.textures.get(HEIGHTS).get(name) as Phaser.Textures.Frame & { customData?: { feetDy?: number } };
+  private frameFeet(name: string, atlas = HEIGHTS): number {
+    const f = this.textures.get(atlas).get(name) as Phaser.Textures.Frame & { customData?: { feetDy?: number } };
     return f?.customData?.feetDy ?? 0;
   }
   /** Token height above the tile centre, HP bar included: gray-box token 47 px, 2x sprite 62 px. */
@@ -535,7 +524,7 @@ export default class BattleScene extends Phaser.Scene {
     }
     // Height v2 (Art height64 README, preview_v2.py): pick the shape from the heights and the view.
     const tile = tileAt(this.state.map, { x, y });
-    const look = fieldLook(tile);
+    if (tile && this.setup.deployZones && this.textures.exists(FIELD)) { this.drawFieldTile(x, y, tile, depth); return; }
     const frac = h % 1 !== 0;
     const low = kind === 'boulder' ? 0 : this.sideBits(x, y, (n) => isLowSide(h, n));
     let km = 0;
@@ -549,11 +538,8 @@ export default class BattleScene extends Phaser.Scene {
     for (let lv = -1; lv <= B; lv++) {
       const p = top(lv);
       if (slabWet && lv <= B) { this.terrain(slabWet, p.x, p.y, depth, false, HEIGHTS); continue; }
-      const isTop = !(lv < Math.floor(h) || (shaped && lv === B && !frac));
-      // Field maps (big-maps): walls and ruins draw as rock, roads and bridges as tinted bare ground.
-      const frame = !isTop ? 'ground_plain' : look === 'rock' ? `rock_0${this.variant(x, y, 9)}` : look === 'road' ? 'ground_plain' : `ground_${String(this.variant(x, y, 19)).padStart(2, '0')}`;
-      const img = this.terrain(frame, p.x, p.y, depth);
-      if (isTop && look === 'road') img.setTint(ROAD_TINT[tile?.terrain === 'bridge' ? 1 : 0]!);
+      const frame = lv < Math.floor(h) || (shaped && lv === B && !frac) ? 'ground_plain' : `ground_${String(this.variant(x, y, 19)).padStart(2, '0')}`;
+      this.terrain(frame, p.x, p.y, depth);
     }
     let feet = 0;
     if (shaped) {
@@ -573,8 +559,75 @@ export default class BattleScene extends Phaser.Scene {
     this.feet.set(`${x},${y}`, feet);
     const c = this.tc(x, y, h);
     if (kind === 'boulder') this.props.push(this.terrain(['boulder_a', 'boulder_b', 'boulder_c'][this.variant(x, y, 3)]!, c.x, c.y + 10, depth + 0.5, true).setData('tile', { x, y }).setData('dy', 10));
-    const prop = this.state.map.id === 'millFord' ? MILL_FORD_PROPS[`${x},${y}`] : look === 'trees' ? (['pine_a', 'pine_b'] as const)[this.variant(x, y, 2)] : undefined;
+    const prop = this.state.map.id === 'millFord' ? MILL_FORD_PROPS[`${x},${y}`] : undefined;
     if (prop) this.props.push(this.terrain(prop, c.x, c.y + 12, depth + 0.5, true).setData('tile', { x, y }).setData('dy', 12));
+  }
+
+  /**
+   * Field maps (Art's field64 README, Dec 3): sides come from neighbours. Low side: for an n.5 tile any lower
+   * neighbour, for a whole tile one exactly half a step lower (water and ford count as −1, a bridge as 1, X never).
+   * Wet: a low side onto water or ford. Fringe (road): a side whose neighbour isn't road or bridge.
+   */
+  private drawFieldTile(x: number, y: number, t: Tile, depth: number): void {
+    const map = this.state.map;
+    const top = (lv: number) => { const c = this.tc(x, y, lv); return { x: c.x, y: c.y - this.iso.tileH / 2 }; };
+    const isX = (n: Tile | undefined) => !!n && n.kind === 'wall';
+    const hOf = (n: Tile) => (n.kind === 'water' || n.kind === 'ford' ? -1 : n.bridge ? 1 : n.height);
+    const terr = t.terrain ?? '';
+    // X tiles sit at the height of their highest non-X neighbour.
+    let h = t.height;
+    if (isX(t)) {
+      const ns = Object.values(LOGICAL).map((d) => tileAt(map, { x: x + d.x, y: y + d.y })).filter((n): n is Tile => !!n && !isX(n) && n.kind !== 'water');
+      h = ns.length ? Math.max(...ns.map((n) => n.height)) : 0;
+    }
+    const frac = h % 1 !== 0;
+    const lowTo = (n: Tile | undefined) => !!n && !isX(n) && (frac ? hOf(n) < h : hOf(n) === h - 0.5);
+    const m = this.sideBits(x, y, lowTo);
+    const km = this.sideBits(x, y, (n) => lowTo(n) && (n!.kind === 'water' || n!.kind === 'ford'));
+    const road = !!t.road && !t.bridge;
+    const forest = /tree/i.test(terr);
+    const weir = /weir/i.test(terr);
+    const rubble = isX(t) && /ruin/i.test(terr);
+    const capped = road || forest || weir || rubble;
+    const shaped = capped || frac || m !== 0;
+    const B = frac ? Math.floor(h) : shaped ? h - 1 : h;
+    const wetf = km & 12;
+    const slabWet = wetf ? `slab_wet_${String(wetf).padStart(2, '0')}` : null;
+    for (let lv = -1; lv <= B; lv++) {
+      const p = top(lv);
+      if (weir) { this.terrain('weir_slab', p.x, p.y, depth, false, FIELD); continue; }
+      if (slabWet) { this.terrain(slabWet, p.x, p.y, depth, false, HEIGHTS); continue; }
+      const plain = lv < Math.floor(h) || (shaped && lv === B && !frac);
+      const img = this.terrain(plain ? 'ground_plain' : `ground_${String(this.variant(x, y, 19)).padStart(2, '0')}`, p.x, p.y, depth);
+      // Hollow Road's fort wall: normal ground until the palisade prop arrives; tinted dark so it reads as blocked.
+      if (!plain && isX(t)) img.setTint(0x8a8478);
+    }
+    let feet = 0;
+    if (shaped) {
+      const fam = frac ? 'lo' : 'hi';
+      const mm = String(m).padStart(2, '0');
+      let name: string | undefined, atlas = FIELD;
+      if (road) {
+        const f = this.sideBits(x, y, (n) => !!n && !n.road && !n.bridge);
+        name = `road_${fam}_${mm}_f${String(f).padStart(2, '0')}`;
+        if (!this.textures.get(FIELD).has(name)) name = `road_${fam}_${mm}_f00`;
+      } else if (forest) name = `forest_${fam}_${mm}`;
+      else if (weir) name = 'weir_lo';
+      else if (rubble) name = `rubble_${fam}`;
+      else {
+        atlas = HEIGHTS;
+        name = (km ? this.heightFrame(`${fam}_${mm}_k${String(km).padStart(2, '0')}`) : undefined) ?? this.heightFrame(`${fam}_${mm}`) ?? `${fam}_00`;
+      }
+      if (name && this.textures.get(atlas).has(name)) {
+        const p = top(B + 1);
+        this.terrain(name, p.x, p.y, depth, false, atlas);
+        feet = this.frameFeet(name, atlas);
+      }
+    }
+    this.feet.set(`${x},${y}`, feet);
+    const c = this.tc(x, y, h);
+    if (forest) this.props.push(this.terrain((['pine_a', 'pine_b'] as const)[this.variant(x, y, 2)]!, c.x, c.y + 12, depth + 0.5, true).setData('tile', { x, y }).setData('dy', 12));
+    if (t.kind === 'boulder') this.props.push(this.terrain(['boulder_a', 'boulder_b', 'boulder_c'][this.variant(x, y, 3)]!, c.x, c.y + 10, depth + 0.5, true).setData('tile', { x, y }).setData('dy', 10));
   }
 
   private makeUnitView(u: Unit): UnitView {

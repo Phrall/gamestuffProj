@@ -367,6 +367,7 @@ function fieldTile(code: string, legend: Record<string, FieldLegend>, where: str
     kind, height,
     ...(l.terrain && l.terrain !== kind ? { terrain: l.terrain } : {}),
     ...(l.kind === 'road' ? { road: true } : {}),
+    ...(l.terrain === 'bridge' ? { bridge: true } : {}),
     ...(l.cost && kind === 'ground' ? { cost: l.cost } : {}),
   };
 }
