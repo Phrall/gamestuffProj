@@ -3,6 +3,8 @@
 import raw from './prototype-data.json';
 import slice from './slice-battles.json';
 import gear from './gear.json';
+import greywaterCrossing from './maps/greywaterCrossing.json';
+import hollowRoad from './maps/hollowRoad.json';
 import type { AbilityDef, Facing, GridMap, GroupDef, ObjectiveDef, Point, Prop, Stats, Tile, TileKind, TwistDef, VowId, WakeTrigger } from '../core/types';
 
 export type Rules = typeof raw.rules;
@@ -253,7 +255,12 @@ export interface UnitSetup {
 /** A spawn twist carries the units it brings in. */
 export interface TwistSetup extends TwistDef { units: UnitSetup[] }
 
-export interface BattleSetup { map: GridMap; units: UnitSetup[]; twists?: TwistSetup[]; groups?: GroupDef[]; objectives?: ObjectiveDef[]; vowGoals?: Partial<Record<VowId, number>> }
+export interface BattleSetup {
+  map: GridMap; units: UnitSetup[]; twists?: TwistSetup[]; groups?: GroupDef[]; objectives?: ObjectiveDef[]; vowGoals?: Partial<Record<VowId, number>>;
+  /** Field maps: the deploy zones, and which zone each squad unit started in. */
+  deployZones?: { id: string; tiles: Point[] }[];
+  zoneOf?: Record<string, string>;
+}
 
 export function millFordSetup(): BattleSetup {
   const units: UnitSetup[] = [];
@@ -340,7 +347,8 @@ export interface FieldMap {
   /** Deploy zone per unit id (default: main). */
   deploy?: Record<string, string>;
   /** Units always fielded on this map (e.g. a fifth unit), after the squad and within deployMax. */
-  guests?: string[];
+  /** A class id ("warden"), or a named guest with its own id (Writer, Dec 3): {id: "hale", class: "warden", name: "Hale"}. */
+  guests?: (string | { id: string; class: string; name?: string })[];
   /** Per-map vow goals, e.g. {"loneBlade": 2}. */
   vowGoals?: Partial<Record<VowId, number>>;
 }
@@ -378,7 +386,11 @@ function fieldTrigger(t: Trigger, w: number, h: number): WakeTrigger {
  * A squad unit by id: one of the Mill Ford four in their prototype class, or an oath-class recruit by class id
  * (warden, duelist), all at the squad level.
  */
-function squadUnit(id: string, level: number, pos: Point): UnitSetup {
+function squadUnit(id: string, level: number, pos: Point, guest?: { class: string; name?: string }): UnitSetup {
+  if (guest) {
+    const g = squadUnit(guest.class, level, pos);
+    return { ...g, id, ...(guest.name ? { name: guest.name } : {}) };
+  }
   const p = raw.playerUnits.find((x) => x.id === id);
   if (p) {
     const cls = CLASSES[p.class]!;
@@ -430,7 +442,9 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
   const deploy = { ...f.deploy, ...opts.deploy };
   for (const [id, zone] of Object.entries(deploy)) if (!zones.has(zone)) throw new Error(`${f.name}: unknown deploy zone ${zone} for ${id}`);
   const squad = opts.squad ?? f.squad ?? raw.playerUnits.map((p) => p.id);
-  const guests = f.guests ?? [];
+  const guestDefs = new Map((f.guests ?? []).map((g) => (typeof g === 'string' ? [g, undefined] : [g.id, { class: g.class, name: g.name }])));
+  const guests = [...guestDefs.keys()];
+  const roleOf = (id: string) => deployRole(guestDefs.get(id)?.class ?? id);
   for (const [i, id] of [...squad, ...guests].entries()) if ([...squad, ...guests].indexOf(id) !== i) throw new Error(`${f.name}: unit ${id} is listed twice`);
   for (const id of [...squad, ...guests]) if (!raw.playerUnits.some((p) => p.id === id) && !(id in slice.classes)) throw new Error(`unknown squad unit ${id}`);
   const room = Math.max(0, (f.deployMax ?? Infinity) - guests.length);
@@ -449,14 +463,14 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
       back: (a, b) => depth(b) - depth(a) || off(a) - off(b),
     };
     const rank: DeployRole[] = ['front', 'ranged', 'back'];
-    for (const id of [...members].sort((a, b) => rank.indexOf(deployRole(a)) - rank.indexOf(deployRole(b)))) {
-      const spot = [...free].sort(order[deployRole(id)])[0];
+    for (const id of [...members].sort((a, b) => rank.indexOf(roleOf(a)) - rank.indexOf(roleOf(b)))) {
+      const spot = [...free].sort(order[roleOf(id)])[0];
       if (!spot) throw new Error(`${f.name}: no free tile in deploy zone ${zone} for ${id}`);
       free.splice(free.indexOf(spot), 1);
       spots.set(id, spot);
     }
   }
-  const units: UnitSetup[] = ids.map((id) => squadUnit(id, level, spots.get(id)!));
+  const units: UnitSetup[] = ids.map((id) => squadUnit(id, level, spots.get(id)!, guestDefs.get(id)));
   for (const e of f.enemies) units.push({ ...sliceUnit(e, 'enemy'), ...(e.group ? { group: e.group } : {}) });
   const groups: GroupDef[] = f.groups.map((g) => ({
     id: g.id, awake: g.awake,
@@ -467,5 +481,55 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
     id: o.id, kind: o.kind, tiles: (o.tiles ?? []).map(pt), required: o.required ?? false,
     ...(o.unit ? { unit: o.unit } : {}), ...(o.turns ? { turns: o.turns } : {}), ...(o.anyOf ? { anyOf: o.anyOf } : {}),
   }));
-  return { map, units, groups, objectives, ...(f.vowGoals ? { vowGoals: f.vowGoals } : {}) };
+  const deployZones = f.deployZones.map((z) => ({ id: z.id, tiles: z.tiles.map(pt) }));
+  const zoneOf = Object.fromEntries(ids.map((id) => [id, deploy[id] ?? mainId]));
+  return { map, units, groups, objectives, deployZones, zoneOf, ...(f.vowGoals ? { vowGoals: f.vowGoals } : {}) };
+}
+
+// ---------- battle picker (UX big-maps §6) ----------
+
+/** Game Design's field maps, as shipped in the game. */
+export const FIELD_MAPS = { greywaterCrossing: greywaterCrossing as unknown as FieldMap, hollowRoad: hollowRoad as unknown as FieldMap };
+export type BattleId = 'millFord' | SliceBattleId | keyof typeof FIELD_MAPS;
+
+export interface BattleInfo {
+  id: BattleId;
+  name: string;
+  /** Size tier as the picker shows it, e.g. "Field 16×16". */
+  tier: string;
+  /** Enemy level. */
+  level: number;
+  /** Playable in the game yet (battles 2 and 3 need their civilian and Yield UI first). */
+  playable: boolean;
+}
+
+const tierOf = (w: number) => (w >= 20 ? `Set piece ${w}×${w}` : w >= 16 ? `Field ${w}×${w}` : `Skirmish ${w}×${w}`);
+
+/** Squad per field map: Hollow Road was balanced with the Warden as a fifth (Design, Dec 2). */
+const FIELD_SQUAD: Partial<Record<keyof typeof FIELD_MAPS, string[]>> = { hollowRoad: ['maren', 'tobin', 'calla', 'wren', 'warden'] };
+
+export const BATTLES: BattleInfo[] = [
+  { id: 'millFord', name: raw.map.name, tier: tierOf(raw.map.width), level: Math.max(...raw.enemyUnits.map((e) => e.level)), playable: true },
+  ...(Object.keys(slice.battles) as SliceBattleId[]).map((id) => {
+    const b = slice.battles[id];
+    return { id, name: b.name, tier: tierOf(b.rows[0]!.split(' ').length), level: Math.max(...(b.enemies as SliceUnit[]).map((e) => e.level)), playable: false };
+  }),
+  ...(Object.keys(FIELD_MAPS) as (keyof typeof FIELD_MAPS)[]).map((id) => {
+    const f = FIELD_MAPS[id];
+    return { id, name: f.name, tier: tierOf(f.size[0]!), level: Math.max(...f.enemies.map((e) => e.level)), playable: true };
+  }),
+];
+
+export function isBattleId(id: string | null | undefined): id is BattleId {
+  return !!id && BATTLES.some((b) => b.id === id);
+}
+
+/** The setup for a battle by id. */
+export function battleSetup(id: BattleId): BattleSetup {
+  if (id === 'millFord') return millFordSetup();
+  if (id in FIELD_MAPS) {
+    const k = id as keyof typeof FIELD_MAPS;
+    return fieldSetup(FIELD_MAPS[k], FIELD_SQUAD[k] ? { squad: FIELD_SQUAD[k] } : {});
+  }
+  return sliceSetup(id as SliceBattleId);
 }

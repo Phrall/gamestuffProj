@@ -1,11 +1,21 @@
 // Player-facing text, owned by Writing (src/data/strings/*.json; generator in project files).
 // Lookups are dotted paths, e.g. t('ui.vows.bulwark.summary', { goal: 1, breakRadius: 3 }).
 import en from './strings/millford.en.json';
+import gearBattles from './strings/gearBattles.en.json';
 import { ABILITIES, RULES, VOWS } from './index';
 
 
 type Tree = { [k: string]: string | string[] | Tree | Tree[] };
-const STRINGS = en as unknown as Tree;
+/** Later files fill in keys the Mill Ford file doesn't have (speakers, ui, scenes); Mill Ford wins any clash. */
+function merge(a: Tree, b: Tree): Tree {
+  const out: Tree = { ...b };
+  for (const [k, v] of Object.entries(a)) {
+    const o = out[k];
+    out[k] = v && o && typeof v === 'object' && typeof o === 'object' && !Array.isArray(v) && !Array.isArray(o) ? merge(v as Tree, o as Tree) : v;
+  }
+  return out;
+}
+const STRINGS = merge(en as unknown as Tree, gearBattles as unknown as Tree);
 
 /** The raw value at a dotted path (string, array or subtree), or undefined. */
 export function lookup(path: string): unknown {
@@ -91,6 +101,21 @@ export function moraleParams(tier: string): Params {
 
 /** Display names. */
 export const unitName = (id: string, fallback = id): string => (lookup(`ui.units.${id}.name`) as string | undefined) ?? fallback;
+
+/** A unit's name in a given battle: the map's named leader or guest (Writing, gear-battles strings), else unitName. */
+export function battleUnitName(battle: string, u: { id: string; classId: string | null; name: string }): string {
+  const leader = lookup(`battles.${battle}.leader.${u.id}.name`);
+  if (typeof leader === 'string') return leader;
+  const guests = lookup(`battles.${battle}.guest`) as Record<string, { name: string; classId?: string }> | undefined;
+  const g = guests && Object.values(guests).find((x) => x.classId && x.classId === u.classId && u.id === u.classId);
+  return g?.name ?? unitName(u.id, u.name);
+}
+
+/** An enemy group's display name (wake banner, Next group). */
+export const groupName = (battle: string, id: string): string => (lookup(`battles.${battle}.groups.${id}`) as string | undefined) ?? id.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+
+/** A battle string if Writing has one (objective.plate, objective.picker, ...). */
+export const battleText = (battle: string, path: string): string | undefined => lookup(`battles.${battle}.${path}`) as string | undefined;
 export const unitShort = (id: string, fallback = id): string => (lookup(`ui.units.${id}.shortName`) as string | undefined) ?? fallback;
 export const abilityName = (id: string): string => (lookup(`ui.abilities.${id}.name`) as string | undefined) ?? id;
 export const abilityShort = (id: string): string => (lookup(`ui.abilities.${id}.shortName`) as string | undefined) ?? abilityName(id);

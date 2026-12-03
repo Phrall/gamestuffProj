@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { ABILITIES, CLASSES, RULES, STAT_CLASSES, millFordSetup } from '../data';
+import { ABILITIES, CLASSES, RULES, STAT_CLASSES, battleSetup, isBattleId, type BattleId, type BattleSetup } from '../data';
 import { sheetGear, sheetPouch, sheetStats, sheetStatuses, type SheetStatDelta } from './sheetModel';
+import { saveResult } from '../records';
 import { planTurn } from '../core/ai';
-import { activeUnit, createBattle, endTurn, getUnit, moveUnit, startNextTurn, useAbility, type BattleState } from '../core/battle';
+import { activeUnit, createBattle, endTurn, getUnit, isAsleep, moveUnit, startNextTurn, useAbility, type BattleState } from '../core/battle';
 import { abilityReady, areaTiles, inRange, previewAction, targetTiles } from '../core/combat';
 import { DIRS, FACINGS, facingToward, heightAt, key, samePoint, tileAt } from '../core/grid';
 import { moveTree, occupant, pathTo, reachableTiles } from '../core/pathfinding';
@@ -14,7 +15,7 @@ import type { ActionPreview, BattleEvent, Facing, Point, Tile, Unit, VowId } fro
 import { depthOf, pickTile, screenDir, tileCenter, topDiamond, viewDir, type IsoConfig, type Vec } from '../render/iso';
 import { COLORS, FACTION, FONT, INK, MARK } from './theme';
 import { LP, RESCALE, canvasSize, fitCamera, layoutScale, layoutSize, mapHome, mapZooms, screenLp } from '../view';
-import { abilityName, abilityParams, abilityShort, bark, lookup, moraleParams, scene, t, unitName, unitShort, vowName, vowParams } from '../data/strings';
+import { abilityName, abilityParams, abilityShort, bark, battleUnitName, lookup, moraleParams, scene, t, unitShort, vowName, vowParams } from '../data/strings';
 import { playDialogue } from './dialogue';
 import { mulberry32 } from '../core/rng';
 import { dangerZone, engagedUnits, type Reach } from '../core/threat';
@@ -113,6 +114,10 @@ const text = (scene: Phaser.Scene, x: number, y: number, s: string, size = 14, c
 const BONE_EDGE = 0xede6d3;
 /** Danger zone toggle (UX slice §1): off at launch, then kept for the session, across battles. */
 let dangerOn = false;
+/** UX big-maps §1: edge-scroll, on by default, kept in local settings. */
+const EDGE_KEY = 'oathbound.edgeScroll';
+let edgeScrollOn = (() => { try { return localStorage.getItem(EDGE_KEY) !== 'off'; } catch { return true; } })();
+const EDGE_LP = 12, EDGE_DELAY = 250, EDGE_RAMP = 200, EDGE_SPEED = 360;
 /** The player has moved a unit this session; the move hint stops showing (UX ui-revamp §3). */
 let movedOnce = false;
 /** Camera C test: animated 3D swing between the 4 views (?swing=0 turns it off; ?swingms=N sets its length). */
@@ -140,6 +145,17 @@ const BANKS: Record<string, Record<string, string>> = {
   millFord: { '0,3': 'S', '1,3': 'S', '8,3': 'S', '9,3': 'S', '0,6': 'N', '1,6': 'N', '8,6': 'N', '9,6': 'N' },
 };
 const LOGICAL: Record<'N' | 'E' | 'S' | 'W', Vec> = { N: { x: 0, y: -1 }, E: { x: 1, y: 0 }, S: { x: 0, y: 1 }, W: { x: -1, y: 0 } };
+
+/** Field-map terrain looks (big-maps): legend terrains that have no tiles of their own yet. */
+const ROAD_TINT = [0xd9c49a, 0xb08a5e] as const;
+function fieldLook(t: Tile | undefined): 'rock' | 'road' | 'trees' | null {
+  if (!t) return null;
+  const terr = t.terrain ?? '';
+  if (t.kind === 'wall' || /ruin|wall|weir/i.test(terr)) return 'rock';
+  if (t.road || /road|bridge/i.test(terr)) return 'road';
+  if (/tree/i.test(terr)) return 'trees';
+  return null;
+}
 
 const MILL_FORD_PROPS: Record<string, string> = {
   '0,0': 'pine_a', '9,9': 'pine_a', '9,0': 'pine_b', '0,1': 'pine_b',
@@ -223,12 +239,20 @@ export default class BattleScene extends Phaser.Scene {
 
   constructor() { super('Battle'); }
 
-  create(): void {
-    const seedParam = Number(new URLSearchParams(window.location.search).get('seed'));
+  /** Which battle this is (UX big-maps §6: the picker, or ?battle=<id> for QA). */
+  battleId: BattleId = 'millFord';
+  setup!: BattleSetup;
+
+  create(data?: { battle?: string }): void {
+    const params = new URLSearchParams(window.location.search);
+    const seedParam = Number(params.get('seed'));
     const seed = Number.isInteger(seedParam) && seedParam > 0 ? seedParam : (Date.now() % 1_000_000) + 1;
-    const setup = millFordSetup();
+    const want = data?.battle ?? params.get('battle');
+    this.battleId = isBattleId(want) ? want : 'millFord';
+    const setup = battleSetup(this.battleId);
+    this.setup = setup;
     this.state = createBattle(setup, seed);
-    for (const u of this.state.units) u.name = unitName(u.id, u.name);
+    for (const u of this.state.units) u.name = battleUnitName(this.battleId, u);
     setNumbering(this.state.units);
     // Barks use their own RNG so flavour never shifts combat rolls (replays stay identical).
     this.barkRand = mulberry32(seed ^ 0x5eed);
@@ -340,7 +364,7 @@ export default class BattleScene extends Phaser.Scene {
       this.deployUi = [];
       for (const [id, vow] of Object.entries(this.vowChoice)) if (vow) swearVow(this.state, id, vow);
       this.input.keyboard?.off('keydown-ENTER', begin);
-      console.info('[oathbound] battle start', JSON.stringify({ seed, map: this.state.map.id, vows: this.vowChoice }));
+      console.info('[oathbound] battle start', JSON.stringify({ seed, battle: this.battleId, map: this.state.map.id, vows: this.vowChoice }));
       this.mode = { kind: 'busy' };
       playMusic(this, 'mus_battle_loop');
       // Oath bubbles (Writing): each sworn unit speaks its oath, staggered.
@@ -354,7 +378,7 @@ export default class BattleScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ENTER', begin);
     this.dialogueOn = true;
     this.setBottomHud(false);
-    playDialogue(this, scene('millFord.pre'), () => {
+    playDialogue(this, scene(`${this.battleId}.pre`), () => {
       this.dialogueOn = false;
       this.setBottomHud(true);
       // Next tick, so the key that closed the dialogue doesn't also press Begin.
@@ -510,6 +534,8 @@ export default class BattleScene extends Phaser.Scene {
       return;
     }
     // Height v2 (Art height64 README, preview_v2.py): pick the shape from the heights and the view.
+    const tile = tileAt(this.state.map, { x, y });
+    const look = fieldLook(tile);
     const frac = h % 1 !== 0;
     const low = kind === 'boulder' ? 0 : this.sideBits(x, y, (n) => isLowSide(h, n));
     let km = 0;
@@ -523,8 +549,11 @@ export default class BattleScene extends Phaser.Scene {
     for (let lv = -1; lv <= B; lv++) {
       const p = top(lv);
       if (slabWet && lv <= B) { this.terrain(slabWet, p.x, p.y, depth, false, HEIGHTS); continue; }
-      const frame = lv < Math.floor(h) || (shaped && lv === B && !frac) ? 'ground_plain' : `ground_${String(this.variant(x, y, 19)).padStart(2, '0')}`;
-      this.terrain(frame, p.x, p.y, depth);
+      const isTop = !(lv < Math.floor(h) || (shaped && lv === B && !frac));
+      // Field maps (big-maps): walls and ruins draw as rock, roads and bridges as tinted bare ground.
+      const frame = !isTop ? 'ground_plain' : look === 'rock' ? `rock_0${this.variant(x, y, 9)}` : look === 'road' ? 'ground_plain' : `ground_${String(this.variant(x, y, 19)).padStart(2, '0')}`;
+      const img = this.terrain(frame, p.x, p.y, depth);
+      if (isTop && look === 'road') img.setTint(ROAD_TINT[tile?.terrain === 'bridge' ? 1 : 0]!);
     }
     let feet = 0;
     if (shaped) {
@@ -544,7 +573,7 @@ export default class BattleScene extends Phaser.Scene {
     this.feet.set(`${x},${y}`, feet);
     const c = this.tc(x, y, h);
     if (kind === 'boulder') this.props.push(this.terrain(['boulder_a', 'boulder_b', 'boulder_c'][this.variant(x, y, 3)]!, c.x, c.y + 10, depth + 0.5, true).setData('tile', { x, y }).setData('dy', 10));
-    const prop = this.state.map.id === 'millFord' ? MILL_FORD_PROPS[`${x},${y}`] : undefined;
+    const prop = this.state.map.id === 'millFord' ? MILL_FORD_PROPS[`${x},${y}`] : look === 'trees' ? (['pine_a', 'pine_b'] as const)[this.variant(x, y, 2)] : undefined;
     if (prop) this.props.push(this.terrain(prop, c.x, c.y + 12, depth + 0.5, true).setData('tile', { x, y }).setData('dy', 12));
   }
 
@@ -688,7 +717,8 @@ export default class BattleScene extends Phaser.Scene {
     }
   }
 
-  update(time: number): void {
+  update(time: number, delta: number): void {
+    this.edgeScroll(time, delta);
     const draw = this.targetMark?.getData('draw') as ((c: number) => void) | null;
     if (draw) {
       const f = Math.floor(time / 125) % CURSOR.pulse.length; // ~8 fps
@@ -1310,7 +1340,7 @@ export default class BattleScene extends Phaser.Scene {
     const probe = kind === 'help' ? text(this, 0, 0, left.join('\n'), 14).setLineSpacing(X(3)) : null;
     const listH = probe ? Math.ceil(probe.height / LP) : 0;
     probe?.destroy();
-    const ph = kind === 'help' ? 30 + listH + 22 : 110;
+    const ph = kind === 'help' ? 30 + listH + 22 : 126;
     const px = Math.round(W / 2 - pw / 2), py = Math.round(H / 2 - ph / 2);
     const back = this.add.rectangle(X(px), X(py), X(pw), X(ph), COLORS.panel, 0.98).setOrigin(0).setStrokeStyle(X(1), COLORS.panelEdge).setDepth(2901).setInteractive();
     back.on('pointerdown', stop);
@@ -1325,7 +1355,8 @@ export default class BattleScene extends Phaser.Scene {
       const items: [() => string, () => void][] = [
         [() => 'Resume', () => this.closeOverlay()],
         [() => volumeLabel().replace('♪', 'Music'), () => { cycleVolume(this); }],
-        [() => 'Restart battle', () => { this.closeOverlay(); this.scene.restart(); }],
+        [() => `Edge scroll: ${edgeScrollOn ? 'On' : 'Off'}`, () => { this.setEdgeScroll(!edgeScrollOn); }],
+        [() => 'Restart battle', () => { this.closeOverlay(); this.scene.restart({ battle: this.battleId }); }],
         [() => 'Back to title', () => { this.closeOverlay(); this.scene.start('Menu'); }],
       ];
       const ring = this.add.graphics().setDepth(2904);
@@ -2303,6 +2334,7 @@ export default class BattleScene extends Phaser.Scene {
         const dy = p.y - this.drag.y;
         if (this.drag.moved || Math.hypot(dx, dy) > 6) {
           this.drag.moved = true;
+          this.manualCam = true;
           cam.scrollX -= dx / cam.zoom;
           cam.scrollY -= dy / cam.zoom;
           this.clampCamera();
@@ -2343,7 +2375,7 @@ export default class BattleScene extends Phaser.Scene {
       if (t) { this.hover = t; void this.clickTile(t); }
     });
     this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
-      if (this.onBoard(p)) this.zoomStep(dy > 0 ? -1 : 1, p);
+      if (this.onBoard(p)) { this.manualCam = true; this.zoomStep(dy > 0 ? -1 : 1, p); }
     });
     const kb = this.input.keyboard!;
     // Shift shows a hovered enemy's reach while an ability is armed (UX slice §2).
@@ -2372,14 +2404,15 @@ export default class BattleScene extends Phaser.Scene {
       else if (e.key === 'q' || e.key === 'Q') this.rotateView(-1);
       else if (e.key === 'e' || e.key === 'E') this.rotateView(1);
       else if (e.key === 'r' || e.key === 'R' || e.key === 'Home') this.resetCamera();
-      else if (e.key === '+' || e.key === '=') this.zoomStep(1);
-      else if (e.key === '-' || e.key === '_') this.zoomStep(-1);
+      else if (e.key === '+' || e.key === '=') { this.manualCam = true; this.zoomStep(1); }
+      else if (e.key === '-' || e.key === '_') { this.manualCam = true; this.zoomStep(-1); }
       else if (e.key === 'c' || e.key === 'C') this.centerOnActive();
       else if (e.key === 't' || e.key === 'T') this.toggleDanger();
       else if (e.key === 'Shift' && this.mode.kind === 'target') this.refresh();
       else if (this.mode.kind !== 'facing' && e.key.startsWith('Arrow')) {
         const cam = this.cameras.main;
         const step = (48 * layoutScale()) / cam.zoom;
+        this.manualCam = true;
         if (e.key === 'ArrowLeft') cam.scrollX -= step;
         if (e.key === 'ArrowRight') cam.scrollX += step;
         if (e.key === 'ArrowUp') cam.scrollY -= step;
@@ -2402,6 +2435,37 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   // ---------- camera (#19) ----------
+
+  /** UX big-maps §1: the player panned or zoomed by hand this turn, so auto-follow stays off until the next unit's turn. */
+  private manualCam = false;
+  private edgeSince: number | null = null;
+
+  /** Edge-scroll: pointer within 12 lp of a window edge for 250 ms pans at 360 lp/s (ramping over 200 ms). */
+  private edgeScroll(time: number, delta: number): void {
+    const p = this.input.activePointer;
+    const u = activeUnit(this.state);
+    const off = !edgeScrollOn || !!this.drag || !!this.overlayKind || this.dialogueOn || !!this.swingView
+      || (u?.team === 'enemy' && this.mode.kind !== 'deploy') || !this.input.isOver || (typeof document !== 'undefined' && !document.hasFocus());
+    const s = layoutScale() * LP, lx = p.x / s, ly = p.y / s;
+    const { w: W, h: H } = screenLp();
+    const dx = lx < EDGE_LP ? -1 : lx > W - EDGE_LP ? 1 : 0, dy = ly < EDGE_LP ? -1 : ly > H - EDGE_LP ? 1 : 0;
+    if (off || (!dx && !dy) || this.inHud(lx, ly)) { this.edgeSince = null; return; }
+    this.edgeSince ??= time;
+    const held = time - this.edgeSince - EDGE_DELAY;
+    if (held < 0) return;
+    const cam = this.cameras.main;
+    const v = EDGE_SPEED * Math.min(1, held / EDGE_RAMP) * (delta / 1000) * s / cam.zoom;
+    const n = Math.hypot(dx, dy);
+    cam.scrollX += (dx / n) * v;
+    cam.scrollY += (dy / n) * v;
+    this.manualCam = true;
+    this.clampCamera();
+  }
+
+  private setEdgeScroll(on: boolean): void {
+    edgeScrollOn = on;
+    try { localStorage.setItem(EDGE_KEY, on ? 'on' : 'off'); } catch { /* not kept */ }
+  }
 
   /**
    * The main camera shows the board and can pan, zoom and rotate; a second, fixed camera
@@ -2598,19 +2662,20 @@ export default class BattleScene extends Phaser.Scene {
     return { l: c.scrollX + c.width / 2 - hw, r: c.scrollX + c.width / 2 + hw, t: c.scrollY + c.height / 2 - hh, b: c.scrollY + c.height / 2 + hh };
   }
 
-  /** Keep at least part of the map on screen. */
+  /** UX big-maps §1: the view centre stays within the board's screen bounds plus 3 tiles, so the board can't be lost. */
   private clampCamera(): void {
     const { width, height } = this.state.map;
     const pts = [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]].map(([x, y]) => this.tc(x!, y!, 0));
-    const minX = Math.min(...pts.map((p) => p.x)), maxX = Math.max(...pts.map((p) => p.x));
-    const minY = Math.min(...pts.map((p) => p.y)), maxY = Math.max(...pts.map((p) => p.y));
+    const mx = 3 * this.iso.tileW, my = 3 * this.iso.tileH;
+    const minX = Math.min(...pts.map((p) => p.x)) - mx, maxX = Math.max(...pts.map((p) => p.x)) + mx;
+    const minY = Math.min(...pts.map((p) => p.y)) - my, maxY = Math.max(...pts.map((p) => p.y)) + my;
     const c = this.cameras.main;
     const v = this.worldView();
-    const m = 64;
-    if (v.r < minX + m) c.scrollX += minX + m - v.r;
-    if (v.l > maxX - m) c.scrollX -= v.l - (maxX - m);
-    if (v.b < minY + m) c.scrollY += minY + m - v.b;
-    if (v.t > maxY - m) c.scrollY -= v.t - (maxY - m);
+    const cx = (v.l + v.r) / 2, cy = (v.t + v.b) / 2;
+    if (cx < minX) c.scrollX += minX - cx;
+    if (cx > maxX) c.scrollX -= cx - maxX;
+    if (cy < minY) c.scrollY += minY - cy;
+    if (cy > maxY) c.scrollY -= cy - maxY;
   }
 
   /** Screen point of a world point (camera matrix only updates at render, so by hand). */
@@ -2624,6 +2689,7 @@ export default class BattleScene extends Phaser.Scene {
    * panels. If either body leaves the safe area, pan so both sit in it (clamped to the map).
    */
   private keepClear(): void {
+    if (this.manualCam) return;
     if (this.swingView) { this.atRest(() => this.keepClear()); return; }
     const u = activeUnit(this.state);
     if (!u) return;
@@ -3053,7 +3119,15 @@ export default class BattleScene extends Phaser.Scene {
     if (this.state.winner) return this.finish();
     const u = startNextTurn(this.state);
     if (!u) return this.finish();
+    if (!isAsleep(this.state, u)) this.manualCam = false;
     this.rebuildButtons();
+    // UX big-maps §1: sleeping enemies never move the camera, and their turns pass at once.
+    if (isAsleep(this.state, u)) {
+      this.mode = { kind: 'busy' };
+      endTurn(this.state, u.facing);
+      this.time.delayedCall(0, () => this.nextTurn());
+      return;
+    }
     this.centerOnActive(true);
     if (u.team === 'enemy') {
       this.mode = { kind: 'busy' };
@@ -3125,8 +3199,9 @@ export default class BattleScene extends Phaser.Scene {
   private finish(): void {
     this.refresh();
     sting(this, this.state.winner === 'player' ? 'mus_victory_sting' : 'mus_defeat_sting');
-    console.info('[oathbound] battle end', JSON.stringify({ winner: this.state.winner, turns: this.state.turnNumber, seed: this.state.seed }));
-    this.time.delayedCall(1200, () => this.scene.start('Results', { state: this.state }));
+    console.info('[oathbound] battle end', JSON.stringify({ battle: this.battleId, winner: this.state.winner, turns: this.state.turnNumber, seed: this.state.seed }));
+    saveResult(this.battleId, this.state.winner === 'player', this.state.turnNumber);
+    this.time.delayedCall(1200, () => this.scene.start('Results', { state: this.state, battle: this.battleId }));
   }
 
   // ---------- animation helpers ----------
@@ -3254,7 +3329,7 @@ export default class BattleScene extends Phaser.Scene {
   private describe(e: BattleEvent): string {
     const n = (id: string) => getUnit(this.state, id).name;
     switch (e.type) {
-      case 'turnStart': return `— ${n(e.unitId)}'s turn`;
+      case 'turnStart': return isAsleep(this.state, getUnit(this.state, e.unitId)) ? '' : `— ${n(e.unitId)}'s turn`;
       case 'ability': {
         const parts = e.results.map((r) => `${n(r.unitId)} ${!r.hit ? 'miss' : r.heal ? `+${r.heal}` : r.damage ? `-${r.damage}` : 'ok'}`);
         return `${n(e.unitId)}: ${abilityLabel(e.abilityId)} → ${parts.join(', ')}`;

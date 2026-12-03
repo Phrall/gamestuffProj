@@ -17,6 +17,8 @@ export default class BootScene extends Phaser.Scene {
   create(): void {
     initVolume(this);
     setupArt(this);
-    void loadFonts().then(() => this.scene.start('Menu'));
+    // UX big-maps §6: ?battle=<id> skips the title and goes straight to deploy (for QA).
+    const battle = new URLSearchParams(window.location.search).get('battle');
+    void loadFonts().then(() => (battle ? this.scene.start('Battle', { battle }) : this.scene.start('Menu')));
   }
 }

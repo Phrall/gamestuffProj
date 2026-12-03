@@ -1,0 +1,412 @@
+{
+ "name": "The Hollow Road",
+ "_status": "v1 accepted 2026-12-02 on field-squad6 ce06749 (role auto-deploy), 1000 runs, squad L7: +Warden 77.2% (idle 0.35, 9 rounds), +Duelist 92.7%, Warden+Duelist (Wren benched) 91.5%.",
+ "squadLevel": 7,
+ "size": [
+  20,
+  20
+ ],
+ "legend": {
+  "X": {
+   "kind": "wall",
+   "impassable": true,
+   "terrain": "fortWall"
+  },
+  "R": {
+   "kind": "road",
+   "terrain": "road"
+  },
+  "T": {
+   "kind": "ground",
+   "cost": 2,
+   "terrain": "trees"
+  }
+ },
+ "rows": [
+  "2.5 2.5 2.5 2.5 2.5 2.5 X 3 3 3 3 3 3 X 2.5 2.5 2.5 2.5 2.5 2.5",
+  "2.5 2.5 2.5 2.5 2.5 2.5 X 3 3 3 3 3 3 X 2.5 2.5 2.5 2.5 2.5 2.5",
+  "2.5 T2.5 2.5 2.5 2.5 2.5 X 3 3 3 3 3 3 X 2.5 2.5 2.5 2.5 2.5 2.5",
+  "2.5 2.5 2.5 2.5 T2.5 2.5 X X X R2.5 R2.5 X X X 2.5 2.5 2.5 2.5 T2.5 2.5",
+  "2 2 2 2 2 2 2 2 2 R2 R2 2 2 2 2 2 T2 2 2 2",
+  "2 2 2 T2 2 2 2 2 2 R2 R2 R2 R2 R2 2 2 2 2 2 2",
+  "1.5 1.5 1.5 1.5 1.5 1.5 1.5 1.5 1.5 R1.5 R1.5 R1.5 R1.5 R1.5 R1.5 R1.5 1.5 2.5 2.5 1.5",
+  "1.5 1.5 2 2 2 2 1.5 1.5 1.5 1.5 1.5 1.5 T1.5 1.5 R1.5 R1.5 1.5 2.5 2.5 1.5",
+  "1.5 1.5 2 2.5 2.5 2 1.5 1.5 T1.5 1.5 1.5 1.5 1.5 1.5 R1.5 R1.5 1.5 2.5 2.5 1.5",
+  "1 1 2 2.5 2.5 2 1 1 1 1 1 1 T1 1 R1 R1 1 2.5 2.5 1",
+  "1 1 2 2 2 1.5 1 T1 1 1 1 1 1 1 R1 R1 1 1 1 1",
+  "1 1 1 1 1 1 1 1 1 1 1 R1 R1 R1 R1 R1 1 1 1 1",
+  "0.5 T0.5 0.5 0.5 0.5 0.5 T0.5 0.5 0.5 R0.5 R0.5 R0.5 R0.5 R0.5 R0.5 R0.5 0.5 T0.5 0.5 0.5",
+  "0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 R0.5 R0.5 T0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5",
+  "0.5 0.5 0.5 0.5 0.5 0.5 0.5 T0.5 0.5 R0.5 R0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 T0.5 0.5",
+  "0 0 T0 0 0 0 0 0 0 R0 R0 0 0 0 0 T0 0 0 0 0",
+  "0 0 0 0 T0 0 0 0 0 R0 R0 0 T0 0 0 0 0 0 0 0",
+  "0 T0 0 0 0 0 T0 0 0 R0 R0 0 0 0 0 0 T0 0 0 0",
+  "0 0 0 0 0 0 0 0 0 R0 R0 0 0 T0 0 0 0 0 0 0",
+  "0 0 0 0 0 0 0 0 0 R0 R0 0 0 0 0 0 0 0 0 0"
+ ],
+ "deployZones": [
+  {
+   "id": "main",
+   "tiles": [
+    [
+     7,
+     18
+    ],
+    [
+     8,
+     18
+    ],
+    [
+     9,
+     18
+    ],
+    [
+     10,
+     18
+    ],
+    [
+     11,
+     18
+    ],
+    [
+     12,
+     18
+    ],
+    [
+     7,
+     19
+    ],
+    [
+     8,
+     19
+    ],
+    [
+     9,
+     19
+    ],
+    [
+     10,
+     19
+    ],
+    [
+     11,
+     19
+    ],
+    [
+     12,
+     19
+    ]
+   ]
+  },
+  {
+   "id": "flank",
+   "tiles": [
+    [
+     0,
+     16
+    ],
+    [
+     1,
+     16
+    ],
+    [
+     0,
+     15
+    ]
+   ]
+  }
+ ],
+ "deployMax": 5,
+ "groups": [
+  {
+   "id": "roadAmbush",
+   "wake": {
+    "radius": 6,
+    "onDamage": true
+   }
+  },
+  {
+   "id": "hillSlings",
+   "wake": {
+    "radius": 5,
+    "onDamage": true,
+    "trigger": [
+     {
+      "groupWiped": "roadAmbush"
+     },
+     {
+      "turn": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "gateGuard",
+   "wake": {
+    "radius": 5,
+    "onDamage": true,
+    "trigger": [
+     {
+      "groupWiped": "hillSlings"
+     },
+     {
+      "turn": 9
+     }
+    ]
+   }
+  },
+  {
+   "id": "fort",
+   "wake": {
+    "radius": 4,
+    "onDamage": true,
+    "trigger": [
+     {
+      "groupWiped": "gateGuard"
+     },
+     {
+      "tile": {
+       "rows": [
+        0,
+        3
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "enemies": [
+  {
+   "id": "amb1",
+   "name": "Raider",
+   "statClass": "raider",
+   "level": 7,
+   "pos": [
+    7,
+    13
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "group": "roadAmbush",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "amb2",
+   "name": "Raider",
+   "statClass": "raider",
+   "level": 7,
+   "pos": [
+    12,
+    13
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "group": "roadAmbush",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "amb3",
+   "name": "Raider Slinger",
+   "statClass": "raiderSlinger",
+   "level": 7,
+   "pos": [
+    11,
+    10
+   ],
+   "facing": "S",
+   "abilities": [
+    "sling"
+   ],
+   "group": "roadAmbush",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "hill1",
+   "name": "Raider Slinger",
+   "statClass": "raiderSlinger",
+   "level": 7,
+   "pos": [
+    3,
+    8
+   ],
+   "facing": "S",
+   "abilities": [
+    "sling"
+   ],
+   "group": "hillSlings",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "hill2",
+   "name": "Raider Slinger",
+   "statClass": "raiderSlinger",
+   "level": 7,
+   "pos": [
+    4,
+    9
+   ],
+   "facing": "S",
+   "abilities": [
+    "sling"
+   ],
+   "group": "hillSlings",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "hill3",
+   "name": "Raider",
+   "statClass": "raider",
+   "level": 7,
+   "pos": [
+    5,
+    10
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "group": "hillSlings",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "gate1",
+   "name": "Raider",
+   "statClass": "raider",
+   "level": 7,
+   "pos": [
+    9,
+    5
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "group": "gateGuard",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "gate2",
+   "name": "Raider",
+   "statClass": "raider",
+   "level": 7,
+   "pos": [
+    10,
+    5
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "group": "gateGuard",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "gate3",
+   "name": "Raider Slinger",
+   "statClass": "raiderSlinger",
+   "level": 7,
+   "pos": [
+    17,
+    7
+   ],
+   "facing": "S",
+   "abilities": [
+    "sling"
+   ],
+   "group": "gateGuard",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "brannoc",
+   "name": "Warlord Brannoc",
+   "statClass": "raiderChief",
+   "level": 7,
+   "pos": [
+    9,
+    1
+   ],
+   "facing": "S",
+   "abilities": [
+    "strike",
+    "cleave"
+   ],
+   "group": "fort",
+   "shortName": "Brannoc"
+  },
+  {
+   "id": "fort1",
+   "name": "Raider",
+   "statClass": "raider",
+   "level": 7,
+   "pos": [
+    8,
+    2
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "group": "fort",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "fort2",
+   "name": "Raider Slinger",
+   "statClass": "raiderSlinger",
+   "level": 7,
+   "pos": [
+    11,
+    2
+   ],
+   "facing": "S",
+   "abilities": [
+    "sling"
+   ],
+   "group": "fort",
+   "yieldBelow": 0.25
+  }
+ ],
+ "props": [
+  {
+   "id": "fortGate",
+   "pos": [
+    9,
+    3
+   ],
+   "blocks": "none",
+   "height": 2.5
+  },
+  {
+   "id": "fortGate",
+   "pos": [
+    10,
+    3
+   ],
+   "blocks": "none",
+   "height": 2.5
+  }
+ ],
+ "objectives": [
+  {
+   "id": "breakFort",
+   "kind": "defeat",
+   "unit": "brannoc",
+   "required": true
+  }
+ ],
+ "_designNotes": {
+  "gate": "Spec A4 wanted a gate that opens on round 12; v0 uses wake triggers instead (no door mechanic in the engine).",
+  "names": "Warlord Brannoc (Writer, Dec 3)."
+ }
+}

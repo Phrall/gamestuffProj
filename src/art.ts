@@ -209,9 +209,16 @@ export function unitLook(u: Unit): { body: Body; weapon: Weapon } {
 /** Art's 48x64 unit atlas: frame names are `<who>_<se|ne>_<anim><n>`; sw and nw mirror se and ne. */
 // warden, duelist and pilgrim are the class sprites (Art); a unit uses one when its class id matches.
 // raider, slinger, chief and villager are later slice units: a unit whose id starts with one of these names uses it.
+// Art, Dec 3: a hero in an oath class is <hero>_<class> (maren_warden); anyone else in one is guest_<class>.
 const UNIT48_NAMES = ['maren', 'tobin', 'wren', 'calla', 'captain', 'spearman', 'archer', 'binder', 'warden', 'duelist', 'pilgrim', 'raider', 'slinger', 'chief', 'villager'] as const;
+const HEROES = ['maren', 'tobin', 'wren', 'calla'] as const;
+const OATH_SPRITES = new Set(['maren_warden', 'tobin_warden', 'maren_duelist', 'tobin_duelist', 'wren_duelist', 'calla_pilgrim', 'guest_warden', 'guest_duelist']);
 export function unit48(u: Unit): string {
-  if (u.classId && ['warden', 'duelist', 'pilgrim'].includes(u.classId)) return u.classId;
+  if (u.classId && ['warden', 'duelist', 'pilgrim'].includes(u.classId)) {
+    const hero = HEROES.find((h) => u.id.startsWith(h));
+    const key = hero ? `${hero}_${u.classId}` : `guest_${u.classId}`;
+    return OATH_SPRITES.has(key) ? key : u.classId;
+  }
   if (u.id.startsWith('spear')) return 'spearman';
   if (u.id.startsWith('archer')) return 'archer';
   return UNIT48_NAMES.find((n) => u.id.startsWith(n)) ?? (u.team === 'enemy' ? 'spearman' : 'maren');
