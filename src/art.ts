@@ -219,6 +219,9 @@ export function unit48(u: Unit): string {
     const key = hero ? `${hero}_${u.classId}` : `guest_${u.classId}`;
     return OATH_SPRITES.has(key) ? key : u.classId;
   }
+  // Slice and field-map foes: by stat class (raider, raiderSlinger, raiderChief), whatever their id.
+  const byClass: Record<string, string> = { raider: 'raider', raiderSlinger: 'slinger', raiderChief: 'chief' };
+  if (u.statClass && byClass[u.statClass]) return byClass[u.statClass]!;
   if (u.id.startsWith('spear')) return 'spearman';
   if (u.id.startsWith('archer')) return 'archer';
   return UNIT48_NAMES.find((n) => u.id.startsWith(n)) ?? (u.team === 'enemy' ? 'spearman' : 'maren');

@@ -2327,6 +2327,10 @@ export default class BattleScene extends Phaser.Scene {
 
   private bindInput(): void {
     this.input.mouse?.disableContextMenu();
+    const blur = () => { this.blurred = true; }, focus = () => { this.blurred = false; };
+    this.game.events.on(Phaser.Core.Events.BLUR, blur);
+    this.game.events.on(Phaser.Core.Events.FOCUS, focus);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.game.events.off(Phaser.Core.Events.BLUR, blur); this.game.events.off(Phaser.Core.Events.FOCUS, focus); });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       if (this.drag && p.isDown) {
         const cam = this.cameras.main;
@@ -2439,13 +2443,15 @@ export default class BattleScene extends Phaser.Scene {
   /** UX big-maps §1: the player panned or zoomed by hand this turn, so auto-follow stays off until the next unit's turn. */
   private manualCam = false;
   private edgeSince: number | null = null;
+  /** The window lost focus: no edge-scroll until it's back. */
+  private blurred = false;
 
   /** Edge-scroll: pointer within 12 lp of a window edge for 250 ms pans at 360 lp/s (ramping over 200 ms). */
   private edgeScroll(time: number, delta: number): void {
     const p = this.input.activePointer;
     const u = activeUnit(this.state);
     const off = !edgeScrollOn || !!this.drag || !!this.overlayKind || this.dialogueOn || !!this.swingView
-      || (u?.team === 'enemy' && this.mode.kind !== 'deploy') || !this.input.isOver || (typeof document !== 'undefined' && !document.hasFocus());
+      || (u?.team === 'enemy' && this.mode.kind !== 'deploy') || !this.input.isOver || this.blurred;
     const s = layoutScale() * LP, lx = p.x / s, ly = p.y / s;
     const { w: W, h: H } = screenLp();
     const dx = lx < EDGE_LP ? -1 : lx > W - EDGE_LP ? 1 : 0, dy = ly < EDGE_LP ? -1 : ly > H - EDGE_LP ? 1 : 0;
