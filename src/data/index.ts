@@ -446,7 +446,10 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
   const guests = [...guestDefs.keys()];
   const roleOf = (id: string) => deployRole(guestDefs.get(id)?.class ?? id);
   for (const [i, id] of [...squad, ...guests].entries()) if ([...squad, ...guests].indexOf(id) !== i) throw new Error(`${f.name}: unit ${id} is listed twice`);
-  for (const id of [...squad, ...guests]) if (!raw.playerUnits.some((p) => p.id === id) && !(id in slice.classes)) throw new Error(`unknown squad unit ${id}`);
+  for (const id of [...squad, ...guests]) {
+    const cls = guestDefs.get(id)?.class ?? id;
+    if (!raw.playerUnits.some((p) => p.id === cls) && !(cls in slice.classes)) throw new Error(`unknown squad unit ${id}`);
+  }
   const room = Math.max(0, (f.deployMax ?? Infinity) - guests.length);
   const ids = [...squad.slice(0, room), ...guests];
   // Role-based auto-deploy: within each zone, melee take the front row from the centre out, ranged the front
