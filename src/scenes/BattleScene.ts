@@ -3,6 +3,7 @@ import { ABILITIES, CLASSES, RULES, STAT_CLASSES, battleSetup, isBattleId, type 
 import { sheetGear, sheetPouch, sheetStats, sheetStatuses, type SheetStatDelta } from './sheetModel';
 import { saveResult } from '../records';
 import { afterBattle, applyParty, loadParty, saveParty } from '../party';
+import { pixelFont } from '../fonts';
 import { drawMinimap, minimapIso, type MinimapDot } from './minimap';
 import { objectiveLine } from './battleInfo';
 import { planTurn } from '../core/ai';
@@ -2453,7 +2454,13 @@ export default class BattleScene extends Phaser.Scene {
     if (!a) { for (const o of [c.name, c.cls, c.hpVal, c.stats, c.foot]) o.setText(''); c.portrait.removeAll(true); return; }
     const { x, y, w } = c.at;
     this.portrait(c.portrait, a, x + 6, y + 4, 30);
+    // UX on #75: a long name drops to the body face, then is cut, to stay left of the S button.
+    const room = X(w - 42 - 38);
+    const face = (size: number) => { const f = pixelFont(size); c.name.setFontFamily(f.fontFamily).setFontSize(f.fontSize); };
+    face(32);
     c.name.setText(a.name).setColor(a.team === 'player' ? BONE : '#e0876a');
+    if (c.name.width > room) face(14);
+    for (let cut = a.name; c.name.width > room && cut.length > 3;) { cut = cut.slice(0, -1); c.name.setText(`${cut.trimEnd()}…`); }
     c.cls.setText(a.team === 'player' ? this.className(a) : `Enemy · ${this.className(a)}`);
     c.hpVal.setText(`${a.hp}/${a.base.hp}`);
     const bx = x + 22, bw = w - 22 - 6 - c.hpVal.width / LP - 4;
@@ -3909,7 +3916,7 @@ export default class BattleScene extends Phaser.Scene {
    * player is choosing or resolving a target, barks wait and play once the action has resolved.
    */
   private say(unitId: string, line: string, ms = 1800): void {
-    if (this.mode.kind === 'target' || this.resolving) { this.heldBarks.push({ unitId, line, ms }); return; }
+    if (this.holdBarks()) { this.heldBarks.push({ unitId, line, ms }); return; }
     const u = this.state.units.find((x) => x.id === unitId);
     if (!u || u.status === 'lost') return;
     this.bubbles.get(unitId)?.destroy();
@@ -3924,9 +3931,20 @@ export default class BattleScene extends Phaser.Scene {
   private heldBarks: { unitId: string; line: string; ms: number }[] = [];
   private resolving = false;
 
-  /** Play barks held during targeting, staggered, once the action has resolved. */
+  /** UX on #75: barks wait while the player picks a target or a move tile, and while the action resolves. */
+  private holdBarks(): boolean {
+    const u = activeUnit(this.state);
+    return this.mode.kind === 'target' || this.resolving || (this.mode.kind === 'move' && !!this.hover && u?.team === 'player');
+  }
+
+  /** Play barks held during targeting, staggered, once the action has resolved. A bubble already up goes back in the queue. */
   private flushBarks(): void {
-    if (!this.heldBarks.length || this.mode.kind === 'target' || this.resolving) return;
+    if (this.holdBarks()) {
+      for (const [id, b] of this.bubbles) { this.heldBarks.push({ unitId: id, line: b.text, ms: 1400 }); this.tweens.killTweensOf(b); b.destroy(); }
+      this.bubbles.clear();
+      return;
+    }
+    if (!this.heldBarks.length) return;
     const held = this.heldBarks.splice(0);
     held.forEach((h, i) => this.time.delayedCall(i * 600, () => this.say(h.unitId, h.line, h.ms)));
   }
