@@ -19,6 +19,16 @@ Notes
 
 In the repo: `assets/art/bc/` holds Art's B+C atlases: `millford64` (Yar's tiles, recoloured and extended), `units48` (our own 48x64 units), `sigils26` (our own vow sigils) and `field64` (big-map road, forest floor, rubble and weir: Yar's grass and dirt, CC-BY 3.0, with our own stone, mud and edge shapes). `assets/art/tiny-tactics/` holds the files the game uses, copied and recoloured by `tools/art/build_tiny_tactics.py` (the Oathcourt pale grey and gold variants are our edits). `assets/art/pixel-v1/` is Art's own draft art, kept as a fallback. `assets/audio/` is original, made by `tools/audio/generate_audio.py`.
 
+## Music
+
+| Track | Used for | Source | Author | License |
+|---|---|---|---|---|
+| "Medieval Melancholy" | Title theme (`assets/audio/music/mus_title.ogg/.mp3`), loudness-matched to our camp loop and re-encoded from the author's WAV | https://fatalexit.itch.io/medieval-melancholy-free-royalty-free-music-epic-fantasy-music | Fatal Exit (soundcloud.com/fatalexit) | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
+
+- **Required credit (CC BY 4.0)**, shown on the title screen: Title music: "Medieval Melancholy" by Fatal Exit (soundcloud.com/fatalexit), CC BY 4.0. The author also asks (outside the license) for a link to their itch.io and SoundCloud pages in the game's store description.
+- The itch page states no generative AI was used. Downloaded 2026-12-04; licence read from the page's licence field and description.
+- All other music and sound effects are original, made by `tools/audio/generate_audio.py`.
+
 ## Fonts
 
 - **Tiny5** by Stefan Schmidt, SIL Open Font License 1.1 (via `@fontsource/tiny5`). Body and stat text at 8 px.

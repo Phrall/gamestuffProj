@@ -53,9 +53,11 @@ export default class MenuScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-M', () => { toggleMute(this); vol.setText(`M: sound ${volumeLabel()}`); });
     // CC-BY 3.0 needs the credit on screen with the license link (Art, assets/CREDITS.md).
     this.add.text(width / 2, height - 30, 'Terrain tiles: "Isometric 64x64 Outside Tileset" by Yar (opengameart.org), CC BY 3.0. Modified: water recoloured, foam and edge pieces added.', { fontFamily: FONT, fontSize: '11px', color: '#9ca3af', align: 'center', wordWrap: { width: width - 32 } }).setOrigin(0.5, 1);
+    // CC BY 4.0 needs the music credit on screen too (Audio, assets/CREDITS.md).
+    this.add.text(width / 2, height - 46, 'Title music: "Medieval Melancholy" by Fatal Exit (soundcloud.com/fatalexit), CC BY 4.0: https://creativecommons.org/licenses/by/4.0/', { fontFamily: FONT, fontSize: '11px', color: '#9ca3af', align: 'center', wordWrap: { width: width - 32 } }).setOrigin(0.5, 1);
     this.add.text(width / 2, height - 14, 'https://creativecommons.org/licenses/by/3.0/', { fontFamily: FONT, fontSize: '11px', color: '#9ca3af' }).setOrigin(0.5, 1);
     // Browsers keep audio locked until the first click or key; Phaser unlocks on it and the music starts then.
-    playMusic(this, 'mus_camp_loop');
+    playMusic(this, 'mus_title');
     const start = () => { if (this.busy()) return; sfx(this, 'ui_click'); this.scene.start('Battle', { battle: 'millFord' }); };
     this.input.keyboard?.on('keydown-SPACE', start);
     this.input.on('pointerdown', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => { if (!over.length && !this.panel) start(); });
