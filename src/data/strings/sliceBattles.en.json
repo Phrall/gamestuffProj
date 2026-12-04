@@ -1,0 +1,659 @@
+{
+  "_source": "Writing, slice-strings.json v0.10: Battles 2 and 3 (scenes, speakers, barks, Mercy, villagers, Yield, objective plate, Reckoning, twist and Smoked lines). Abilities are in sliceAbilities.en.json; camp, shop, save and jobs wait for their screens.",
+  "speakers": {
+    "narrator": "",
+    "maren": "Maren",
+    "tobin": "Tobin",
+    "wren": "Wren",
+    "calla": "Calla",
+    "dunmore": "Dunmore",
+    "selka": "Selka",
+    "yielder": "Raider"
+  },
+  "scenes": {
+    "ashfordGreen.pre": [
+      {
+        "id": "A1_B02_PRE_001",
+        "speaker": "narrator",
+        "text": "Ashford, the evening after Mill Ford. The carts are home, and the miller is counting out Crowns."
+      },
+      {
+        "id": "A1_B02_PRE_002",
+        "speaker": "tobin",
+        "text": "This is it. The green, the mill, the well that tastes of pennies. Home."
+      },
+      {
+        "id": "A1_B02_PRE_003",
+        "speaker": "maren",
+        "text": "It's a nice green. Where's the rest of our pay?"
+      },
+      {
+        "id": "A1_B02_PRE_004",
+        "speaker": "wren",
+        "text": "Smoke. East road. Riders."
+      },
+      {
+        "id": "A1_B02_PRE_005",
+        "speaker": "narrator",
+        "text": "Raiders crash through the hedgerow, torches high. Villagers scatter across the green."
+      },
+      {
+        "id": "A1_B02_PRE_006",
+        "speaker": "dunmore",
+        "text": "The Court's already taken half of everything here. We'll have the other half!"
+      },
+      {
+        "id": "A1_B02_PRE_007",
+        "speaker": "calla",
+        "text": "They're going for the houses. People are still inside."
+      },
+      {
+        "id": "A1_B02_PRE_008",
+        "speaker": "tobin",
+        "text": "That's Old Ma Fenn's house. Maren, that's..."
+      },
+      {
+        "id": "A1_B02_PRE_009",
+        "speaker": "maren",
+        "text": "Get the villagers clear of the green. Then we deal with him."
+      },
+      {
+        "id": "A1_B02_PRE_010",
+        "speaker": "tobin",
+        "text": "Right. Clear, then deal. Anyway, hurry!"
+      }
+    ],
+    "ashfordGreen.post.win": [
+      {
+        "id": "A1_B02_WIN_001",
+        "speaker": "narrator",
+        "text": "The last raider bolts into the dark. Behind the mill, Ashford's people come out one by one."
+      },
+      {
+        "id": "A1_B02_WIN_002",
+        "speaker": "calla",
+        "text": "Burns, bruises, one broken wrist. Nobody lost. That's a good night."
+      },
+      {
+        "id": "A1_B02_WIN_003",
+        "speaker": "tobin",
+        "text": "They came for my village. My actual village."
+      },
+      {
+        "id": "A1_B02_WIN_004",
+        "speaker": "wren",
+        "text": "They'll come back."
+      },
+      {
+        "id": "A1_B02_WIN_005",
+        "speaker": "maren",
+        "text": "Then Ashford needs a fence and a lookout. Not us."
+      },
+      {
+        "id": "A1_B02_WIN_006",
+        "speaker": "narrator",
+        "text": "The miller presses the rest of the Crowns into Maren's hand and asks the company to stay."
+      },
+      {
+        "id": "A1_B02_WIN_007",
+        "speaker": "maren",
+        "text": "One night. We leave at first light."
+      }
+    ],
+    "ashfordGreen.post.loss": [
+      {
+        "id": "A1_B02_LOSS_001",
+        "speaker": "maren",
+        "text": "Pull back to the mill! Bar the door!"
+      },
+      {
+        "id": "A1_B02_LOSS_002",
+        "speaker": "dunmore",
+        "text": "Keep your village, boy. We'll keep everything in it."
+      },
+      {
+        "id": "A1_B02_LOSS_003",
+        "speaker": "narrator",
+        "text": "The raiders ride off with the grain and half the sheep. Ashford's green is trampled black."
+      },
+      {
+        "id": "A1_B02_LOSS_004",
+        "speaker": "tobin",
+        "text": "I said I'd look after them. Not out loud. But I said it."
+      },
+      {
+        "id": "A1_B02_LOSS_005",
+        "speaker": "calla",
+        "text": "Then we go after them. Grain carts are slow."
+      }
+    ],
+    "saltmarshChapel.pre": [
+      {
+        "id": "A1_B03_PRE_001",
+        "speaker": "narrator",
+        "text": "Saltmarsh Chapel, three days east. The Quiet Sisters keep a door here that is never locked."
+      },
+      {
+        "id": "A1_B03_PRE_002",
+        "speaker": "calla",
+        "text": "I took my oath in this chapel. I'd like you all to wipe your boots."
+      },
+      {
+        "id": "A1_B03_PRE_003",
+        "speaker": "tobin",
+        "text": "What did you swear, exactly? If you don't mind. You can mind."
+      },
+      {
+        "id": "A1_B03_PRE_004",
+        "speaker": "calla",
+        "text": "That I'd leave one door open. Even for people who don't deserve it."
+      },
+      {
+        "id": "A1_B03_PRE_005",
+        "speaker": "wren",
+        "text": "Boots on the causeway. Slings."
+      },
+      {
+        "id": "A1_B03_PRE_006",
+        "speaker": "narrator",
+        "text": "Raiders pour off the marsh road. Inside, refugees huddle around the altar."
+      },
+      {
+        "id": "A1_B03_PRE_007",
+        "speaker": "selka",
+        "text": "Sisters! Open up, or we open it for you. We hear you're hiding Court debtors."
+      },
+      {
+        "id": "A1_B03_PRE_008",
+        "speaker": "maren",
+        "text": "Calla. Your door, your call."
+      },
+      {
+        "id": "A1_B03_PRE_009",
+        "speaker": "calla",
+        "text": "We hold the door. And if any of them asks for mercy, they get it. Whatever I'd rather do."
+      }
+    ],
+    "saltmarshChapel.yield": [
+      {
+        "id": "A1_B03_YLD_001",
+        "speaker": "yielder",
+        "text": "Wait! Wait, I'm done, I yield! Please!"
+      },
+      {
+        "id": "A1_B03_YLD_002",
+        "speaker": "calla",
+        "text": "Then run. Run, before I change my mind."
+      }
+    ],
+    "saltmarshChapel.post.win": [
+      {
+        "id": "A1_B03_WIN_001",
+        "speaker": "narrator",
+        "text": "The raiders scatter into the reeds. The chapel door is scorched, but it held."
+      },
+      {
+        "id": "A1_B03_WIN_002",
+        "speaker": "calla",
+        "text": "Everyone inside is breathing. Good."
+      },
+      {
+        "id": "A1_B03_WIN_003",
+        "speaker": "maren",
+        "text": "Who sends raiders after a chapel? There's nothing here worth stealing."
+      },
+      {
+        "id": "A1_B03_WIN_004",
+        "speaker": "wren",
+        "text": "Their chief had this."
+      },
+      {
+        "id": "A1_B03_WIN_005",
+        "speaker": "narrator",
+        "text": "Wren holds up a scrap of undyed wool, stamped with a red handprint."
+      },
+      {
+        "id": "A1_B03_WIN_006",
+        "speaker": "calla",
+        "text": "The Open Hand. They say they fight for people like the ones in there."
+      },
+      {
+        "id": "A1_B03_WIN_007",
+        "speaker": "maren",
+        "text": "People say a lot of things. Calla, the Sisters want you to stay."
+      },
+      {
+        "id": "A1_B03_WIN_008",
+        "speaker": "calla",
+        "text": "I'll stay with the company. Until the debt's paid."
+      },
+      {
+        "id": "A1_B03_WIN_009",
+        "speaker": "maren",
+        "text": "What debt?"
+      },
+      {
+        "id": "A1_B03_WIN_010",
+        "speaker": "calla",
+        "text": "Mine."
+      }
+    ],
+    "saltmarshChapel.post.loss": [
+      {
+        "id": "A1_B03_LOSS_001",
+        "speaker": "maren",
+        "text": "Back! Into the reeds!"
+      },
+      {
+        "id": "A1_B03_LOSS_002",
+        "speaker": "selka",
+        "text": "Keep your door open, Sister. We'll walk right in."
+      },
+      {
+        "id": "A1_B03_LOSS_003",
+        "speaker": "narrator",
+        "text": "Smoke rises from Saltmarsh Chapel as the company falls back across the causeway."
+      },
+      {
+        "id": "A1_B03_LOSS_004",
+        "speaker": "calla",
+        "text": "They're still in there. Maren, they're still in there."
+      },
+      {
+        "id": "A1_B03_LOSS_005",
+        "speaker": "maren",
+        "text": "Then we go back. Now, while they're busy looting."
+      }
+    ]
+  },
+  "barks": {
+    "raider": {
+      "attack": [
+        "Hand it over!",
+        "Easy pickings!",
+        "Hatchet says hello!"
+      ],
+      "hit": [
+        "Ugh!",
+        "Lucky!",
+        "That's blood!"
+      ],
+      "downed": [
+        "Not worth it...",
+        "Should've stayed home...",
+        "Run... run..."
+      ],
+      "kill": [
+        "Ha! Next!",
+        "That one's done.",
+        "Who's next?"
+      ],
+      "yield": [
+        "I yield! I yield!",
+        "Don't! I'm done!",
+        "Let me go, please!"
+      ],
+      "flee": [
+        "I'm gone!",
+        "Never again!",
+        "You never saw me!"
+      ]
+    },
+    "raiderSlinger": {
+      "attack": [
+        "Catch!",
+        "Duck, why don't you.",
+        "Stone's away!"
+      ],
+      "hit": [
+        "Ow, my arm!",
+        "Hey!",
+        "Rotten luck."
+      ],
+      "downed": [
+        "Should've stayed back...",
+        "Out of stones...",
+        "Ugh..."
+      ],
+      "kill": [
+        "Down you go!",
+        "Right on the head.",
+        "Got one!"
+      ],
+      "yield": [
+        "Mercy! I've no stones left!",
+        "I yield, I yield!",
+        "Don't, I'm done!"
+      ],
+      "flee": [
+        "Out of here!",
+        "Not my fight!",
+        "Bye, then!"
+      ]
+    },
+    "dunmore": {
+      "attack": [
+        "Take what you can carry!",
+        "Out of my way!",
+        "Mine now!"
+      ],
+      "hit": [
+        "You'll pay for that.",
+        "Is that it?",
+        "Gah!"
+      ],
+      "downed": [
+        "Take the grain... and go...",
+        "Curse this village...",
+        "Not... here..."
+      ],
+      "kill": [
+        "Who's next?",
+        "Stay down!",
+        "That's how it's done!"
+      ]
+    },
+    "selka": {
+      "attack": [
+        "Open the door, Sister.",
+        "Hold still, love.",
+        "Nothing personal."
+      ],
+      "hit": [
+        "Oh, you'll regret that.",
+        "Cheeky.",
+        "Just a scratch."
+      ],
+      "downed": [
+        "Not paid enough for this...",
+        "He said it'd be easy...",
+        "Curse the marsh..."
+      ],
+      "kill": [
+        "Next.",
+        "Lights out.",
+        "Who else wants a turn?"
+      ],
+      "wave": [
+        "Hear that? My cousins.",
+        "Plenty more where we came from.",
+        "Now it's a party."
+      ]
+    },
+    "villager": {
+      "hit": [
+        "Help!",
+        "They're on me!",
+        "Please!"
+      ],
+      "downed": [
+        "Someone... help...",
+        "Ah!",
+        "No..."
+      ],
+      "escape": [
+        "Thank you!",
+        "Bless you, all of you!",
+        "I'm out, I'm out!"
+      ]
+    },
+    "maren": {
+      "spare": [
+        "Let him go.",
+        "Walk away. Keep walking.",
+        "Not worth it. Go."
+      ],
+      "wave": [
+        "More coming. South edge. Move!",
+        "Horns. Watch the south.",
+        "Reinforcements. Tighten up."
+      ],
+      "finalWordYield": [
+        "It asked. I answered."
+      ]
+    },
+    "tobin": {
+      "spare": [
+        "Go on, run!",
+        "Get out of here!",
+        "Go home. Seriously."
+      ],
+      "wave": [
+        "Horns? Why is it always horns?",
+        "More of them? Seriously?",
+        "South! They're coming from the south!"
+      ],
+      "finalWordYield": [
+        "It said please. I heard it."
+      ]
+    },
+    "wren": {
+      "spare": [
+        "Run.",
+        "Go.",
+        "Keep running."
+      ],
+      "wave": [
+        "Horns. South. Two.",
+        "Second wave.",
+        "Watch the reeds."
+      ],
+      "finalWordYield": [
+        "Done. Don't look at me."
+      ]
+    },
+    "calla": {
+      "spare": [
+        "Go. Quickly.",
+        "Run, and don't come back.",
+        "Go home to someone."
+      ],
+      "wave": [
+        "More of them. Keep the door shut.",
+        "Hold together. Here they come.",
+        "Breathe. Then turn south."
+      ],
+      "finalWordYield": [
+        "I swore I'd let them go."
+      ]
+    }
+  },
+  "vows": {
+    "mercy": {
+      "oath": {
+        "maren": "One door stays open. I'll see to it.",
+        "tobin": "If they give up, I let them go. That's just fair.",
+        "wren": "If they run, I let them.",
+        "calla": "I will leave one door open."
+      },
+      "reaction": {
+        "maren": {
+          "held": "One let go. Keep it that way.",
+          "kept": "Let one walk. Hope he stays walking.",
+          "broken": "Should've let him go. Hells.",
+          "lapsed": "Nobody quit on us. Stubborn lot.",
+          "lost": "I went down. Next time I stay up."
+        },
+        "tobin": {
+          "held": "He's away! Nobody touch the next one.",
+          "kept": "He ran and I let him. Felt good, actually.",
+          "broken": "He'd given up. Why did I do that?",
+          "lapsed": "No one gave up. Is that good or bad?",
+          "lost": "I'm all right. Mostly. Did I miss the end?"
+        },
+        "wren": {
+          "held": "One gone. Good.",
+          "kept": "Let him run. Fair.",
+          "broken": "Shouldn't have loosed.",
+          "lapsed": "None ran.",
+          "lost": "Went down. Won't again."
+        },
+        "calla": {
+          "held": "One door open. Keep it open.",
+          "kept": "One door open. It held.",
+          "broken": "He yielded. And I didn't care.",
+          "lapsed": "No one asked. I was ready.",
+          "lost": "Someone had to carry the healer. That stings."
+        }
+      }
+    }
+  },
+  "ui": {
+    "vows": {
+      "mercy": {
+        "name": "Mercy",
+        "summary": "Spare {goal} yielding foe: let it escape, or leave it standing at battle end.",
+        "whileSworn": "+{res} Resistance. Raiders at {yieldPct}% HP or less yield and flee to the edge. Let them go.",
+        "kept": "At battle end: +{resolve} Resolve toward {oathClass}, +{morale} morale.",
+        "breaks": "Breaks if you damage a yielding foe, even after a spare.",
+        "broken": "Surge: +{surgeAtk} Atk, yielders are fair game. +{shadow} Shadow, {moraleBroken} morale.",
+        "progress": "{n}/{goal} spared"
+      }
+    },
+    "yield": {
+      "status": "Yielding",
+      "tooltip": "Yielding: won't attack, and flees to the map edge. Attacking it breaks Mercy.",
+      "previewWarning": "Breaks vow: Mercy. {unit} is sworn to spare yielding foes.",
+      "note": "Yielding. It won't attack and flees to the edge.",
+      "bannerYield": "Foe yields",
+      "bannerEscape": "Foe escaped",
+      "effect": "No attacks · flees to the edge",
+      "duration": "until it flees",
+      "targetLine": "Spared if it escapes or is left standing"
+    },
+    "villagers": {
+      "saved": "Villagers saved: {n}/{max}",
+      "bannerEscape": "Villager escaped",
+      "bannerFell": "Villager fell",
+      "attackWarning": "Villager · they're on your side",
+      "names": [
+        "Ma Fenn",
+        "Tam",
+        "Bess",
+        "Cobb"
+      ],
+      "reckoningEscaped": "{name} escaped · +{morale} morale · +{crowns} Crowns",
+      "reckoningFell": "{name} fell",
+      "escapeEdge": "Escape"
+    },
+    "objectivePlate": {
+      "ashfordGreen": "Defeat all raiders · Escaped {n} / {max}",
+      "ashfordGreenLost": " · {n} lost",
+      "saltmarshWave": "Rout the raiders · Wave 2: turn {turn}",
+      "saltmarshWaveNext": "Rout the raiders · Wave 2 next turn",
+      "saltmarshAfter": "Defeat or rout all raiders",
+      "tooltipNote": "Hover shows ui.objective.<battle>, the full rule."
+    },
+    "objective": {
+      "ashfordGreen": "Defeat the raiders. Each villager who escapes south: +{morale} morale, +{crowns} Crowns.",
+      "saltmarshChapel": "Hold the chapel. Defeat every raider, or let them flee."
+    },
+    "units": {
+      "raider": {
+        "name": "Raider",
+        "shortName": "Raider"
+      },
+      "raiderSlinger": {
+        "name": "Raider Slinger",
+        "shortName": "Slinger"
+      },
+      "raiderChief": {
+        "name": "Raider Chief",
+        "shortName": "Chief"
+      },
+      "dunmore": {
+        "name": "Dunmore",
+        "shortName": "Dunmore"
+      },
+      "selka": {
+        "name": "Selka",
+        "shortName": "Selka"
+      },
+      "villager": {
+        "name": "Villager",
+        "shortName": "Villager"
+      }
+    },
+    "reckoning": {
+      "detail": {
+        "mercy": {
+          "kept": "Spared {n} yielding foe",
+          "broken": "Damaged a yielding foe",
+          "lapsed": "Battle ended at {n} / {goal} · no foe spared"
+        }
+      },
+      "spared": "Spared",
+      "foes": "Spared {spared} · Routed {routed} · Defeated {defeated}",
+      "crownsSources": "Purse {purse} · Escapes {escapes} · Vow bonus {vowBonus}",
+      "why": {
+        "mercy": {
+          "keptEscaped": "{unit} let a yielding raider go",
+          "keptStanding": "{unit} left a yielding raider standing",
+          "broken": "{unit} struck a yielding raider",
+          "brokenArea": "{unit}'s {ability} caught a yielding raider",
+          "lapsed": "No yielding raider got away",
+          "finalWord": "{unit} spoke the Final Word to a yielding raider"
+        }
+      }
+    },
+    "battle": {
+      "twist": {
+        "chipLabel": "Wave 2",
+        "saltmarshWave2": {
+          "hover": "{n} Raiders arrive at the south edge",
+          "warn": "Next turn: horns from the marsh",
+          "fire": "Raiders arrive"
+        }
+      },
+      "wait": {
+        "smoked": "Smoked: no bonus CT this time"
+      },
+      "terrain": {
+        "ground": {
+          "name": "Ground",
+          "rule": "Open ground"
+        },
+        "ford": {
+          "name": "Ford",
+          "rule": "Ford: costs 2 Move to cross"
+        },
+        "water": {
+          "name": "Water",
+          "rule": "Water: can't enter; attacks cross it"
+        },
+        "boulder": {
+          "name": "Boulder",
+          "rule": "Boulder: can't enter"
+        },
+        "fence": {
+          "name": "Fence",
+          "rule": "Fence: can't enter or climb"
+        },
+        "cottageWall": {
+          "name": "Cottage wall",
+          "rule": "Wall: can't enter"
+        },
+        "wellRim": {
+          "name": "Well rim",
+          "rule": "Well rim: stone, walkable"
+        },
+        "marsh": {
+          "name": "Marsh",
+          "rule": "Marsh: costs 2 Move"
+        },
+        "chapelWall": {
+          "name": "Chapel wall",
+          "rule": "Wall: can't enter"
+        },
+        "chapelDoor": {
+          "name": "Chapel door",
+          "rule": "Doorway: walkable"
+        },
+        "bellStairs": {
+          "name": "Bell tower stairs",
+          "rule": "Stairs: climb to the bell tower"
+        }
+      }
+    }
+  }
+}

@@ -233,6 +233,8 @@ export interface VictimPreview {
   revives: boolean;
   /** Shove: where the target ends up, if it moves. */
   pushedTo?: Point;
+  /** Shove into something: the bonus damage (already in `damage`) and what stopped it (fence, wall, unit, edge, cliff). */
+  blocked?: { bonus: number; by: string };
   /** A trait keeps the target standing (Hard to Kill: "survives at 1"). */
   survives?: string;
 }

@@ -6,14 +6,14 @@ import { deployLine, objectiveLine } from '../src/scenes/battleInfo';
 import { minimapColor, minimapIso, minimapPick } from '../src/scenes/minimap';
 import { tileCenter } from '../src/render/iso';
 
-/** UX big-maps §6: the picker lists every battle; the field maps are playable. */
+/** UX big-maps §6: the picker lists every battle; all five are playable. */
 describe('battle picker', () => {
   it('every battle builds, and the field maps start with sleeping groups', () => {
     for (const b of BATTLES) {
       const s = createBattle(battleSetup(b.id), 1);
       expect(s.units.length, b.id).toBeGreaterThan(4);
     }
-    expect(BATTLES.filter((b) => b.playable).map((b) => b.id)).toEqual(['millFord', 'greywaterCrossing', 'hollowRoad']);
+    expect(BATTLES.filter((b) => b.playable).map((b) => b.id)).toEqual(['millFord', 'ashfordGreen', 'saltmarshChapel', 'greywaterCrossing', 'hollowRoad']);
     expect(BATTLES.find((b) => b.id === 'hollowRoad')!.tier).toBe('Set piece 20×20');
     const gw = createBattle(battleSetup('greywaterCrossing'), 1);
     expect(gw.units.filter((u) => u.team === 'enemy' && isAsleep(gw, u)).length).toBeGreaterThan(0);

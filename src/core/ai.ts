@@ -153,6 +153,14 @@ export function advanceTo(state: BattleState, unit: Unit, allowed: Point[], goal
   return { unitId: unit.id, moveTo: dest, action: null, facing: nf ? facingToward(dest, nf.pos, unit.facing) : unit.facing, score: 0, reason: nf ? `${why} toward ${nf.id}` : why };
 }
 
+/** The whole way out for a yielding foe or a villager: the path to its cheapest escape tile, start excluded (UX flee path). */
+export function escapeRoute(state: BattleState, unit: Unit): Point[] {
+  const field = pathTree(state, unit, Infinity);
+  const goals = escapeTiles(state, unit).map((p) => field.get(key(p))).filter((n): n is NonNullable<typeof n> => !!n && (!occupant(state, n.pos) || occupant(state, n.pos)!.id === unit.id));
+  goals.sort((a, b) => a.cost - b.cost || a.pos.y - b.pos.y || a.pos.x - b.pos.x);
+  return goals[0] ? pathTo(field, goals[0].pos) : [];
+}
+
 /** Move the full Move toward the cheapest reachable escape tile; no action (slice spec §4-5). */
 export function planEscape(state: BattleState, unit: Unit): AiPlan {
   const field = pathTree(state, unit, Infinity);

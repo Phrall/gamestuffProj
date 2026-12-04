@@ -216,9 +216,19 @@ function expireModifiers(state: BattleState, unitId: string, when: 'turnStart' |
   for (const u of state.units) u.modifiers = u.modifiers.filter((m) => !(m.endsOn === when && m.endsWithUnit === unitId));
 }
 
+/** Ashford Green (Design slice rules §1): what each escaped villager is worth, or null on other maps. */
+export function escapeReward(state: BattleState): { morale: number; crowns: number } | null {
+  const b = (SLICE.battles as Record<string, { escapeReward?: { morale: number; crowns: number } }>)[state.map.id];
+  return b?.escapeReward ?? null;
+}
+
 function endBattle(state: BattleState, winner: Team): void {
   state.winner = winner;
   state.activeId = null;
+  // +morale per escaped villager, paid at the end (it changes no fighting).
+  const reward = escapeReward(state);
+  const escaped = state.units.filter((u) => u.civilian && u.fled).length;
+  if (reward && escaped) changeMorale(state, 'player', reward.morale * escaped, 'villagers escaped');
   resolveVowsAtEnd(state);
   emit(state, { type: 'battleEnd', winner });
 }

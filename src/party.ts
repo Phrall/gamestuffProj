@@ -5,7 +5,7 @@ import raw from './data/prototype-data.json';
 import economy from './data/economy.json';
 import { t } from './data/strings';
 import type { Stats } from './core/types';
-import type { BattleState } from './core/battle';
+import { escapeReward, type BattleState } from './core/battle';
 
 const KEY = 'oathbound.party.v1';
 /** The spent Oathstone (junk): kept in stock, can't be worn. */
@@ -276,7 +276,7 @@ export function applyParty(setup: BattleSetup, p: Party): BattleSetup {
   };
 }
 
-export interface WinAward { purse: number; vowBonus: number; loot: string[]; first: boolean }
+export interface WinAward { purse: number; vowBonus: number; loot: string[]; first: boolean; /** Crowns for escaped villagers (Ashford Green). */ escapes?: number }
 
 /**
  * After a battle (gear-acquisition §1, §2 and §8). A loss or a replay of a won battle changes nothing: used items come
@@ -298,8 +298,10 @@ export function afterBattle(p: Party, battleId: string, state: BattleState): { p
   const e = (economy.battles as Record<string, { purse: number; loot: string[] }>)[battleId] ?? { purse: 0, loot: [] };
   const kept = Object.values(state.vows).filter((v) => v.status === 'fulfilled').length;
   const vowBonus = kept * economy.vowKeptBonus;
-  q.crowns += e.purse + vowBonus;
+  const reward = escapeReward(state);
+  const escapes = reward ? reward.crowns * state.units.filter((u) => u.civilian && u.fled).length : 0;
+  q.crowns += e.purse + vowBonus + escapes;
   for (const id of e.loot) if (ITEMS[id]) q.stock[id] = (q.stock[id] ?? 0) + 1;
   q.claimed.push(battleId);
-  return { party: q, award: { purse: e.purse, vowBonus, loot: [...e.loot], first: true } };
+  return { party: q, award: { purse: e.purse, vowBonus, loot: [...e.loot], first: true, ...(reward ? { escapes } : {}) } };
 }

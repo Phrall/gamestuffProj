@@ -101,13 +101,17 @@ export function targetTiles(state: BattleState, actor: Unit, abilityId: string, 
 }
 
 /** Shove outcome for a target standing at `t`, pushed away from `from` (§10 Shove). */
-function shoveOutcome(state: BattleState, a: AbilityDef, from: Point, t: Unit): { to?: Point; bonus: number } {
+function shoveOutcome(state: BattleState, a: AbilityDef, from: Point, t: Unit): { to?: Point; bonus: number; blockedBy?: string } {
   const f = DIRS[facingToward(from, t.pos)];
   const dest = { x: t.pos.x + f.x * (a.push ?? 1), y: t.pos.y + f.y * (a.push ?? 1) };
   const tile = tileAt(state.map, dest);
   const h0 = heightAt(state.map, t.pos);
   const blocked = !tile || !isPassable(tile) || !!occupant(state, dest) || tile.height - h0 >= 2;
-  if (blocked) return { bonus: a.blockedBonus ?? 0 };
+  if (blocked) {
+    // What stopped the push, for the preview's "+3 (fence)" (UX slice battles §1).
+    const by = !tile ? 'edge' : occupant(state, dest) ? 'unit' : !isPassable(tile) ? (tile.terrain === 'cottageWall' || tile.terrain === 'chapelWall' ? 'wall' : tile.kind) : 'cliff';
+    return { bonus: a.blockedBonus ?? 0, blockedBy: by };
+  }
   const drop = h0 - tile.height;
   return { to: dest, bonus: drop >= (a.fallMinDrop ?? 2) ? (a.fallBonus ?? 0) : 0 };
 }
@@ -206,17 +210,19 @@ export function previewVictim(state: BattleState, actor: Unit, a: AbilityDef, fr
   if (!isOffensive(a)) return base;
   let damage = damageAmount(state, actor, a, from, u, side);
   let pushedTo: Point | undefined;
+  let blocked: VictimPreview['blocked'];
   if (a.push) {
     const s = shoveOutcome(state, a, from, u);
     damage += s.bonus;
     pushedTo = s.to;
+    if (s.blockedBy && s.bonus) blocked = { bonus: s.bonus, by: s.blockedBy };
   }
   // Hard to Kill v3 (Game Design, Nov 27): once per battle, a hit that would down the unit leaves it at 1 HP,
   // but only if the unit had at least 20% of its max HP before the hit.
   const survives = damage >= u.hp && u.status === 'ok' && hardToKillReady(u) && u.hp * 100 >= u.base.hp * HARD_TO_KILL_MIN_PCT ? 'hardToKill' : undefined;
   if (survives) damage = u.hp - 1;
   const hpAfter = Math.max(0, u.hp - damage);
-  return { ...base, hit: hitChance(state, actor, a, from, u, side), damage, hpAfter, downs: hpAfter === 0, pushedTo, ...(survives ? { survives } : {}) };
+  return { ...base, hit: hitChance(state, actor, a, from, u, side), damage, hpAfter, downs: hpAfter === 0, pushedTo, ...(blocked ? { blocked } : {}), ...(survives ? { survives } : {}) };
 }
 
 /** The tile a Lunge steps onto: 1 tile toward the target, free and enterable (slice spec §3). */
