@@ -411,7 +411,5 @@
   "tuneLog": "v0 4v12 = 10.9%. v1 (4 units) 80.7%. v2 (5 units, 10 enemies) Warden 80.6% / Duelist 52.2%. v3: waves made sequential (fordWatch wakes when ridgeBows wiped or round 5; fort wakes when fordWatch wiped or a player reaches rows 0-2, radius 4) so a fast Duelist squad can't pull the whole map at once. v4: earlier numbers used a casters-front deploy; with melee front v3 was 95%, so raiderG is back (11 enemies). Guest warden added. vowGoals loneBlade 2 tested and rejected (bot chases the vow, Warden squad drops to 48%).",
   "guest": "Guest is Hale, the ford-keeper (Writer): a Warden. Engine guests take class ids today; needs {id:'hale', class:'warden', name:'Hale'}."
  },
- "guests": [
-  "warden"
- ]
+ "guests": [{ "id": "hale", "class": "warden", "name": "Hale" }]
 }

@@ -37,7 +37,7 @@ describe('battle picker', () => {
     const gw = battleSetup('greywaterCrossing');
     const varek = gw.units.find((u) => u.id === 'varek')!;
     expect(battleUnitName('greywaterCrossing', varek)).toBe('Captain Varek');
-    expect(battleUnitName('greywaterCrossing', gw.units.find((u) => u.id === 'warden')!)).toBe('Hale');
+    expect(battleUnitName('greywaterCrossing', gw.units.find((u) => u.id === 'hale')!)).toBe('Hale');
     expect(groupName('greywaterCrossing', 'bridgeGuard')).toBe('Bridge guard');
     expect(groupName('nowhere', 'gateGuard')).toBe('Gate guard');
     expect(objectiveLine(gw, (id) => id)).toBe('Defeat varek · bonus: get maren to the marked tiles');

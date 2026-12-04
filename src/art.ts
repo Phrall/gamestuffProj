@@ -217,6 +217,8 @@ const UNIT48_NAMES = ['maren', 'tobin', 'wren', 'calla', 'captain', 'spearman', 
 const HEROES = ['maren', 'tobin', 'wren', 'calla'] as const;
 const OATH_SPRITES = new Set(['maren_warden', 'tobin_warden', 'maren_duelist', 'tobin_duelist', 'wren_duelist', 'calla_pilgrim', 'guest_warden', 'guest_duelist']);
 export function unit48(u: Unit): string {
+  // Named characters with their own sprites (Art, Dec 3): Captain Varek, Warlord Brannoc and Hale the guest Warden.
+  if (['varek', 'brannoc', 'hale'].includes(u.id)) return u.id;
   if (u.classId && ['warden', 'duelist', 'pilgrim'].includes(u.classId)) {
     const hero = HEROES.find((h) => u.id.startsWith(h));
     const key = hero ? `${hero}_${u.classId}` : `guest_${u.classId}`;
