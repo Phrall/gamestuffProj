@@ -176,7 +176,8 @@ export default class CampScene extends Phaser.Scene {
     const box = { x: px + 324, y: py + 46, w: 104, h: 104 };
     this.add.rectangle(X(box.x), X(box.y), X(box.w), X(box.h), INK.ink2, 1).setOrigin(0).setStrokeStyle(X(1), INK.line);
     const g = this.add.graphics();
-    const iso = minimapIso(setup.map, 0, { x: X(box.x + 4), y: X(box.y + 4), w: X(box.w - 8), h: X(box.h - 8) }, LP);
+    // QA on #78: zoomed to fit the box.
+    const iso = minimapIso(setup.map, 0, { x: X(box.x + 4), y: X(box.y + 4), w: X(box.w - 8), h: X(box.h - 8) }, LP, 32);
     const dots: MinimapDot[] = setup.units.filter((u) => !u.civilian).map((u) => ({ pos: u.pos, kind: u.team === 'player' ? 'squad' : u.group && !setup.groups?.find((x) => x.id === u.group)?.awake ? 'sleeping' : 'foe' }));
     drawMinimap(g, setup.map, iso, { dots, scale: LP, objective: setup.objectives?.flatMap((o) => o.tiles) });
     this.txt(box.x, box.y + box.h + 4, t('ui.briefing.map'), 14, INK.muteHex);
