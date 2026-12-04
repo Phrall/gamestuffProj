@@ -2146,7 +2146,8 @@ export default class BattleScene extends Phaser.Scene {
       bg.on('pointerover', () => { sfx(this, 'ui_hover'); this.hoverBtn = i; this.refreshButtons(); });
       bg.on('pointerout', () => { this.hoverBtn = -1; this.refreshButtons(); this.refreshHint(); });
       bg.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.pressAction(i); });
-      if (id !== 'wait') bg.on('pointerover', () => this.setHint(`${abilityLabel(id)}: ${t(`ui.abilities.${id}.tooltip`, abilityParams(id, effectiveStats(this.state, u).mag))}`));
+      // UX feel pass §5: a disabled action says why on hover.
+      if (id !== 'wait') bg.on('pointerover', () => { const why = this.disabledReason(id); this.setHint(why ? `${abilityLabel(id)}: ${why}` : `${abilityLabel(id)}: ${t(`ui.abilities.${id}.tooltip`, abilityParams(id, effectiveStats(this.state, u).mag))}`); });
       else bg.on('pointerover', () => this.setHint('Wait or end the turn, then choose a facing (W)'));
       const destroy = () => { for (const o of objs) o?.destroy(); };
       this.buttons.push({ id, bg, label, cd, skin, objs: objs.filter((o) => o !== bg && o !== skin), x, y, destroy });
@@ -2185,6 +2186,22 @@ export default class BattleScene extends Phaser.Scene {
       if (selected || (this.hoverBtn === i && !shown)) shown = b.id;
     });
     this.abilityLine?.setText(shown ? this.abilityLineText(shown) : '');
+  }
+
+  /** Why an action can't be used now (UX feel pass §5), or null when it can. */
+  private disabledReason(id: string): string | null {
+    const u = activeUnit(this.state);
+    if (!u || id === 'wait') return null;
+    if (this.state.acted) return 'Already acted';
+    if (u.usedOnce.includes(id)) return 'Once per battle: used';
+    const cd = u.cooldowns[id] ?? 0;
+    if (cd > 0) return `Cooldown: ${cd} turn${cd === 1 ? '' : 's'}`;
+    if (!abilityReady(u, id)) return 'Not ready';
+    if (!targetTiles(this.state, u, id).length) {
+      const type = ABILITIES[id]?.type;
+      return type === 'heal' || type === 'buff' ? 'Needs an ally in reach' : 'No target in range from here';
+    }
+    return null;
   }
 
   /** "Aimed Shot · range 3–6 · +15 hit, ends turn": the armed or hovered action in one line. */
@@ -3644,7 +3661,8 @@ export default class BattleScene extends Phaser.Scene {
     if (b.id === 'wait') {
       this.mode = { kind: 'facing', facing: u.facing };
     } else {
-      if (this.state.acted || !abilityReady(u, b.id) || !targetTiles(this.state, u, b.id).length) return;
+      const why = this.disabledReason(b.id);
+      if (why) { this.setHint(`${abilityLabel(b.id)}: ${why}`); sfx(this, 'ui_back'); return; }
       this.mode = this.mode.kind === 'target' && this.mode.abilityId === b.id ? { kind: 'move' } : { kind: 'target', abilityId: b.id };
     }
     this.refresh();
