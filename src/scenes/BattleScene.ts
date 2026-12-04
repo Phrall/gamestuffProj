@@ -260,6 +260,8 @@ export default class BattleScene extends Phaser.Scene {
     this.mapGfx = [];
     this.boundsCache = null;
     this.objPlateGone = false;
+    this.heldBarks = [];
+    this.resolving = false;
     this.spaceKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE, false) ?? null;
     this.objPlate = [];
     this.lastTurnTeam = null;
@@ -1202,6 +1204,7 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number): void {
+    this.flushBarks();
     this.edgeScroll(time, delta);
     this.updateMinimap();
     this.updateOffMarks();
@@ -3754,6 +3757,11 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   private async performAbility(u: Unit, abilityId: string, target: Point, enemy = false): Promise<void> {
+    if (!enemy) this.resolving = true;
+    try { await this.performAbilityInner(u, abilityId, target, enemy); } finally { this.resolving = false; }
+  }
+
+  private async performAbilityInner(u: Unit, abilityId: string, target: Point, enemy: boolean): Promise<void> {
     const cast = abilitySound(abilityId);
     if (cast) sfx(this, cast);
     // Attack pose toward the target before the result lands (pack attack strip, 4 frames).
@@ -3851,15 +3859,31 @@ export default class BattleScene extends Phaser.Scene {
   private bubbles = new Map<string, Phaser.GameObjects.Text>();
 
   /** A speech bubble above a unit, in world space so it follows pan, zoom and rotation. */
+  /**
+   * A speech bubble (UX feel pass §3): centred above the speaker's head, at most 160 lp wide and two lines. While the
+   * player is choosing or resolving a target, barks wait and play once the action has resolved.
+   */
   private say(unitId: string, line: string, ms = 1800): void {
+    if (this.mode.kind === 'target' || this.resolving) { this.heldBarks.push({ unitId, line, ms }); return; }
     const u = this.state.units.find((x) => x.id === unitId);
     if (!u || u.status === 'lost') return;
     this.bubbles.get(unitId)?.destroy();
     const c = this.tc(u.pos.x, u.pos.y, this.drawH(u.pos));
-    const b = text(this, c.x + 14, c.y - 52, line, 12, '#111318').setOrigin(0, 1).setDepth(960)
-      .setBackgroundColor('#f5f0e1').setPadding(6, 4, 6, 4).setWordWrapWidth(220).setAlign('center');
+    const z = this.cameras.main.zoom / layoutScale();
+    const b = text(this, c.x, c.y - this.tokenH - 22, line, 12, '#111318').setOrigin(0.5, 1).setDepth(960)
+      .setBackgroundColor('#f5f0e1').setPadding(6, 4, 6, 4).setWordWrapWidth(X(160) / z - 12).setMaxLines(2).setAlign('center');
     this.bubbles.set(unitId, b);
     this.tweens.add({ targets: b, alpha: 0, delay: ms, duration: 300, onComplete: () => { b.destroy(); if (this.bubbles.get(unitId) === b) this.bubbles.delete(unitId); } });
+  }
+
+  private heldBarks: { unitId: string; line: string; ms: number }[] = [];
+  private resolving = false;
+
+  /** Play barks held during targeting, staggered, once the action has resolved. */
+  private flushBarks(): void {
+    if (!this.heldBarks.length || this.mode.kind === 'target' || this.resolving) return;
+    const held = this.heldBarks.splice(0);
+    held.forEach((h, i) => this.time.delayedCall(i * 600, () => this.say(h.unitId, h.line, h.ms)));
   }
 
   /** One random bark line for a player unit. `force` skips the chance roll; a short cooldown stops spam. */
