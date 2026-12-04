@@ -654,6 +654,10 @@
           "rule": "Stairs: climb to the bell tower"
         }
       }
+    },
+    "loot": {
+      "_note": "Programming placeholder, matching ui.loot.purse; Writing to confirm.",
+      "escapes": "Escapes +{n} Crowns"
     }
   }
 }

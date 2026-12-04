@@ -2546,7 +2546,7 @@ export default class BattleScene extends Phaser.Scene {
     this.timeline.add(nameT);
     // Where the active unit lands after this turn: armed means it will have acted.
     let ghost = -1;
-    if (a && a.team === 'player') {
+    if (a && a.team === 'player' && !a.civilian) {
       const c = RULES.ctAfterTurn;
       const acted = this.state.acted || this.mode.kind === 'target';
       const ct = this.state.moved && acted ? c.movedAndActed : this.state.moved || acted ? c.oneOnly : c.waited;
@@ -3100,7 +3100,7 @@ export default class BattleScene extends Phaser.Scene {
         }
       }
     }
-    if (u && u.team === 'player') {
+    if (u && u.team === 'player' && !u.civilian) {
       if (this.mode.kind === 'move' && !this.state.moved) {
         const tree = moveTree(this.state, u);
         const reach = reachableTiles(this.state, u);
@@ -3206,7 +3206,7 @@ export default class BattleScene extends Phaser.Scene {
     let h = '';
     if (this.mode.kind === 'deploy') h = ''; // the swear panel carries its own Begin button
     else if (!u) h = '';
-    else if (u.team === 'enemy') h = `${u.name} is acting…`;
+    else if (u.team === 'enemy' || u.civilian) h = `${u.name} is acting…`;
     // UX ui-revamp §3: the move hint hides once the player has moved once this session.
     else if (this.mode.kind === 'move') h = movedOnce ? '' : this.state.moved ? 'Choose an action, or End turn' : 'Click a blue tile to move, or choose an action';
     else if (this.mode.kind === 'target') h = this.mode.selected ? 'Click again or Enter to confirm · Tab next · Esc back' : 'Click a target, or Tab to cycle · Esc back';
@@ -3649,7 +3649,7 @@ export default class BattleScene extends Phaser.Scene {
     const c = this.cameras.main;
     // Centre on the map safe area (UX §8), not the whole canvas.
     const { x: sx, y: sy } = this.scrollToSafe(this.frameUnits(this.clampToMap({ x: w.x, y: w.y - 20 })));
-    const ms = u.team === 'enemy' ? 200 / this.ff() : 300;
+    const ms = u.team === 'enemy' || u.civilian ? 200 / this.ff() : 300;
     if (animate) this.tweens.add({ targets: c, scrollX: sx, scrollY: sy, duration: ms, ease: 'Sine.easeInOut' });
     else c.setScroll(sx, sy);
   }
@@ -4071,7 +4071,9 @@ export default class BattleScene extends Phaser.Scene {
     if (this.lastTurnTeam === 'player' && !this.objPlateGone) this.hideObjectivePlate();
     const u = startNextTurn(this.state);
     if (!u) return this.finish();
-    this.lastTurnTeam = u.team;
+    // Villagers are on the squad's side but AI-driven (Design slice rules §1): their turns run like the enemy's.
+    const ai = u.team === 'enemy' || u.civilian;
+    this.lastTurnTeam = ai ? 'enemy' : 'player';
     if (!isAsleep(this.state, u)) this.manualCam = false;
     this.rebuildButtons();
     // UX big-maps §1: sleeping enemies never move the camera, and their turns pass at once.
@@ -4082,8 +4084,8 @@ export default class BattleScene extends Phaser.Scene {
       return;
     }
     // UX feel pass §1: no pan to an enemy already inside the safe area.
-    if (u.team !== 'enemy' || this.offScreen(u.pos, 24)) this.centerOnActive(true);
-    if (u.team === 'enemy') {
+    if (!ai || this.offScreen(u.pos, 24)) this.centerOnActive(true);
+    if (ai) {
       this.mode = { kind: 'busy' };
       this.refresh();
       void this.runEnemy(u);
@@ -4187,7 +4189,7 @@ export default class BattleScene extends Phaser.Scene {
       const c = this.tc(p.x, p.y, this.drawH(p));
       if (!samePoint(p, prev)) this.pose(u, v, 'walk', screenDir(this.iso, { x: p.x - prev.x, y: p.y - prev.y }));
       v.root.setDepth(Math.max(this.dep(p.x, p.y), this.dep(prev.x, prev.y)) * 10 + 5);
-      const ms = u.team === 'enemy' ? 90 / this.ff() : 120;
+      const ms = u.team === 'enemy' || u.civilian ? 90 / this.ff() : 120;
       await new Promise<void>((r) => this.tweens.add({ targets: [v.root, v.outline, v.sigilRoot], x: c.x, y: c.y, duration: ms, onComplete: () => r() }));
       prev = p;
     }

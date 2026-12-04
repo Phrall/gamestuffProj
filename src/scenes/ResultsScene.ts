@@ -60,7 +60,7 @@ export default class ResultsScene extends Phaser.Scene {
     // Gear-acquisition §1: purse, vow bonus and field loot ("Recovered") on a first win.
     const aw = data.award;
     if (aw?.first) {
-      const parts = [aw.purse ? t('ui.loot.purse', { n: aw.purse }) : '', aw.escapes ? `Escapes +${aw.escapes} Crowns` : '', aw.vowBonus ? t('ui.loot.vowBonus', { n: aw.vowBonus }) : '', aw.loot.length ? `${t('ui.loot.recovered')}: ${[...new Set(aw.loot)].map((id) => { const n = aw.loot.filter((x) => x === id).length; return n > 1 ? `${itemName(id)} ×${n}` : itemName(id); }).join(', ')}` : ''].filter(Boolean);
+      const parts = [aw.purse ? t('ui.loot.purse', { n: aw.purse }) : '', aw.escapes ? t('ui.loot.escapes', { n: aw.escapes }) : '', aw.vowBonus ? t('ui.loot.vowBonus', { n: aw.vowBonus }) : '', aw.loot.length ? `${t('ui.loot.recovered')}: ${[...new Set(aw.loot)].map((id) => { const n = aw.loot.filter((x) => x === id).length; return n > 1 ? `${itemName(id)} ×${n}` : itemName(id); }).join(', ')}` : ''].filter(Boolean);
       if (parts.length) this.add.text(width / 2, 596, parts.join(' · '), { fontFamily: FONT, fontSize: '16px', color: '#f5c451' }).setOrigin(0.5);
     }
 
