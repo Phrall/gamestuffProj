@@ -1159,7 +1159,9 @@ export default class BattleScene extends Phaser.Scene {
     if (t.kind === 'wall') {
       const L = this.wallLevel({ x, y });
       slabs(L);
-      this.fieldPiece(terr === 'chapelWall' ? 'wall_chapel' : 'wall_cottage', x, y, L, depth + 0.3);
+      // Art (Dec 4): chapel wall beside a door is the low, broken-down frame, so a unit in the doorway shows.
+      const byDoor = Object.values(LOGICAL).some((d) => tileAt(this.state.map, { x: x + d.x, y: y + d.y })?.terrain === 'chapelDoor');
+      this.fieldPiece(terr === 'chapelWall' ? (byDoor && this.textures.get(FIELD).has('wall_chapel_low') ? 'wall_chapel_low' : 'wall_chapel') : 'wall_cottage', x, y, L, depth + 0.3);
       this.feet.set(`${x},${y}`, 0);
       return true;
     }
