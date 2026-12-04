@@ -122,6 +122,8 @@ let miniOn: boolean | null = null;
 /** UX big-maps §1: edge-scroll, on by default, kept in local settings. */
 const EDGE_KEY = 'oathbound.edgeScroll';
 const FAST_KEY = 'oathbound.fastEnemy';
+const AUTOFACE_KEY = 'oathbound.autoFace';
+let autoFaceOn = (() => { try { return localStorage.getItem(AUTOFACE_KEY) !== 'off'; } catch { return true; } })();
 let enemyFast = (() => { try { return localStorage.getItem(FAST_KEY) === 'on'; } catch { return false; } })();
 let edgeScrollOn = (() => { try { return localStorage.getItem(EDGE_KEY) !== 'off'; } catch { return true; } })();
 const EDGE_LP = 12, EDGE_DELAY = 250, EDGE_RAMP = 200, EDGE_SPEED = 360;
@@ -262,6 +264,7 @@ export default class BattleScene extends Phaser.Scene {
     this.objPlateGone = false;
     this.heldBarks = [];
     this.resolving = false;
+    this.autoFacing = false;
     this.spaceKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE, false) ?? null;
     this.objPlate = [];
     this.lastTurnTeam = null;
@@ -1867,7 +1870,7 @@ export default class BattleScene extends Phaser.Scene {
     const probe = kind === 'help' ? text(this, 0, 0, left.join('\n'), 14).setLineSpacing(X(3)) : null;
     const listH = probe ? Math.ceil(probe.height / LP) : 0;
     probe?.destroy();
-    const ph = kind === 'help' ? 30 + listH + 22 : 126;
+    const ph = kind === 'help' ? 30 + listH + 22 : 142;
     const px = Math.round(W / 2 - pw / 2), py = Math.round(H / 2 - ph / 2);
     const back = this.add.rectangle(X(px), X(py), X(pw), X(ph), COLORS.panel, 0.98).setOrigin(0).setStrokeStyle(X(1), COLORS.panelEdge).setDepth(2901).setInteractive();
     back.on('pointerdown', stop);
@@ -1883,6 +1886,7 @@ export default class BattleScene extends Phaser.Scene {
         [() => 'Resume', () => this.closeOverlay()],
         [() => volumeLabel().replace('♪', 'Music'), () => { cycleVolume(this); }],
         [() => `Edge scroll: ${edgeScrollOn ? 'On' : 'Off'}`, () => { this.setEdgeScroll(!edgeScrollOn); }],
+        [() => `Auto-face after acting: ${autoFaceOn ? 'On' : 'Off'}`, () => { autoFaceOn = !autoFaceOn; try { localStorage.setItem(AUTOFACE_KEY, autoFaceOn ? 'on' : 'off'); } catch { /* private mode */ } }],
         [() => 'Restart battle', () => { this.closeOverlay(); this.scene.restart({ battle: this.battleId }); }],
         [() => 'Back to title', () => { this.closeOverlay(); this.scene.start('Menu'); }],
       ];
@@ -2988,7 +2992,7 @@ export default class BattleScene extends Phaser.Scene {
         const want = screen[e.key] ? DIRS[screen[e.key]!] : null;
         const f = want ? FACINGS.find((g) => samePoint(viewDir(this.iso, DIRS[g]), want)) : undefined;
         const u = activeUnit(this.state);
-        if (f && u) { this.mode = { kind: 'facing', facing: f }; u.facing = f; this.refresh(); }
+        if (f && u) { this.autoFacing = false; this.mode = { kind: 'facing', facing: f }; u.facing = f; this.refresh(); }
         if (e.key === 'Enter') this.confirmFacing();
       }
     });
@@ -3548,7 +3552,7 @@ export default class BattleScene extends Phaser.Scene {
     this.hover = t;
     const occ = t ? occupant(this.state, t) : undefined;
     this.hoverUnitId = occ?.id ?? null;
-    if (this.mode.kind === 'facing' && t) {
+    if (this.mode.kind === 'facing' && t && !this.autoFacing) {
       const u = activeUnit(this.state);
       if (u && !samePoint(u.pos, t)) this.mode = { kind: 'facing', facing: facingToward(u.pos, t, this.mode.facing) };
       if (u) u.facing = this.mode.facing;
@@ -3679,15 +3683,38 @@ export default class BattleScene extends Phaser.Scene {
       this.mode = { kind: 'busy' };
       await this.performAbility(u, abilityId, p);
       if (this.state.winner) return this.finish();
-      this.mode = { kind: 'facing', facing: u.facing };
-      this.refresh();
+      this.afterAct(u, p);
     } else if (this.mode.kind === 'facing') {
       this.confirmFacing();
     }
   }
 
+  /**
+   * UX feel pass §4, Auto-face after acting (Settings, On by default): the turn ends facing the last target. The
+   * facing step still shows for 600 ms, and an arrow key in that window lets the player pick instead.
+   */
+  private afterAct(u: Unit, target: Point): void {
+    const f = samePoint(u.pos, target) ? u.facing : facingToward(u.pos, target, u.facing);
+    u.facing = f;
+    this.mode = { kind: 'facing', facing: f };
+    this.refresh();
+    if (!autoFaceOn) return;
+    const token = ++this.autoFaceToken;
+    this.autoFacing = true;
+    this.time.delayedCall(600, () => {
+      if (token !== this.autoFaceToken || !this.autoFacing) return;
+      this.autoFacing = false;
+      if (this.mode.kind === 'facing' && this.state.activeId === u.id) this.confirmFacing();
+    });
+  }
+
+  private autoFaceToken = 0;
+  /** True inside the 600 ms auto-face window; an arrow key clears it and hands the choice back. */
+  private autoFacing = false;
+
   private confirmFacing(): void {
     if (this.mode.kind !== 'facing') return;
+    this.autoFacing = false;
     endTurn(this.state, this.mode.facing);
     this.mode = { kind: 'busy' };
     this.nextTurn();
