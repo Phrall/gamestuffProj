@@ -800,6 +800,7 @@
       "wakes": "{group} wakes",
       "nextGroup": "Next awake group (G): {group}, {n} left",
       "asleep": "{group}, asleep",
+      "asleepCount": "{group} · {n} asleep",
       "asleepChip": "+{n} asleep"
     }
   }

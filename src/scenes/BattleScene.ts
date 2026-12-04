@@ -2272,12 +2272,12 @@ export default class BattleScene extends Phaser.Scene {
       const cx = lim + i * 25 + 3;
       const name = groupName(this.battleId, g.id);
       const hit = this.add.rectangle(X(cx), X(10), X(22), X(22), 0x2e2c2a, 1).setOrigin(0).setStrokeStyle(X(1), INK.line).setInteractive({ useHandCursor: true });
-      hit.on('pointerover', () => this.setHint(t('ui.groups.asleep', { group: name })));
+      hit.on('pointerover', () => this.setHint(t('ui.groups.asleepCount', { group: name, n: g.units.length })));
       hit.on('pointerout', () => this.refreshHint());
       hit.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); void this.panToTile(g.units[0]!.pos); });
       this.timeline.add(hit);
-      this.timeline.add(text(this, X(cx + 7), X(16), 'z', 14, INK.dimHex).setOrigin(0.5));
-      this.timeline.add(text(this, X(cx + 15), X(25), String(g.units.length), 14, BONE).setOrigin(0.5));
+      // UX on #73: "z ×3" so the count can't read as "wakes in 3 turns".
+      this.timeline.add(text(this, X(cx + 11), X(21), `z×${g.units.length}`, 14, BONE).setOrigin(0.5));
     });
   }
 
@@ -3868,7 +3868,8 @@ export default class BattleScene extends Phaser.Scene {
   private describe(e: BattleEvent): string {
     const n = (id: string) => getUnit(this.state, id).name;
     switch (e.type) {
-      case 'turnStart': return isAsleep(this.state, getUnit(this.state, e.unitId)) ? '' : `— ${n(e.unitId)}'s turn`;
+      // UX on #73: the timeline and hint bar already say whose turn it is; a log line of its own read as orphaned.
+      case 'turnStart': return '';
       case 'ability': {
         const parts = e.results.map((r) => `${n(r.unitId)} ${!r.hit ? 'miss' : r.heal ? `+${r.heal}` : r.damage ? `-${r.damage}` : 'ok'}`);
         return `${n(e.unitId)}: ${abilityLabel(e.abilityId)} → ${parts.join(', ')}`;
