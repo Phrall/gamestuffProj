@@ -24,7 +24,7 @@ import { mulberry32 } from '../core/rng';
 import { dangerZone, engagedUnits, type Reach } from '../core/threat';
 import { SwingLayer, type SwingHost } from './swing';
 import { isLowSide, swingDepth, swingPoint, type SwingView } from '../render/swing';
-import { FIELD, HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, guiPanel, hasArt, hudBoxSkin, hudImage, hudPanel, hudPlate, setBoxFrame, setButtonState, UI16, type BoxFrame, type ButtonState } from '../art';
+import { FIELD, HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, hasArt, hudBoxSkin, hudImage, hudPanel, hudPlate, setBoxFrame, setButtonState, UI16, type BoxFrame, type ButtonState } from '../art';
 import { abilitySound, buttonSounds, cycleVolume, initVolume, isAttack, playMusic, sfx, sting, toggleMute, volumeLabel } from '../audio';
 
 type Mode =
@@ -328,44 +328,8 @@ export default class BattleScene extends Phaser.Scene {
       if (this.mode.kind !== 'deploy') return;
       for (const o of this.deployUi) o.destroy();
       this.deployUi = [];
-      if (this.setup.deployZones) { this.drawDeployColumn(order, guests, draw, begin); return; }
-      // Laid out for 1280 x 720 layout units; centred on the actual screen (UX §8).
-      const L = layoutSize();
-      const ox = Math.round((L.w - 1280) / 4) * 2, oy = Math.round((L.h - 720) / 4) * 2;
-      const add = <T extends Phaser.GameObjects.GameObject>(o: T) => { this.deployUi.push(o); return o; };
-      const frame = add(this.add.rectangle(330 + ox, 122 + oy, 620, 460, COLORS.panel, 0.96).setOrigin(0).setStrokeStyle(2, COLORS.gold).setDepth(3000));
-      const framed = this.skinPanel(frame);
-      if (framed) add(framed);
-      add(text(this, 640 + ox, 140 + oy, t('ui.deploy.title'), 24, BONE).setOrigin(0.5, 0).setDepth(3001));
-      add(text(this, 640 + ox, 174 + oy, t('ui.deploy.subtitle'), 13, COLORS.textDim).setOrigin(0.5, 0).setDepth(3001));
-      const chosen = [...new Set(Object.values(this.vowChoice).filter((v): v is VowId => !!v))];
-      const notes = chosen.map((v) => `${vowName(v)}: ${t(`ui.vows.${v}.summary`, vowParams(v))} ${t(`ui.vows.${v}.breaks`, vowParams(v))}`);
-      const notesY = 214 + this.state.units.filter((u) => u.team === 'player').length * 44;
-      if (notes.length) add(text(this, 640 + ox, notesY + oy, notes.join('\n\n'), 13, COLORS.textDim).setOrigin(0.5, 0).setDepth(3001).setWordWrapWidth(590).setAlign('center'));
-      this.state.units.filter((u) => u.team === 'player').forEach((u, i) => {
-        const y = 206 + i * 44 + oy;
-        const choice = this.vowChoice[u.id] ?? null;
-        add(text(this, 360 + ox, y + 8, `${u.name.padEnd(7)} ${CLASSES[u.classId!]!.name}`, 16).setDepth(3001));
-        const btn = add(this.add.rectangle(600 + ox, y, 320, 36, choice ? 0x3b2f12 : 0x1f2937).setOrigin(0).setStrokeStyle(1, choice ? COLORS.gold : COLORS.panelEdge).setDepth(3001).setInteractive({ useHandCursor: true }));
-        const label = choice ? `${vowName(choice)}: ${t(`ui.vows.${choice}.progress`, vowParams(choice, 0))}` : t('ui.deploy.noVow');
-        const skin = this.skinButton(btn, choice ? 'selected' : 'rest');
-        if (skin) add(skin);
-        add(text(this, 622 + ox, y + 9, label, 14, choice ? '#f5c451' : COLORS.textDim).setDepth(3002));
-        btn.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
-          ev.stopPropagation();
-          this.vowChoice[u.id] = order[(order.indexOf(choice) + 1) % order.length]!;
-          sfx(this, this.vowChoice[u.id] ? 'vow_sworn' : 'ui_back');
-          draw();
-        });
-      });
-      const go = add(this.add.rectangle(540 + ox, 524 + oy, 200, 40, 0x14532d).setOrigin(0).setStrokeStyle(2, 0x4ade80).setDepth(3001).setInteractive({ useHandCursor: true }));
-      const goSkin = this.skinButton(go, 'primary');
-      if (goSkin) add(goSkin);
-      add(text(this, 640 + ox, 544 + oy, t('ui.deploy.begin'), 18).setOrigin(0.5).setDepth(3002));
-      buttonSounds(this, go);
-      go.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); begin(); });
-      const party = add(text(this, 640 + ox, 572 + oy, `P: ${t('ui.party.openParty')}`, 14, INK.dimHex).setOrigin(0.5, 0).setDepth(3002).setInteractive({ useHandCursor: true }));
-      party.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.openParty(); });
+      // UX feel pass §2: every map deploys from the left column; the board centres in the space that's left.
+      this.drawDeployColumn(order, guests, draw, begin);
     };
     const begin = () => {
       if (this.mode.kind !== 'deploy' || this.overlayKind) return;
@@ -397,7 +361,7 @@ export default class BattleScene extends Phaser.Scene {
         this.refreshHint();
         this.redrawDeploy = draw;
         draw();
-        if (this.setup.deployZones) this.frameDeploy();
+        this.frameDeploy();
       });
     });
   }
@@ -838,7 +802,8 @@ export default class BattleScene extends Phaser.Scene {
     const tiles = zoneId ? this.setup.deployZones?.find((z) => z.id === zoneId)?.tiles ?? [] : this.state.units.filter((u) => u.team === 'player').map((u) => u.pos);
     if (!tiles.length) return;
     const ws = tiles.map((p) => this.tc(p.x, p.y, this.drawH(p)));
-    const w = { x: ws.reduce((a, q) => a + q.x, 0) / ws.length, y: ws.reduce((a, q) => a + q.y, 0) / ws.length - 20 };
+    // A small map (no zones) centres the whole board; a big one centres the zone.
+    const w = !this.setup.deployZones && !zoneId ? this.mapMiddle() : { x: ws.reduce((a, q) => a + q.x, 0) / ws.length, y: ws.reduce((a, q) => a + q.y, 0) / ws.length - 20 };
     const { w: W, h: H } = screenLp();
     const left = BattleScene.DEPLOY_COL.x + BattleScene.DEPLOY_COL.w;
     const to = this.scrollToScreen(w, X((left + W - SAFE_RIGHT) / 2), X((SAFE_TOP + H - 6) / 2));
@@ -3538,15 +3503,6 @@ export default class BattleScene extends Phaser.Scene {
     g.clear();
     g.fillStyle(MARK.edge).fillCircle(cx, cy, X(8)).fillStyle(INK.ink2).fillCircle(cx, cy, X(7));
     g.fillStyle(0xc0533f).fillTriangle(cx + nx * X(6), cy + ny * X(6), cx - ny * X(2), cy + nx * X(2), cx + ny * X(2), cy - nx * X(2));
-  }
-
-  /** The ink panel behind a HUD rectangle; the rectangle stays as the plain fallback (canvas renderer). */
-  private skinPanel(r: Phaser.GameObjects.Rectangle): Phaser.GameObjects.NineSlice | null {
-    const p = guiPanel(this, r.x, r.y, r.width, r.height);
-    if (!p) return null;
-    p.setDepth(r.depth);
-    r.setVisible(false);
-    return p;
   }
 
   /** An ink button under an interactive rectangle, which keeps the input but stops drawing. Hover lights it. */
