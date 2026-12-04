@@ -60,7 +60,8 @@ export default class PartyScene extends Phaser.Scene {
     fitScene(this);
     this.party = loadParty();
     this.tab = data?.tab ?? 'equipment';
-    this.col = 1; this.slot = 0; this.row = 0; this.confirm = null; this.side = 'stock';
+    // QA on #74: every open starts fresh (Phaser reuses the scene instance).
+    this.unit = 0; this.col = 1; this.slot = 0; this.row = 0; this.confirm = null; this.side = 'stock'; this.stockIdx = 0; this.pouchUnit = 0; this.pouchSlot = 0;
     const setup = battleSetup(this.data0.battle ?? 'millFord');
     this.level = setup.units.find((u) => u.team === 'player' && u.level !== undefined)?.level ?? 1;
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => this.key(e));
