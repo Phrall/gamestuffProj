@@ -121,6 +121,8 @@ let dangerOn = false;
 let miniOn: boolean | null = null;
 /** UX big-maps §1: edge-scroll, on by default, kept in local settings. */
 const EDGE_KEY = 'oathbound.edgeScroll';
+const FAST_KEY = 'oathbound.fastEnemy';
+let enemyFast = (() => { try { return localStorage.getItem(FAST_KEY) === 'on'; } catch { return false; } })();
 let edgeScrollOn = (() => { try { return localStorage.getItem(EDGE_KEY) !== 'off'; } catch { return true; } })();
 const EDGE_LP = 12, EDGE_DELAY = 250, EDGE_RAMP = 200, EDGE_SPEED = 360;
 /** The player has moved a unit this session; the move hint stops showing (UX ui-revamp §3). */
@@ -221,6 +223,8 @@ export default class BattleScene extends Phaser.Scene {
   private dialogueOn = false;
   private compassImg: Phaser.GameObjects.Image | null = null;
   private dangerBtn: Phaser.GameObjects.GameObject | null = null;
+  private fastBtn: Phaser.GameObjects.Rectangle | null = null;
+  private spaceKey: Phaser.Input.Keyboard.Key | null = null;
   private targetArrows: Phaser.GameObjects.GameObject[] = [];
   private hint!: Phaser.GameObjects.Text;
   private hintPlate!: Phaser.GameObjects.Rectangle;
@@ -256,6 +260,7 @@ export default class BattleScene extends Phaser.Scene {
     this.mapGfx = [];
     this.boundsCache = null;
     this.objPlateGone = false;
+    this.spaceKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE, false) ?? null;
     this.objPlate = [];
     this.lastTurnTeam = null;
     this.sorted = new WeakSet();
@@ -662,9 +667,11 @@ export default class BattleScene extends Phaser.Scene {
     const c = this.cameras.main;
     const back = { x: c.scrollX, y: c.scrollY };
     const keep = this.manualCam;
-    await this.panToTile(u.pos, 300);
-    await this.wait(600);
-    await new Promise<void>((r) => this.tweens.add({ targets: c, scrollX: back.x, scrollY: back.y, duration: 300, ease: 'Sine.easeInOut', onComplete: () => r() }));
+    // Fast enemy turns (▶▶ or held Space) shorten the look too.
+    const k = this.ff();
+    await this.panToTile(u.pos, 300 / k);
+    await this.wait(600 / k);
+    await new Promise<void>((r) => this.tweens.add({ targets: c, scrollX: back.x, scrollY: back.y, duration: 300 / k, ease: 'Sine.easeInOut', onComplete: () => r() }));
     this.manualCam = keep;
   }
 
@@ -1548,6 +1555,21 @@ export default class BattleScene extends Phaser.Scene {
     this.refresh();
   }
 
+  private toggleFast(): void {
+    enemyFast = !enemyFast;
+    try { localStorage.setItem(FAST_KEY, enemyFast ? 'on' : 'off'); } catch { /* private mode */ }
+    this.styleFast();
+    this.setHint(enemyFast ? 'Fast enemy turns: on (×3)' : 'Fast enemy turns: off');
+  }
+
+  /** ▶▶ stays lit (bone ring, bright glyph) while fast enemy turns are on. */
+  private styleFast(): void {
+    const b = this.fastBtn;
+    if (!b?.active) return;
+    b.setFillStyle(enemyFast ? INK.ink3 : INK.ink2).setStrokeStyle(X(1), enemyFast ? INK.bone : INK.line);
+    (b.getData('glyph') as Phaser.GameObjects.Text | undefined)?.setColor(enemyFast ? BONE : INK.muteHex);
+  }
+
   /** Danger toggle in the camera strip (UX ui-revamp §3): court red fill when on. */
   private styleDangerChip(): void {
     const b = this.dangerBtn as Phaser.GameObjects.Image | null;
@@ -1642,6 +1664,9 @@ export default class BattleScene extends Phaser.Scene {
     // Top left: Menu and Help (18 x 18, UX ui-revamp §3), then the battle log.
     this.hudButton(6, 6, 18, { key: 'gui-ico18-menu', glyph: '≡', tip: 'Menu (Esc): volume, restart, quit', fn: () => this.openOverlay('pause') });
     this.hudButton(27, 6, 18, { key: 'gui-ico18-help', glyph: '?', tip: 'Help (H): every key and control', fn: () => this.openOverlay('help') });
+    this.fastBtn = this.hudButton(48, 6, 18, { glyph: '▶▶', tip: 'Fast enemy turns ×3 (F). Hold Space for ×3 once.', fn: () => this.toggleFast() }) as Phaser.GameObjects.Rectangle;
+    this.fastBtn.on('pointerout', () => this.styleFast()).on('pointerup', () => this.styleFast());
+    this.styleFast();
     this.hudRects.push({ x: 6, y: 6, w: 39, h: 18 });
     this.logText = text(this, X(6), X(28), '', 14).setDepth(1000).setWordWrapWidth(X(166)).setBackgroundColor('#16130fb0').setPadding(X(2), X(1), X(2), X(1));
     this.debugText = text(this, X(6), X(28), '', 14, '#a7f3d0').setDepth(1001).setBackgroundColor('#000000cc').setVisible(this.debug);
@@ -1869,7 +1894,7 @@ export default class BattleScene extends Phaser.Scene {
     shade.on('pointerdown', (p: Phaser.Input.Pointer, x: number, y: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, y, ev); this.closeOverlay(); });
     const pw = kind === 'help' ? 300 : 150;
     // Help fits its key list (UX review of #65); pause fits its four rows.
-    const left = ['Click: move, select, confirm', 'Right-click / Esc: back', '1-6: actions   W: wait', 'Tab / Shift+Tab: next target', 'Enter / Space: confirm', 'Arrows: facing after acting', 'S: unit sheet   Z: zones'];
+    const left = ['Click: move, select, confirm', 'Right-click / Esc: back', '1-6: actions   W: wait', 'Tab / Shift+Tab: next target', 'Enter / Space: confirm', 'Arrows: facing after acting', 'S: unit sheet   Z: zones', 'F or hold Space: fast enemy turns'];
     const right = ['Drag, arrows: pan', 'Wheel, + / -: zoom', 'Q / E: rotate', 'C: centre on unit', 'R / Home: reset view', 'M: mute   T: danger   H: help', 'N: map   G: group   O: goal'];
     const probe = kind === 'help' ? text(this, 0, 0, left.join('\n'), 14).setLineSpacing(X(3)) : null;
     const listH = probe ? Math.ceil(probe.height / LP) : 0;
@@ -2967,6 +2992,7 @@ export default class BattleScene extends Phaser.Scene {
       else if (e.key === 't' || e.key === 'T') this.toggleDanger();
       else if (e.key === 'n' || e.key === 'N') this.toggleMinimap();
       else if (e.key === 'g' || e.key === 'G') this.nextGroup();
+      else if (e.key === 'f' || e.key === 'F') this.toggleFast();
       else if (e.key === 'o' || e.key === 'O') this.jumpObjective();
       else if ((e.key === 'p' || e.key === 'P') && this.mode.kind === 'deploy') this.openParty();
       else if ((e.key === 'z' || e.key === 'Z') && this.mode.kind === 'deploy' && this.setup.deployZones) {
@@ -3310,7 +3336,8 @@ export default class BattleScene extends Phaser.Scene {
     const c = this.cameras.main;
     // Centre on the map safe area (UX §8), not the whole canvas.
     const { x: sx, y: sy } = this.scrollToSafe(this.frameUnits(this.clampToMap({ x: w.x, y: w.y - 20 })));
-    if (animate) this.tweens.add({ targets: c, scrollX: sx, scrollY: sy, duration: 300, ease: 'Sine.easeInOut' });
+    const ms = u.team === 'enemy' ? 200 / this.ff() : 300;
+    if (animate) this.tweens.add({ targets: c, scrollX: sx, scrollY: sy, duration: ms, ease: 'Sine.easeInOut' });
     else c.setScroll(sx, sy);
   }
 
@@ -3726,7 +3753,8 @@ export default class BattleScene extends Phaser.Scene {
       this.time.delayedCall(0, () => this.nextTurn());
       return;
     }
-    this.centerOnActive(true);
+    // UX feel pass §1: no pan to an enemy already inside the safe area.
+    if (u.team !== 'enemy' || this.offScreen(u.pos, 24)) this.centerOnActive(true);
     if (u.team === 'enemy') {
       this.mode = { kind: 'busy' };
       this.refresh();
@@ -3737,8 +3765,15 @@ export default class BattleScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Enemy phase pacing (UX feel pass §1): ≤ 110 ms a tile, ≤ 350 ms attack hold, the damage number still up while
+   * the next actor starts. Holding Space or the ▶▶ toggle runs it at ×3. Target: ≤ 4 s for 5 enemies.
+   */
+  private ff(): number { return enemyFast || this.spaceKey?.isDown ? 3 : 1; }
+  private enemyWait(ms: number): Promise<void> { return this.wait(ms / this.ff()); }
+
   private async runEnemy(u: Unit): Promise<void> {
-    await this.wait(350);
+    await this.enemyWait(60);
     const plan = planTurn(this.state, u);
     console.info('[oathbound] ai', JSON.stringify(plan));
     if (!samePoint(plan.moveTo, u.pos)) {
@@ -3753,23 +3788,23 @@ export default class BattleScene extends Phaser.Scene {
         g.fillStyle(RANGE.area, 0.35).fillPoints(this.td(p.x, p.y, this.drawH(p)), true);
       }
       this.showPanel(this.previewView(preview));
-      await this.wait(700);
-      await this.performAbility(u, plan.action.abilityId, plan.action.target);
+      await this.enemyWait(300);
+      await this.performAbility(u, plan.action.abilityId, plan.action.target, true);
       if (this.state.winner) return this.finish();
     }
     endTurn(this.state, plan.facing);
-    await this.wait(250);
+    await this.enemyWait(40);
     this.nextTurn();
   }
 
-  private async performAbility(u: Unit, abilityId: string, target: Point): Promise<void> {
+  private async performAbility(u: Unit, abilityId: string, target: Point, enemy = false): Promise<void> {
     const cast = abilitySound(abilityId);
     if (cast) sfx(this, cast);
     // Attack pose toward the target before the result lands (pack attack strip, 4 frames).
     const av = this.views.get(u.id);
     if (av?.sprite && !samePoint(target, u.pos)) {
       this.pose(u, av, 'attack', screenDir(this.iso, { x: Math.sign(target.x - u.pos.x), y: Math.sign(target.y - u.pos.y) }));
-      await this.wait(260);
+      await (enemy ? this.enemyWait(120) : this.wait(260));
     }
     const results = useAbility(this.state, u.id, abilityId, target);
     for (const r of results) {
@@ -3791,7 +3826,8 @@ export default class BattleScene extends Phaser.Scene {
       const label = !r.hit ? 'MISS' : r.heal ? `+${r.heal}` : r.damage ? `-${r.damage}` : abilityLabel(abilityId);
       this.floatText(t, label, !r.hit ? '#e5e7eb' : r.heal ? '#4ade80' : r.damage ? '#f87171' : '#f5c451');
     }
-    await this.wait(600);
+    // An enemy's number keeps floating while the next actor starts (UX feel pass §1).
+    await (enemy ? this.enemyWait(120) : this.wait(600));
   }
 
   private finish(): void {
@@ -3818,7 +3854,8 @@ export default class BattleScene extends Phaser.Scene {
       const c = this.tc(p.x, p.y, this.drawH(p));
       if (!samePoint(p, prev)) this.pose(u, v, 'walk', screenDir(this.iso, { x: p.x - prev.x, y: p.y - prev.y }));
       v.root.setDepth(Math.max(this.dep(p.x, p.y), this.dep(prev.x, prev.y)) * 10 + 5);
-      await new Promise<void>((r) => this.tweens.add({ targets: [v.root, v.outline, v.sigilRoot], x: c.x, y: c.y, duration: 120, onComplete: () => r() }));
+      const ms = u.team === 'enemy' ? 90 / this.ff() : 120;
+      await new Promise<void>((r) => this.tweens.add({ targets: [v.root, v.outline, v.sigilRoot], x: c.x, y: c.y, duration: ms, onComplete: () => r() }));
       prev = p;
     }
     this.placeUnit(u, u.pos);
