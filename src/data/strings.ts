@@ -2,6 +2,7 @@
 // Lookups are dotted paths, e.g. t('ui.vows.bulwark.summary', { goal: 1, breakRadius: 3 }).
 import en from './strings/millford.en.json';
 import gearBattles from './strings/gearBattles.en.json';
+import sliceAbilities from './strings/sliceAbilities.en.json';
 import { ABILITIES, RULES, VOWS } from './index';
 
 
@@ -15,7 +16,7 @@ function merge(a: Tree, b: Tree): Tree {
   }
   return out;
 }
-const STRINGS = merge(en as unknown as Tree, gearBattles as unknown as Tree);
+const STRINGS = merge(merge(en as unknown as Tree, gearBattles as unknown as Tree), sliceAbilities as unknown as Tree);
 
 /** The raw value at a dotted path (string, array or subtree), or undefined. */
 export function lookup(path: string): unknown {
@@ -90,6 +91,10 @@ export function abilityParams(id: string, mag = 0): Params {
     const val = (extra[k] ?? a[k]) as number | undefined;
     if (typeof val === 'number') out[k] = id === 'thornsnare' && k === 'move' ? signed(val) : Math.abs(val);
   }
+  // Slice abilities (Writing's slice-strings): Ember's burn and Measured Cut's lone-fighter bonus.
+  const dot = a.dot as { damage: number; turns: number } | undefined;
+  if (dot) { out.dot = dot.damage; out.turns = dot.turns; }
+  if (typeof a.hitBonusAlone === 'number') out.hitBonus = a.hitBonusAlone;
   return out;
 }
 

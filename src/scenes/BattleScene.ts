@@ -462,9 +462,25 @@ export default class BattleScene extends Phaser.Scene {
   private mini: { g: Phaser.GameObjects.Graphics; back: Phaser.GameObjects.Rectangle; zone: Phaser.GameObjects.Zone; at: Rect; iso: IsoConfig } | null = null;
   private miniSig = '';
 
+  /** N or the map button set `miniOn`; until then (null) the minimap shows on big maps unless the whole board is in view (UX on #73). */
   private miniShown(): boolean {
-    if (miniOn === null) miniOn = this.state.map.width >= 16;
-    return miniOn;
+    if (miniOn !== null) return miniOn;
+    return this.state.map.width >= 16 && !this.boardInView();
+  }
+
+  /** True when the whole board sits inside the map safe area at the current camera. */
+  private boardInView(): boolean {
+    const b = this.mapBounds();
+    const tl = this.toScreen({ x: b.l, y: b.t }), br = this.toScreen({ x: b.r, y: b.b });
+    const ls = layoutScale();
+    const { w: W, h: H } = screenLp();
+    return tl.x / ls >= 0 && br.x / ls <= X(W - SAFE_RIGHT) && tl.y / ls >= X(SAFE_TOP) && br.y / ls <= X(H - SAFE_BOTTOM);
+  }
+
+  private toggleMinimap(): void {
+    sfx(this, 'ui_click');
+    miniOn = !this.miniShown();
+    this.showMinimap(miniOn);
   }
 
   private buildMinimap(): void {
@@ -497,7 +513,6 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   private showMinimap(on: boolean): void {
-    miniOn = on;
     if (!this.mini) return;
     for (const o of [this.mini.g, this.mini.back, this.mini.zone]) o.setVisible(on);
     this.miniSig = '';
@@ -506,7 +521,10 @@ export default class BattleScene extends Phaser.Scene {
   /** Redraw the minimap when the units, the danger zone, the rotation or the camera changed. */
   private updateMinimap(): void {
     const m = this.mini;
-    if (!m || !miniOn || this.swingView) return;
+    if (!m || this.swingView) return;
+    const on = this.miniShown();
+    if (on !== m.back.visible) this.showMinimap(on);
+    if (!on) return;
     const c = this.cameras.main;
     const rot = this.iso.rot ?? 0;
     const sig = `${rot}|${Math.round(c.scrollX)},${Math.round(c.scrollY)},${c.zoom.toFixed(3)}|${dangerOn}|${this.state.units.map((u) => `${u.pos.x},${u.pos.y}${u.status[0]}`).join(';')}|${Object.values(this.state.groups).map((g) => +g.awake).join('')}`;
@@ -1630,7 +1648,7 @@ export default class BattleScene extends Phaser.Scene {
     this.hudButton(bx, c.y + 66, 18, { key: 'gui-ico18-zoomIn', glyph: '+', tip: `${t('ui.camera.zoomIn')} (+)`, fn: () => this.zoomStep(1) });
     this.hudButton(bx, c.y + 85, 18, { key: 'gui-ico18-zoomOut', glyph: '−', tip: `${t('ui.camera.zoomOut')} (-)`, fn: () => this.zoomStep(-1) });
     this.hudButton(bx, c.y + 104, 18, { key: 'gui-ico18-centre', glyph: '◎', tip: `${t('ui.camera.center')} (C)`, fn: () => this.centerOnActive(true) });
-    this.hudButton(bx, c.y + 127, 18, { key: 'gui-ico18-map', glyph: '▦', tip: 'Minimap (N)', fn: () => { sfx(this, 'ui_click'); this.showMinimap(!this.miniShown()); } });
+    this.hudButton(bx, c.y + 127, 18, { key: 'gui-ico18-map', glyph: '▦', tip: 'Minimap (N)', fn: () => this.toggleMinimap() });
     this.hudButton(bx, c.y + 146, 18, { key: 'gui-ico18-nextGroup', glyph: '»', tip: 'Next awake group (G)', fn: () => this.nextGroup() });
     this.dangerBtn = this.hudButton(bx, c.y + 169, 18, { key: 'gui-ico18-danger', glyph: '◈', h: 20, tip: 'Danger zone: every tile an enemy could hit next turn (T)', fn: () => this.toggleDanger() });
     this.drawCompass();
@@ -2251,7 +2269,10 @@ export default class BattleScene extends Phaser.Scene {
           this.timeline.add(g);
           if (a && this.art) this.timeline.add(this.add.image(X(gx + 1 - 11), X(11 - 4), UNITS48, `${unit48(a)}_se_idle0`).setOrigin(0).setScale(LP).setCrop(11, 4, 20, 20).setAlpha(0.45));
           const last = i >= shown.length;
-          this.timeline.add(last ? text(this, X(gx + 25), X(17), 'after', 14, INK.dimHex) : text(this, X(gx + 11), X(40), 'after', 14, INK.dimHex).setOrigin(0.5, 0).setStroke(DARK, X(2)));
+          // UX on #73: the word goes only where it fits: beside a last ghost with room, or under the strip when
+          // the objective plate isn't there. A full row drops it.
+          if (last && gx + 25 + 22 <= lim) this.timeline.add(text(this, X(gx + 25), X(17), 'after', 14, INK.dimHex));
+          else if (!last && !this.objPlate.length) this.timeline.add(text(this, X(gx + 11), X(40), 'after', 14, INK.dimHex).setOrigin(0.5, 0).setStroke(DARK, X(2)));
           slot++;
         }
       }
@@ -2907,7 +2928,7 @@ export default class BattleScene extends Phaser.Scene {
       else if (e.key === '-' || e.key === '_') { this.manualCam = true; this.zoomStep(-1); }
       else if (e.key === 'c' || e.key === 'C') this.centerOnActive();
       else if (e.key === 't' || e.key === 'T') this.toggleDanger();
-      else if (e.key === 'n' || e.key === 'N') { sfx(this, 'ui_click'); this.showMinimap(!this.miniShown()); }
+      else if (e.key === 'n' || e.key === 'N') this.toggleMinimap();
       else if (e.key === 'g' || e.key === 'G') this.nextGroup();
       else if (e.key === 'o' || e.key === 'O') this.jumpObjective();
       else if ((e.key === 'z' || e.key === 'Z') && this.mode.kind === 'deploy' && this.setup.deployZones) {
@@ -3169,7 +3190,7 @@ export default class BattleScene extends Phaser.Scene {
     const card = (this.cardFrame as { visible?: boolean } | undefined)?.visible === false ? this.card.at : null;
     const rects = (this.cardShown ? [...this.hudRects, this.targetRect] : this.hudRects).filter((r) => r !== card);
     if (this.mode.kind === 'deploy' && this.deployRect) rects.push(this.deployRect);
-    if (this.mini && miniOn) rects.push(this.mini.at);
+    if (this.mini?.back.visible) rects.push(this.mini.at);
     if (this.objPlate.length) { const { w: W } = screenLp(); rects.push({ x: Math.round(W / 2 - 100), y: 40, w: 200, h: 12 }); }
     return rects.some((r) => x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad);
   }
