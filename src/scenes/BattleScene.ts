@@ -3022,6 +3022,8 @@ export default class BattleScene extends Phaser.Scene {
         v.unit = u;
         v.head = `${hitsAlly ? '⚠ ' : ''}${shortName(u)}${hitsAlly ? ' (ally!)' : ''}`;
         v.sub = shortName(u) !== u.name ? u.name : this.className(u);
+        // UX on #76: "Raider" over "Raider" reads twice; the second line becomes "Raider · L5".
+        if (v.sub === shortName(u) && u.level !== undefined) v.sub = `${v.sub} · L${u.level}`;
         v.line3 = `${abilityLabel(p.abilityId)}${this.targetOf()}`;
         if (x.heal || x.revives) {
           v.big = `${x.revives ? 'Revive ' : ''}+${x.heal}`;
