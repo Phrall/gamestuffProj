@@ -17,7 +17,26 @@ Notes
 - Recoloured or edited versions are our own changes to CC0 art.
 
 
-In the repo: `assets/art/bc/` holds Art's B+C atlases: `millford64` (Yar's tiles, recoloured and extended), `units48` (our own 48x64 units), `sigils26` (our own vow sigils) and `field64` (big-map road, forest floor, rubble and weir: Yar's grass and dirt, CC-BY 3.0, with our own stone, mud and edge shapes). `assets/art/tiny-tactics/` holds the files the game uses, copied and recoloured by `tools/art/build_tiny_tactics.py` (the Oathcourt pale grey and gold variants are our edits). `assets/art/pixel-v1/` is Art's own draft art, kept as a fallback. `assets/audio/` is original, made by `tools/audio/generate_audio.py`.
+In the repo: `assets/art/bc/` holds Art's B+C atlases: `millford64` (Yar's tiles, recoloured and extended), `units48` (our own 48x64 units), `sigils26` (our own vow sigils) and `field64` (big-map road, forest floor, rubble and weir: Yar's grass and dirt, CC-BY 3.0, with our own stone, mud and edge shapes). `assets/art/tiny-tactics/` holds the files the game uses, copied and recoloured by `tools/art/build_tiny_tactics.py` (the Oathcourt pale grey and gold variants are our edits). `assets/art/pixel-v1/` is Art's own draft art, kept as a fallback. `assets/audio/` is mostly original, made by `tools/audio/generate_audio.py`; the sounds listed under Audio below are built from free packs by `tools/audio/import_packs.py`.
+
+## Audio
+
+Third-party audio, downloaded 2026-12-04 from OpenGameArt. Each license was checked on the download page and, where the pack has one, in its own license file. Nothing was bought.
+
+| Asset pack | Used for | Source | Author | License |
+|---|---|---|---|---|
+| Interface Sounds | `ui_menu_open` (open_002) | https://opengameart.org/content/interface-sounds (also kenney.nl/assets/interface-sounds) | Kenney | CC0 1.0 |
+| RPG Audio (50 RPG sound effects) | `atk_sword` (knifeSlice), `atk_spear` and `atk_block` (chop), `atk_crossbow` (metalLatch) | https://opengameart.org/content/50-rpg-sound-effects (also kenney.nl/assets/rpg-audio) | Kenney | CC0 1.0 |
+| Music Jingles | `level_up` (jingles_PIZZA02) | https://opengameart.org/content/85-short-music-jingles (also kenney.nl/assets/music-jingles) | Kenney | CC0 1.0 |
+| RPG Sound Pack | `ui_rotate` (swing), whooshes in `atk_sword`, `atk_spear`, `atk_crossbow`; wood and metal knocks in `atk_block` | https://opengameart.org/content/rpg-sound-pack | artisticdude | CC0 1.0 |
+| Swamp Environment Audio | `amb_marsh` (60 s loop cut from swamp.ogg) | https://opengameart.org/node/5041 | LokiF | CC0 1.0 |
+| Park Ambiences | `amb_river` (60 s loop cut from park_ambience_river.wav) | https://opengameart.org/content/park-ambiences | Thimras | CC0 1.0 |
+| Battle | `mus_battle_tense` (author's loop points, 0:04.6 to 1:28.6) | https://opengameart.org/content/battle-music-0 | Peter Eastman | CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/) |
+
+Audio notes
+- **Required credit (CC BY 3.0)**, for the credits screen: Music: "Battle" by Peter Eastman (opengameart.org), CC BY 3.0. Modified: trimmed to a loop. License: https://creativecommons.org/licenses/by/3.0/
+- The combat sounds are our own layers of the CC0 pieces above (pitch, timing and mix), made by `tools/audio/import_packs.py`.
+- `amb_river` uses Thimras's CC0 river recording in place of s-light's "morning stream 1" from the shortlist, because freesound.org can't be reached from our build environment.
 
 ## Fonts
 

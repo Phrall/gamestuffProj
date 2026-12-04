@@ -1,19 +1,26 @@
 {
-  "_note": "Oathbound prototype audio. Load .ogg first, fall back to .mp3 (Phaser: this.load.audio(key, [ogg, mp3])). All files are original, synthesized by tools/audio/generate_audio.py.",
+  "_note": "Oathbound prototype audio. Load .ogg first, fall back to .mp3 (Phaser: this.load.audio(key, [ogg, mp3])). Most files are original, synthesized by tools/audio/generate_audio.py. ui_menu_open, ui_rotate, atk_sword, atk_spear, atk_crossbow, atk_block, level_up, amb_river, amb_marsh and mus_battle_tense are built from free packs by tools/audio/import_packs.py (see assets/CREDITS.md).",
   "buses": { "music": 0.7, "sfx": 0.9 },
   "music": {
     "mus_battle_loop":   { "loop": true,  "volume": 0.8, "use": "Battle map, from first turn until victory or defeat" },
     "mus_camp_loop":     { "loop": true,  "volume": 0.8, "use": "Camp, war table and menus" },
     "mus_victory_sting": { "loop": false, "volume": 1.0, "use": "Battle won; fade battle loop out over 0.3 s first" },
-    "mus_defeat_sting":  { "loop": false, "volume": 1.0, "use": "Battle lost; fade battle loop out over 0.3 s first" }
+    "mus_defeat_sting":  { "loop": false, "volume": 1.0, "use": "Battle lost; fade battle loop out over 0.3 s first" },
+    "mus_battle_tense":  { "loop": true,  "volume": 0.7, "use": "Hard or turning-point battles (orchestral, 84 s seamless loop). Peter Eastman, CC BY 3.0: credit required" }
   },
   "sfx": {
     "ui_click":     { "volume": 0.8, "use": "Any button press" },
     "ui_hover":     { "volume": 0.5, "use": "Pointer enters a button" },
     "ui_back":      { "volume": 0.8, "use": "Cancel, back, close" },
+    "ui_menu_open": { "volume": 0.7, "use": "A menu or panel opens" },
+    "ui_rotate":    { "volume": 0.6, "use": "Camera rotates (soft whoosh)" },
     "unit_select":  { "volume": 0.8, "use": "Player selects a unit" },
     "unit_move":    { "volume": 0.7, "use": "Unit starts a move (one per move order)" },
     "atk_hit":      { "volume": 0.9, "variants": ["atk_hit_01", "atk_hit_02", "atk_hit_03"], "random_pitch": 0.05, "use": "Melee or ranged attack lands" },
+    "atk_sword":    { "volume": 0.9, "random_pitch": 0.05, "use": "Sword attack: swing and slice (play before the hit or miss)" },
+    "atk_spear":    { "volume": 0.9, "random_pitch": 0.05, "use": "Spear thrust: low whoosh and thud (play before the hit or miss)" },
+    "atk_crossbow": { "volume": 0.8, "use": "Crossbow fires: latch and bolt (play before the hit or miss)" },
+    "atk_block":    { "volume": 0.9, "random_pitch": 0.05, "use": "Attack blocked by a shield or weapon" },
     "atk_miss":     { "volume": 0.8, "random_pitch": 0.05, "use": "Attack misses or is dodged" },
     "atk_bow":      { "volume": 0.8, "use": "Bowhand fires (play before the hit or miss)" },
     "ability_cast": { "volume": 0.8, "use": "Hedge Mage casts an offensive ability" },
@@ -22,6 +29,11 @@
     "vow_kept":     { "volume": 1.0, "duck_music": true, "use": "SIGNATURE: vow kept (Reckoning screen or battle end)" },
     "vow_broken":   { "volume": 1.0, "duck_music": true, "use": "SIGNATURE: vow cracks mid-battle" },
     "vow_lapsed":   { "volume": 0.8, "use": "Battle ended before the vow resolved (no gain, no penalty)" },
-    "unit_down":    { "volume": 0.9, "use": "A unit is downed" }
+    "unit_down":    { "volume": 0.9, "use": "A unit is downed" },
+    "level_up":     { "volume": 0.8, "use": "A unit levels up (rising pizzicato arpeggio)" }
+  },
+  "ambience": {
+    "amb_river": { "loop": true, "volume": 0.4, "use": "River and ford maps: small river over a low step, birds, frogs (60 s seamless loop)" },
+    "amb_marsh": { "loop": true, "volume": 0.4, "use": "Marsh maps: bugs, bubbling, swamp air (60 s seamless loop)" }
   }
 }
