@@ -253,6 +253,9 @@ export default class BattleScene extends Phaser.Scene {
     this.iso = { ...this.iso, rot: 0, mapW: this.state.map.width, mapH: this.state.map.height };
     this.mapGfx = [];
     this.boundsCache = null;
+    this.objPlateGone = false;
+    this.objPlate = [];
+    this.lastTurnTeam = null;
     this.sorted = new WeakSet();
     this.drag = null;
     this.vowChoice = Object.fromEntries(setup.units.filter((u) => u.team === 'player').map((u) => [u.id, u.suggestedVow ?? null]));
@@ -664,6 +667,7 @@ export default class BattleScene extends Phaser.Scene {
   // Objective plate (§5): one line under the timeline until the first player turn ends; click to jump there.
   private objPlate: Phaser.GameObjects.GameObject[] = [];
   private objPlateGone = false;
+  private lastTurnTeam: 'player' | 'enemy' | null = null;
 
   private buildObjectivePlate(): void {
     this.objPlate = [];
@@ -3673,9 +3677,12 @@ export default class BattleScene extends Phaser.Scene {
 
   private nextTurn(): void {
     if (this.state.winner) return this.finish();
-    if (this.state.activeId && getUnit(this.state, this.state.activeId).team === 'player' && !this.objPlateGone) this.hideObjectivePlate();
+    // UX big-maps §6: the plate goes once the first player turn has ended. endTurn clears activeId, so the scene
+    // remembers whose turn just ran (QA on #73).
+    if (this.lastTurnTeam === 'player' && !this.objPlateGone) this.hideObjectivePlate();
     const u = startNextTurn(this.state);
     if (!u) return this.finish();
+    this.lastTurnTeam = u.team;
     if (!isAsleep(this.state, u)) this.manualCam = false;
     this.rebuildButtons();
     // UX big-maps §1: sleeping enemies never move the camera, and their turns pass at once.
