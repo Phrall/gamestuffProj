@@ -3840,7 +3840,7 @@ export default class BattleScene extends Phaser.Scene {
       const t = getUnit(this.state, r.unitId);
       if (r.pushedTo) this.placeUnit(t, t.pos);
       const label = !r.hit ? 'MISS' : r.heal ? `+${r.heal}` : r.damage ? `-${r.damage}` : abilityLabel(abilityId);
-      this.floatText(t, label, !r.hit ? '#e5e7eb' : r.heal ? '#4ade80' : r.damage ? '#f87171' : '#f5c451');
+      this.floatText(t, label, !r.hit ? '#b5ac97' : r.heal ? '#9fd08a' : r.damage ? BONE : '#f5c451');
     }
     // An enemy's number keeps floating while the next actor starts (UX feel pass §1).
     await (enemy ? this.enemyWait(120) : this.wait(600));
@@ -3881,8 +3881,10 @@ export default class BattleScene extends Phaser.Scene {
 
   private floatText(u: Unit, s: string, color: string): void {
     const c = this.tc(u.pos.x, u.pos.y, this.drawH(u.pos));
-    const t = text(this, c.x, c.y - 60, s, 20, color).setOrigin(0.5).setDepth(900).setStroke('#000000', 4);
-    this.tweens.add({ targets: t, y: t.y - 30, alpha: 0, duration: 1100, delay: 200, onComplete: () => t.destroy() });
+    // UX feel pass: full strength with an ink outline for 800 ms, rising, then a 300 ms fade (no early ghost grey).
+    const t = text(this, c.x, c.y - 60, s, 20, color).setOrigin(0.5).setDepth(900).setStroke('#16130f', 4);
+    this.tweens.add({ targets: t, y: t.y - 24, duration: 800, ease: 'Sine.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, y: t.y - 32, delay: 800, duration: 300, onComplete: () => t.destroy() });
   }
 
   // ---------- log, debug and QA hooks ----------
