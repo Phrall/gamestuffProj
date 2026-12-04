@@ -2,7 +2,7 @@
 // Opens from the battle picker, from deploy (as an overlay over the paused battle) and from Results.
 import Phaser from 'phaser';
 import { BATTLES, battleSetup, CLASS_GEAR, deriveStats, ITEMS, STAT_CLASSES, type BattleId } from '../data';
-import { abilityName, t } from '../data/strings';
+import { abilityName, abilityParams, t } from '../data/strings';
 import { fitScene, LP, screenLp } from '../view';
 import { FACTION, FONT, INK } from './theme';
 import { UI16, UNITS48 } from '../art';
@@ -311,7 +311,15 @@ export default class PartyScene extends Phaser.Scene {
     this.txt(ax, 80, 'ABILITIES', 14, INK.muteHex);
     const cls = (STAT_CLASSES[r.statClass] as unknown as { abilities?: string[] }).abilities ?? [];
     const abil = cls.length ? cls : battleSetup('millFord').units.find((u) => u.id === r.id)?.abilities ?? [];
-    abil.forEach((a, i) => this.txt(ax, 92 + i * 11, abilityName(a), 14, INK.dimHex));
+    // UX on #74: each ability with the first sentence of its battle tooltip.
+    let ay = 92;
+    for (const a of abil) {
+      this.txt(ax, ay, abilityName(a), 14);
+      ay += 9;
+      const tip = t(`ui.abilities.${a}.tooltip`, abilityParams(a, st.mag));
+      if (!tip.startsWith('ui.')) ay += this.txt(ax, ay, tip.split(/(?<=\.)\s/)[0]!, 14, INK.dimHex).setWordWrapWidth(X(W - ax - 20)).height / LP;
+      ay += 4;
+    }
   }
 
   private drawEquipment(W: number, H: number): void {
@@ -406,7 +414,8 @@ export default class PartyScene extends Phaser.Scene {
       this.icon(lx + 8, y + 4, itemIcon(id), a);
       this.txt(lx + 30, y + 3, itemName(id), 14).setAlpha(a);
       this.txt(lx + 30, y + 13, itemEffect(id), 14, INK.dimHex).setAlpha(a);
-      this.txt(lx + lw - 8, y + 3, n > 0 ? t('ui.party.count', { n }) : t('ui.party.outOfStock'), 14, INK.muteHex).setOrigin(1, 0);
+      // UX on #74: say how many are free to hand out, not just owned.
+      this.txt(lx + lw - 8, y + 3, n > 0 ? `${n} free` : t('ui.party.outOfStock'), 14, n > 0 ? INK.dimHex : INK.muteHex).setOrigin(1, 0);
       const ip = inPouches(this.party, id);
       if (ip) this.txt(lx + lw - 8, y + 13, t('ui.party.inPouches', { n: ip }), 14, INK.dimHex).setOrigin(1, 0);
     });
@@ -420,7 +429,8 @@ export default class PartyScene extends Phaser.Scene {
       this.txt(lx + 8, dy + 44, `${t('ui.party.price', { price: it.price })} · ${t('ui.party.sells', { sell: Math.floor(it.price / 2) })}`, 14, INK.muteHex);
     }
     const target = ROSTER[this.pouchUnit]!;
-    this.button(lx + 8, H - 42, 100, 'Enter', t('ui.party.addTo', { unit: target.name }), () => { if (focusId) this.commit(addToPouch(this.party, target.id, focusId)); }, !!focusId && (this.party.stock[focusId] ?? 0) > 0 && (this.party.pouches[target.id]?.length ?? 3) < 3);
+    const free = focusId ? this.party.stock[focusId] ?? 0 : 0;
+    this.button(lx + 8, H - 42, 100, 'Enter', focusId && !free ? 'None left in stock' : t('ui.party.addTo', { unit: target.name }), () => { if (focusId) this.commit(addToPouch(this.party, target.id, focusId)); }, !!free && (this.party.pouches[target.id]?.length ?? 3) < 3);
     this.button(lx + 116, H - 42, 88, 'F', t('ui.party.fillPouches'), () => this.commit(fillPouches(this.party)));
 
     const rx = 268, rw = W - rx - 8;
