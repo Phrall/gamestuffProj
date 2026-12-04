@@ -1,23 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { ABILITIES, FIELD_MAPS, RAW_DATA } from '../src/data';
+import { ABILITIES, FIELD_MAPS, RAW_DATA, SLICE } from '../src/data';
 import { bark, format, lookup, scene, t } from '../src/data/strings';
 
-const unitIds = [...RAW_DATA.playerUnits, ...RAW_DATA.enemyUnits].map((u) => u.id);
+const sliceUnits = Object.values(SLICE.battles).flatMap((b) => [...b.enemies, ...b.civilians] as { id: string; statClass: string }[]);
+/** Map unit ids, plus the slice battles' stat classes and named leaders (Writing keys slice barks by those). */
+const unitIds = [...RAW_DATA.playerUnits, ...RAW_DATA.enemyUnits].map((u) => u.id).concat(sliceUnits.flatMap((u) => [u.id, u.statClass]));
 /** Speakers in the field-map scenes: map units, the guest (Hale, until guests carry their own id), and story-only speakers. */
-const fieldSpeakers = [...Object.values(FIELD_MAPS).flatMap((f) => f.enemies.map((e) => e.id)), 'hale', 'assessor', 'edric', 'rafe'];
+const fieldSpeakers = [...Object.values(FIELD_MAPS).flatMap((f) => f.enemies.map((e) => e.id)), 'hale', 'assessor', 'edric', 'rafe', 'yielder'];
 
 describe('strings (Writing hand-off)', () => {
   it('ids line up with the data file', () => {
     for (const sp of Object.keys(lookup('speakers') as object)) if (sp !== 'narrator') expect([...unitIds, ...fieldSpeakers], sp).toContain(sp);
     for (const u of Object.keys(lookup('barks') as object)) expect(unitIds, u).toContain(u);
     for (const id of Object.keys(lookup('ui.abilities') as object)) expect(Object.keys(ABILITIES), id).toContain(id);
-    for (const v of Object.keys(lookup('vows') as object)) expect(Object.keys(RAW_DATA.vows), v).toContain(v);
+    for (const v of Object.keys(lookup('vows') as object)) expect([...Object.keys(RAW_DATA.vows), 'mercy'], v).toContain(v);
   });
 
   it('every scene line has an id and a known speaker', () => {
     const speakers = Object.keys(lookup('speakers') as object);
     const ids = new Set<string>();
-    for (const sc of ['millFord.pre', 'millFord.post.win', 'millFord.post.loss']) {
+    for (const sc of ['millFord.pre', 'millFord.post.win', 'millFord.post.loss', ...['ashfordGreen', 'saltmarshChapel'].flatMap((b) => [`${b}.pre`, `${b}.post.win`, `${b}.post.loss`])]) {
       const lines = scene(sc);
       expect(lines.length, sc).toBeGreaterThan(0);
       for (const l of lines) {
@@ -49,7 +51,7 @@ describe('strings: every ui placeholder fills from data (QA S2/S3)', () => {
       const s = t(path, params);
       if (/\{\w+\}/.test(s) || s === path) leftovers.push(`${path}: ${s}`);
     };
-    for (const v of ['bulwark', 'loneBlade']) {
+    for (const v of ['bulwark', 'loneBlade', 'mercy']) {
       for (const k of ['summary', 'whileSworn', 'kept', 'breaks', 'broken', 'progress']) check(`ui.vows.${v}.${k}`, vowParams(v, 1));
       for (const r of ['kept', 'broken', 'lapsed']) check(`ui.reckoning.detail.${v}.${r}`, vowParams(v, 0));
     }

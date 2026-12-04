@@ -505,7 +505,7 @@ export interface BattleInfo {
   tier: string;
   /** Enemy level. */
   level: number;
-  /** Playable in the game yet (battles 2 and 3 need their civilian and Yield UI first). */
+  /** Playable in the game yet. */
   playable: boolean;
 }
 
@@ -518,7 +518,7 @@ export const BATTLES: BattleInfo[] = [
   { id: 'millFord', name: raw.map.name, tier: tierOf(raw.map.width), level: Math.max(...raw.enemyUnits.map((e) => e.level)), playable: true },
   ...(Object.keys(slice.battles) as SliceBattleId[]).map((id) => {
     const b = slice.battles[id];
-    return { id, name: b.name, tier: tierOf(b.rows[0]!.split(' ').length), level: Math.max(...(b.enemies as SliceUnit[]).map((e) => e.level)), playable: false };
+    return { id, name: b.name, tier: tierOf(b.rows[0]!.split(' ').length), level: Math.max(...(b.enemies as SliceUnit[]).map((e) => e.level)), playable: true };
   }),
   ...(Object.keys(FIELD_MAPS) as (keyof typeof FIELD_MAPS)[]).map((id) => {
     const f = FIELD_MAPS[id];

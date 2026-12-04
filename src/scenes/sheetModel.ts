@@ -3,7 +3,7 @@ import { ABILITIES, ITEMS, STATUSES, VOWS, statSources, type SheetStatKey } from
 import type { BattleState } from '../core/battle';
 import { effectiveStats } from '../core/stats';
 import type { Modifier, Unit } from '../core/types';
-import { abilityName, vowName } from '../data/strings';
+import { abilityName, t, vowName } from '../data/strings';
 
 /** Which named status (gear spec D2) a modifier is, by the ability or item that applied it. */
 const SOURCE_STATUS: Record<string, string> = {
@@ -72,6 +72,8 @@ export function sheetStatuses(state: BattleState, u: Unit): SheetStatus[] {
     const iconId = STATUS_ICON[id] ?? (def ? `status_${id}` : null);
     return { id, name: modifierName(m), kind: debuff ? 'debuff' : 'buff', icon: iconId, effect: effectLine(state, m), left: modifierLeft(state, u, m) };
   });
+  // UX slice battles §2: Yielding is a status too, until it flees.
+  if (u.yielding && u.status === 'ok') out.push({ id: 'yielding', name: t('ui.yield.status'), kind: 'debuff', icon: 'status_yielding', effect: t('ui.yield.effect'), left: t('ui.yield.duration') });
   return [...out.filter((s) => s.kind === 'buff'), ...out.filter((s) => s.kind === 'debuff')];
 }
 

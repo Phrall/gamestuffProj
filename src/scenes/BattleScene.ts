@@ -6,8 +6,9 @@ import { afterBattle, applyParty, loadParty, saveParty } from '../party';
 import { pixelFont } from '../fonts';
 import { drawMinimap, minimapIso, type MinimapDot } from './minimap';
 import { objectiveLine } from './battleInfo';
-import { planTurn } from '../core/ai';
-import { activeUnit, createBattle, endTurn, getUnit, isAsleep, moveUnit, startNextTurn, useAbility, type BattleState } from '../core/battle';
+import { slicePlate, sliceRule, twistLine, villagerName } from './sliceUi';
+import { escapeRoute, planTurn } from '../core/ai';
+import { activeUnit, createBattle, endTurn, getUnit, isAsleep, moveUnit, startNextTurn, twistTiles, useAbility, type BattleState } from '../core/battle';
 import { abilityReady, areaTiles, inRange, previewAction, targetTiles } from '../core/combat';
 import { DIRS, FACINGS, facingToward, heightAt, key, samePoint, tileAt } from '../core/grid';
 import { moveTree, occupant, pathTo, reachableTiles } from '../core/pathfinding';
@@ -109,7 +110,7 @@ const CURSOR = { edge: 0x131549, pulse: [0xf7eddc, 0xf4a13a, 0xf4a13a, 0xf9d42f,
 interface Rect { x: number; y: number; w: number; h: number }
 
 /** Target card content (UX ui-revamp §3): portrait unit, header, sub line, big numbers with reasons, HP bar, lines, warning strip. */
-interface PanelView { unit?: Unit; head: string; sub?: string; line3?: string; big?: string; reasons?: string[]; hp?: { now: number; after: number; max: number; team: 'player' | 'enemy' }; lines: string[]; strip?: string }
+interface PanelView { /** Holds an extra line (Mercy, a yielder, a villager): may grow past 96 lp. */ tall?: boolean; unit?: Unit; head: string; sub?: string; line3?: string; big?: string; reasons?: string[]; hp?: { now: number; after: number; max: number; team: 'player' | 'enemy' }; lines: string[]; strip?: string }
 
 const text = (scene: Phaser.Scene, x: number, y: number, s: string, size = 14, color: string = COLORS.text) => // crisp via view.installCrispText
   scene.add.text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, color });
@@ -183,7 +184,7 @@ export default class BattleScene extends Phaser.Scene {
   private hover: Point | null = null;
   private hoverUnitId: string | null = null;
   private debug = false;
-  private mapGfx: (Phaser.GameObjects.Graphics | Phaser.GameObjects.Image)[] = [];
+  private mapGfx: (Phaser.GameObjects.Graphics | Phaser.GameObjects.Image | Phaser.GameObjects.Text)[] = [];
   /** Props and boulders (they're in mapGfx too); they fade when a unit stands behind them. */
   private props: Phaser.GameObjects.Image[] = [];
   private barkRand: () => number = Math.random;
@@ -226,6 +227,21 @@ export default class BattleScene extends Phaser.Scene {
   private dialogueOn = false;
   private compassImg: Phaser.GameObjects.Image | null = null;
   private dangerBtn: Phaser.GameObjects.GameObject | null = null;
+  /** The camera rail on the right edge: the target card grows up to it, not under it. */
+  private railRect: Rect | null = null;
+  private railHome = 0;
+  private railObjs: Phaser.GameObjects.GameObject[] = [];
+
+  /** UX on #76: the rail steps up (never above y 56) only while a tall target card needs the room, then goes home. */
+  private setRailY(y: number): void {
+    const r = this.railRect;
+    if (!r || r.y === y) return;
+    const dy = X(y - r.y);
+    for (const o of this.railObjs) { const g = o as unknown as { y?: number; active?: boolean }; if (g.active !== false && typeof g.y === 'number') g.y += dy; }
+    this.compassAt = { x: this.compassAt.x, y: this.compassAt.y + dy };
+    r.y = y;
+    this.drawCompass();
+  }
   private fastBtn: Phaser.GameObjects.Rectangle | null = null;
   private spaceKey: Phaser.Input.Keyboard.Key | null = null;
   private targetArrows: Phaser.GameObjects.GameObject[] = [];
@@ -269,9 +285,14 @@ export default class BattleScene extends Phaser.Scene {
     this.spaceKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE, false) ?? null;
     this.objPlate = [];
     this.lastTurnTeam = null;
+    this.liveGfx = null;
+    this.wallLevels = null;
+    this.horns = [];
+    this.eventBanners = [];
+    this.bannerBusy = false;
     this.sorted = new WeakSet();
     this.drag = null;
-    this.vowChoice = Object.fromEntries(setup.units.filter((u) => u.team === 'player').map((u) => [u.id, u.suggestedVow ?? null]));
+    this.vowChoice = Object.fromEntries(setup.units.filter((u) => u.team === 'player' && !u.civilian).map((u) => [u.id, u.suggestedVow ?? null]));
     this.views.clear();
     this.swing = null;
     this.swingPool = null;
@@ -327,7 +348,8 @@ export default class BattleScene extends Phaser.Scene {
   private showDeploy(seed: number): void {
     this.mode = { kind: 'busy' };
     this.refresh();
-    const order: (VowId | null)[] = [null, 'bulwark', 'loneBlade'];
+    // Design slice rules §2: Mercy is taught at Saltmarsh Chapel.
+    const order: (VowId | null)[] = [null, 'bulwark', 'loneBlade', ...(this.battleId === 'saltmarshChapel' ? ['mercy' as VowId] : [])];
     const guests = new Set(this.setup.guests ?? []);
     for (const id of guests) this.vowChoice[id] = null;
     const draw = () => {
@@ -629,6 +651,80 @@ export default class BattleScene extends Phaser.Scene {
     }
   }
 
+  // ---------- Battles 2 and 3 (UX slice-battles-2-3-ui) ----------
+
+  /** Flee paths, the wave's arrival marks and their horns: redrawn on every refresh. */
+  private liveGfx: Phaser.GameObjects.Graphics | null = null;
+  private horns: Phaser.GameObjects.Image[] = [];
+
+  private dashLine(g: Phaser.GameObjects.Graphics, a: Vec, b: Vec, on = 4, off = 3): void {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    for (let s0 = 0; s0 < len; s0 += on + off) {
+      const s1 = Math.min(len, s0 + on);
+      g.lineBetween(a.x + ((b.x - a.x) * s0) / len, a.y + ((b.y - a.y) * s0) / len, a.x + ((b.x - a.x) * s1) / len, a.y + ((b.y - a.y) * s1) / len);
+    }
+  }
+
+  /**
+   * §1-2: a yielding foe's way out is always drawn (it's the player's decision); a villager's only while hovered.
+   * §2: once the wave is announced, its arrival tiles get a dashed bone-and-red outline and a horn.
+   */
+  private drawLiveMarks(): void {
+    if (!this.liveGfx || !this.liveGfx.active) this.liveGfx = this.add.graphics().setDepth(897);
+    const g = this.liveGfx.clear();
+    for (const h of this.horns) h.destroy();
+    this.horns = [];
+    if (this.swing) return;
+    for (const u of this.state.units) {
+      if (u.status !== 'ok' || !(u.yielding || (u.civilian && this.hoverUnitId === u.id))) continue;
+      const route = escapeRoute(this.state, u);
+      if (!route.length) continue;
+      const pts = [u.pos, ...route].map((p) => this.tc(p.x, p.y, this.drawH(p)));
+      g.lineStyle(3, MARK.edge, 0.5);
+      for (let i = 1; i < pts.length; i++) this.dashLine(g, pts[i - 1]!, pts[i]!);
+      g.lineStyle(1, MARK.bone, 1);
+      for (let i = 1; i < pts.length; i++) this.dashLine(g, pts[i - 1]!, pts[i]!);
+      const end = pts[pts.length - 1]!;
+      g.fillStyle(MARK.edge, 1).fillCircle(end.x, end.y, 4).fillStyle(MARK.bone, 1).fillCircle(end.x, end.y, 3);
+    }
+    for (const tw of this.state.twists) {
+      if (!tw.announced || tw.fired) continue;
+      for (const p of twistTiles(this.state, tw)) {
+        const d = this.td(p.x, p.y, this.drawH(p));
+        g.lineStyle(2, MARK.edge, 0.8);
+        for (let i = 0; i < 4; i++) this.dashLine(g, d[i]!, d[(i + 1) % 4]!, 5, 3);
+        for (let i = 0; i < 4; i++) { g.lineStyle(2, i % 2 ? FACTION.court : MARK.bone, 1); this.dashLine(g, d[i]!, d[(i + 1) % 4]!, 4, 4); }
+        const c = this.tc(p.x, p.y, this.drawH(p));
+        if (this.textures.exists(UI16)) this.horns.push(this.add.image(c.x, c.y - 6, UI16, 'horn').setOrigin(0.5, 1).setDepth(897.5));
+      }
+    }
+  }
+
+  /** Ashford's south edge (§1): a faint bone line along the map border for the whole battle, labelled Escape. */
+  private drawEscapeEdge(): void {
+    const edges = new Set(this.state.units.filter((u) => u.civilian && u.escapeEdge).map((u) => u.escapeEdge!));
+    const { width: w, height: h } = this.state.map;
+    for (const e of edges) {
+      const dir = LOGICAL[e as 'N'];
+      const tiles: Point[] = [];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!tileAt(this.state.map, { x: x + dir.x, y: y + dir.y })) tiles.push({ x, y });
+      const g = this.add.graphics().setDepth(Math.max(...tiles.map((p) => this.dep(p.x, p.y))) * 10 + 1.2);
+      this.mapGfx.push(g);
+      g.lineStyle(2, MARK.bone, 0.55);
+      for (const p of tiles) {
+        const d = this.td(p.x, p.y, this.drawH(p));
+        const nc = this.tc(p.x + dir.x, p.y + dir.y, this.drawH(p));
+        const [a, b] = [...d].sort((m, q) => Math.hypot(m.x - nc.x, m.y - nc.y) - Math.hypot(q.x - nc.x, q.y - nc.y));
+        g.lineBetween(a!.x, a!.y, b!.x, b!.y);
+      }
+      // The label sits just outside the edge, at its middle.
+      const mx = dir.x ? (dir.x > 0 ? w - 1 : 0) + dir.x * 0.9 : (w - 1) / 2;
+      const my = dir.y ? (dir.y > 0 ? h - 1 : 0) + dir.y * 0.9 : (h - 1) / 2;
+      const c = this.tc(mx, my, 0);
+      this.mapGfx.push(text(this, c.x, c.y, t('ui.villagers.escapeEdge'), 12, BONE).setOrigin(0.5).setDepth(g.depth + 0.01).setBackgroundColor('#16130f').setPadding(4, 1, 4, 1));
+    }
+  }
+
   /** A group woke (§4): banner, and if it's off-screen, look there for 600 ms, then come back. */
   private async onGroupWake(groupId: string): Promise<void> {
     this.banner(t('ui.groups.wakes', { group: groupName(this.battleId, groupId) }), BONE);
@@ -652,19 +748,36 @@ export default class BattleScene extends Phaser.Scene {
 
   private buildObjectivePlate(): void {
     this.objPlate = [];
-    if (!this.state.objectives.length || this.objPlateGone) return;
+    // UX slice battles §0: on Battles 2 and 3 the plate is live information and stays up all battle.
+    const live = slicePlate(this.state, this.battleId);
+    if (!live && (!this.state.objectives.length || this.objPlateGone)) return;
     const { w: W } = screenLp();
-    const line = battleText(this.battleId, 'objective.plate') ?? objectiveLine(this.setup, (id) => this.state.units.find((u) => u.id === id)?.name ?? id);
+    const line = live ?? battleText(this.battleId, 'objective.plate') ?? objectiveLine(this.setup, (id) => this.state.units.find((u) => u.id === id)?.name ?? id);
     const r = { x: Math.round(W / 2 - 100), y: 40, w: 200, h: 12 };
     const back = this.add.rectangle(X(r.x), X(r.y), X(r.w), X(r.h), INK.ink, 0.85).setOrigin(0).setStrokeStyle(X(1), INK.line).setDepth(1000).setInteractive({ useHandCursor: true });
     back.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.jumpObjective(); });
-    back.on('pointerover', () => this.setHint('Objective (O): click to look there'));
+    back.on('pointerover', () => this.setHint(live ? sliceRule(this.battleId) ?? line : 'Objective (O): click to look there'));
     back.on('pointerout', () => this.refreshHint());
     const tx = text(this, X(r.x + r.w / 2), X(r.y + r.h / 2), line, 14, BONE).setOrigin(0.5).setDepth(1001);
     this.objPlate = [back, tx];
   }
 
+  /** Rebuild the live plate when its words change (an escape, a fall, the wave). */
+  private refreshObjectivePlate(): void {
+    const live = slicePlate(this.state, this.battleId);
+    if (!live) return;
+    const tx = this.objPlate[1] as Phaser.GameObjects.Text | undefined;
+    if (tx?.text === live) return;
+    const flash = !!tx && /\d/.test(live);
+    for (const o of this.objPlate) o.destroy();
+    this.buildObjectivePlate();
+    // §1: a one-frame bone flash on the count.
+    const nt = this.objPlate[1] as Phaser.GameObjects.Text | undefined;
+    if (flash && nt) { nt.setTint(0xffffff).setColor('#ffffff'); this.time.delayedCall(80, () => nt.active && nt.setColor(BONE)); }
+  }
+
   private hideObjectivePlate(): void {
+    if (slicePlate(this.state, this.battleId)) return;
     this.objPlateGone = true;
     for (const o of this.objPlate) o.destroy();
     this.objPlate = [];
@@ -861,6 +974,7 @@ export default class BattleScene extends Phaser.Scene {
       }
     }
     this.drawObjectiveMarks();
+    this.drawEscapeEdge();
   }
 
   private art = false;
@@ -962,6 +1076,7 @@ export default class BattleScene extends Phaser.Scene {
     // Height v2 (Art height64 README, preview_v2.py): pick the shape from the heights and the view.
     const tile = tileAt(this.state.map, { x, y });
     if (tile && this.setup.deployZones && this.textures.exists(FIELD)) { this.drawFieldTile(x, y, tile, depth); return; }
+    if (tile && this.battleId in SLICE_BATTLES && this.textures.exists(FIELD) && this.textures.get(FIELD).has('wall_cottage') && this.drawSliceTile(x, y, tile, depth)) return;
     const frac = h % 1 !== 0;
     const low = kind === 'boulder' ? 0 : this.sideBits(x, y, (n) => isLowSide(h, n));
     let km = 0;
@@ -998,6 +1113,159 @@ export default class BattleScene extends Phaser.Scene {
     if (kind === 'boulder') this.props.push(this.terrain(['boulder_a', 'boulder_b', 'boulder_c'][this.variant(x, y, 3)]!, c.x, c.y + 10, depth + 0.5, true).setData('tile', { x, y }).setData('dy', 10));
     const prop = this.state.map.id === 'millFord' ? MILL_FORD_PROPS[`${x},${y}`] : undefined;
     if (prop) this.props.push(this.terrain(prop, c.x, c.y + 12, depth + 0.5, true).setData('tile', { x, y }).setData('dy', 12));
+    const tile2 = tileAt(this.state.map, { x, y });
+    const terr = tile2?.terrain ?? tile2?.kind;
+    if (tile2 && terr && ['cottageWall', 'chapelWall', 'fence', 'marsh', 'wellRim'].includes(terr) && !this.textures.get(FIELD)?.has('wall_cottage')) this.drawSliceStandIn(x, y, tile2, terr, depth);
+  }
+
+  /** Each connected group of wall tiles stands at one level: the highest walkable height around it (Art, Dec 4). */
+  private wallLevels: Map<string, number> | null = null;
+
+  private wallLevel(p: Point): number {
+    if (!this.wallLevels || this.wallLevels.get('map') !== this.state.map.width * 1000 + this.state.map.height) {
+      const m = new Map<string, number>([['map', this.state.map.width * 1000 + this.state.map.height]]);
+      const isX = (q: Point) => tileAt(this.state.map, q)?.kind === 'wall';
+      for (const t0 of this.state.map.tiles.map((_, i) => ({ x: i % this.state.map.width, y: Math.floor(i / this.state.map.width) }))) {
+        if (!isX(t0) || m.has(key(t0))) continue;
+        const grp: Point[] = [], st = [t0], hs: number[] = [];
+        m.set(key(t0), 0);
+        while (st.length) {
+          const a = st.pop()!;
+          grp.push(a);
+          for (const d of Object.values(LOGICAL)) {
+            const n = { x: a.x + d.x, y: a.y + d.y };
+            const nt = tileAt(this.state.map, n);
+            if (!nt) continue;
+            if (isX(n)) { if (!m.has(key(n))) { m.set(key(n), 0); st.push(n); } } else hs.push(Math.floor(nt.height));
+          }
+        }
+        const lv = hs.length ? Math.max(...hs) : 0;
+        for (const q of grp) m.set(key(q), lv);
+      }
+      this.wallLevels = m;
+    }
+    return this.wallLevels.get(key(p)) ?? 0;
+  }
+
+  /** A field64 frame placed at a level, lifted by its drawDy (Art's JSON). */
+  private fieldPiece(name: string, x: number, y: number, lv: number, depth: number): Phaser.GameObjects.Image | null {
+    if (!this.textures.get(FIELD).has(name)) return null;
+    const c = this.tc(x, y, lv);
+    const f = this.textures.get(FIELD).get(name) as Phaser.Textures.Frame & { customData?: { drawDy?: number } };
+    return this.terrain(name, c.x, c.y - this.iso.tileH / 2 + (f.customData?.drawDy ?? 0), depth, false, FIELD);
+  }
+
+  /**
+   * Battles 2 and 3 in Art's field64 pieces (height64 README, "field64 additions for battles 2 and 3", preview_slice23.py):
+   * cottage and chapel wall blocks, fences, the well rim, marsh, the chapel floor and doors. Returns false for plain tiles.
+   */
+  private drawSliceTile(x: number, y: number, t: Tile, depth: number): boolean {
+    const terr = t.terrain ?? t.kind;
+    const slabs = (to: number, plainTop = true) => {
+      for (let lv = -1; lv <= to; lv++) {
+        const c = this.tc(x, y, lv);
+        this.terrain(lv < to || plainTop ? 'ground_plain' : `ground_${String(this.variant(x, y, 19)).padStart(2, '0')}`, c.x, c.y - this.iso.tileH / 2, depth);
+      }
+    };
+    // The screen axis of a run along logical y ('v' or 'u'), per view, as for the bridge deck.
+    const axisY = [2, 8].includes(this.screenBit(LOGICAL.N)) ? 'v' : 'u';
+    const axisX = axisY === 'v' ? 'u' : 'v';
+    const at = (dx: number, dy: number) => tileAt(this.state.map, { x: x + dx, y: y + dy });
+    if (t.kind === 'wall') {
+      const L = this.wallLevel({ x, y });
+      slabs(L);
+      // Art (Dec 4): chapel wall beside a door is the low, broken-down frame, so a unit in the doorway shows.
+      const byDoor = Object.values(LOGICAL).some((d) => tileAt(this.state.map, { x: x + d.x, y: y + d.y })?.terrain === 'chapelDoor');
+      this.fieldPiece(terr === 'chapelWall' ? (byDoor && this.textures.get(FIELD).has('wall_chapel_low') ? 'wall_chapel_low' : 'wall_chapel') : 'wall_cottage', x, y, L, depth + 0.3);
+      this.feet.set(`${x},${y}`, 0);
+      return true;
+    }
+    if (t.kind === 'fence') {
+      slabs(0, false);
+      const alongX = at(-1, 0)?.kind === 'fence' || at(1, 0)?.kind === 'fence';
+      const f = this.fieldPiece(`fence_${alongX ? axisX : axisY}`, x, y, 0, depth + 0.3);
+      if (f) this.props.push(f.setData('tile', { x, y }).setData('dy', 0));
+      this.feet.set(`${x},${y}`, 0);
+      return true;
+    }
+    if (terr === 'wellRim') {
+      slabs(1);
+      let cc = 0;
+      for (const d of Object.values(LOGICAL)) if (tileAt(this.state.map, { x: x + d.x, y: y + d.y })?.terrain === 'wellRim') cc |= this.screenBit(d);
+      const name = `well_lo_c${String(cc).padStart(2, '0')}`;
+      this.fieldPiece(name, x, y, 2, depth);
+      this.feet.set(`${x},${y}`, this.frameFeet(name, FIELD));
+      return true;
+    }
+    if (t.kind === 'marsh') {
+      for (let lv = -1; lv < t.height; lv++) this.fieldPiece('marsh_slab', x, y, lv, depth);
+      const m = this.sideBits(x, y, (n) => !!n && n.kind !== 'wall' && n.height < t.height);
+      const name = m && this.textures.get(FIELD).has(`marsh_hi_${String(m).padStart(2, '0')}`) ? `marsh_hi_${String(m).padStart(2, '0')}` : 'marsh_hi_00';
+      this.fieldPiece(name, x, y, t.height, depth);
+      this.feet.set(`${x},${y}`, 0);
+      return true;
+    }
+    if (terr === 'chapelDoor') {
+      slabs(0);
+      this.fieldPiece('floor_hi', x, y, 1, depth);
+      const wallsNS = at(0, -1)?.kind === 'wall' || at(0, 1)?.kind === 'wall';
+      this.fieldPiece(`door_arch_${wallsNS ? axisY : axisX}`, x, y, 1, depth + 0.3);
+      this.feet.set(`${x},${y}`, this.frameFeet('floor_hi', FIELD));
+      return true;
+    }
+    // Saltmarsh's chapel floor: the whole-height-1 tiles inside the walls.
+    const f = CHAPEL_FLOOR[this.state.map.id];
+    if (f && t.height === 1 && x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1 && !STEPS[this.state.map.id]?.[`${x},${y}`]) {
+      slabs(0);
+      this.fieldPiece('floor_hi', x, y, 1, depth);
+      this.feet.set(`${x},${y}`, this.frameFeet('floor_hi', FIELD));
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Battles 2 and 3 until Art's tiles land: flat stand-ins drawn in code so walls, fences, the well and the marsh
+   * read at a glance. Walls are a block up to the ground around them; fences are two rails on posts.
+   */
+  private drawSliceStandIn(x: number, y: number, t: Tile, terr: string, depth: number): void {
+    const g = this.add.graphics().setDepth(depth + 0.45);
+    this.mapGfx.push(g);
+    const h = t.height;
+    if (terr === 'marsh') {
+      g.fillStyle(0x2f4a44, 0.5).fillPoints(this.td(x, y, h), true);
+      const c = this.tc(x, y, h);
+      g.fillStyle(0x7f9a6a, 0.9);
+      for (let i = 0; i < 3; i++) { const v = this.variant(x * 7 + i, y * 3 + i, 9); g.fillRect(c.x - 16 + v * 4, c.y - 6 + i * 3, 1, 6); }
+      if (this.variant(x, y, 3) === 0 && this.textures.get(TERRAIN).has('reeds_a')) this.props.push(this.terrain(['reeds_a', 'reeds_b', 'reeds_c'][this.variant(y, x, 3)]!, c.x, c.y + 6, depth + 0.5, true).setData('tile', { x, y }).setData('dy', 6));
+      return;
+    }
+    if (terr === 'wellRim') {
+      const c = this.tc(x, y, h);
+      g.fillStyle(0x5e5a53, 1).fillEllipse(c.x, c.y, 26, 13).fillStyle(0x1c2630, 1).fillEllipse(c.x, c.y, 18, 8);
+      return;
+    }
+    if (terr === 'fence') {
+      const d = this.td(x, y, h);
+      g.lineStyle(2, 0x3a2a1c, 1);
+      const rail = (a: Vec, b: Vec, up: number) => g.lineBetween(a.x, a.y - up, b.x, b.y - up);
+      // Rails along the tile's long diagonal (west to east corner) and posts at the corners.
+      for (const up of [7, 13]) rail(d[3]!, d[1]!, up);
+      g.lineStyle(1, 0x9a7650, 1);
+      for (const up of [7, 13]) rail(d[3]!, d[1]!, up - 1);
+      for (const p of [d[3]!, this.tc(x, y, h), d[1]!]) { g.fillStyle(0x3a2a1c, 1).fillRect(p.x - 2, p.y - 17, 4, 17); g.fillStyle(0x9a7650, 1).fillRect(p.x - 1, p.y - 16, 2, 15); }
+      return;
+    }
+    // Walls: a block from the tile up to the highest open ground beside it (at least one level).
+    const ns = Object.values(LOGICAL).map((dd) => tileAt(this.state.map, { x: x + dd.x, y: y + dd.y })).filter((n): n is Tile => !!n && n.kind !== 'wall');
+    const top = Math.max(h + 1, ...ns.map((n) => n.height));
+    const lo = this.td(x, y, h), hi = this.td(x, y, top);
+    const stone = terr === 'chapelWall';
+    const [cTop, cL, cR] = stone ? [0xa29d92, 0x77736a, 0x5e5a53] : [0x8f7452, 0x6b5640, 0x564432];
+    g.fillStyle(cL, 1).fillPoints([hi[3]!, hi[2]!, lo[2]!, lo[3]!], true);
+    g.fillStyle(cR, 1).fillPoints([hi[2]!, hi[1]!, lo[1]!, lo[2]!], true);
+    g.fillStyle(cTop, 1).fillPoints(hi, true);
+    g.lineStyle(1, 0x16130f, 0.8).strokePoints(hi, true).lineBetween(hi[2]!.x, hi[2]!.y, lo[2]!.x, lo[2]!.y);
   }
 
   /**
@@ -1143,19 +1411,24 @@ export default class BattleScene extends Phaser.Scene {
   /** Team ring (UX v2.2): 40x20 px, 3 px with dark inner and bone outer edges; squad solid, Oathcourt in 4 arcs; a facing notch. */
   private drawRing(u: Unit, v: UnitView): void {
     const g = v.body;
-    const col = u.team === 'player' ? FACTION.squad : FACTION.court;
+    // UX slice battles §1: villagers wear a neutral bone ring, so they never read as squad or foe.
+    const col = u.civilian ? BONE_EDGE : u.team === 'player' ? FACTION.squad : FACTION.court;
     const rx = 20, ry = 10;
     const arc = (a0: number, a1: number, w: number, c: number, grow = 0) => {
       const pts: Phaser.Math.Vector2[] = [];
       for (let i = 0; i <= 16; i++) { const a = a0 + ((a1 - a0) * i) / 16; pts.push(new Phaser.Math.Vector2(Math.cos(a) * (rx + grow), Math.sin(a) * (ry + grow))); }
       g.lineStyle(w, c, 1).strokePoints(pts, false);
     };
-    const spans: [number, number][] = u.team === 'player'
+    // §2: a yielding foe's ring is dashed (about 4 px on, 3 off) instead of the court's four arcs.
+    const dash = (Math.PI * 2) / 14;
+    const spans: [number, number][] = u.yielding && u.status === 'ok'
+      ? Array.from({ length: 14 }, (_, i): [number, number] => [i * dash, i * dash + dash * (4 / 7)])
+      : u.team === 'player'
       ? [[0, Math.PI * 2]]
       // Gaps at E, S, W, N. The ellipse is flat, so the E/W gaps need a wider angle to show the same size.
       : [0, 1, 2, 3].map((q) => [q * (Math.PI / 2) + (q % 2 ? 0.25 : 0.55), (q + 1) * (Math.PI / 2) - (q % 2 ? 0.55 : 0.25)]);
     // UX v2.2: 3 px team colour, 1 px dark edge inside, 1 px bone edge outside (always on, even over water).
-    for (const [a0, a1] of spans) arc(a0, a1, 1, BONE_EDGE, 2);
+    if (!u.civilian) for (const [a0, a1] of spans) arc(a0, a1, 1, BONE_EDGE, 2);
     for (const [a0, a1] of spans) arc(a0, a1, 1, MARK.edge, -2);
     for (const [a0, a1] of spans) arc(a0, a1, 3, col);
     if (u.status !== 'ok') return;
@@ -1238,6 +1511,11 @@ export default class BattleScene extends Phaser.Scene {
   private drawUnit(u: Unit): void {
     const v = this.views.get(u.id);
     if (!v) return;
+    if (u.status === 'lost' && u.fled) {
+      // §1-2: an escape fades out (see react 'fled'); no death animation.
+      v.outline.clear(); v.body.clear(); v.hp.clear(); v.marker.clear();
+      return;
+    }
     if (u.status === 'lost') {
       // Death animation (#20): sink and fade out over ~400 ms, then leave the board.
       v.outline.clear();
@@ -1313,11 +1591,25 @@ export default class BattleScene extends Phaser.Scene {
       // UX v2.2: 40x6 px with a 1 px dark edge, filled in the team colour.
       v.hp.fillStyle(MARK.edge, 1).fillRect(-21, hy - 1, 42, 8);
       v.hp.fillStyle(0x3a3631, 1).fillRect(-20, hy, 40, 6);
-      v.hp.fillStyle(u.team === 'player' ? FACTION.squadHp : FACTION.court, 1).fillRect(-20, hy, Math.round(40 * frac), 6);
+      v.hp.fillStyle(u.civilian ? 0xb5ac97 : u.team === 'player' ? FACTION.squadHp : FACTION.court, 1).fillRect(-20, hy, Math.round(40 * frac), 6);
+      this.drawFlag(u, v, hy);
       return;
     }
     v.hp.fillStyle(0x000000, 0.7).fillRect(-15, hy, 30, 5);
     v.hp.fillStyle(frac > 0.5 ? 0x4ade80 : frac > 0.25 ? 0xfacc15 : 0xef4444).fillRect(-15, hy, 30 * frac, 5);
+  }
+
+  /** §2: a white flag over a yielding foe's head (Art's status_yielding), above its HP bar. */
+  private drawFlag(u: Unit, v: UnitView, hy: number): void {
+    let flag = v.root.getData('flag') as Phaser.GameObjects.Image | undefined;
+    if (!u.yielding) { flag?.setVisible(false); return; }
+    if (!flag) {
+      if (!this.textures.exists(UI16)) return;
+      flag = this.add.image(0, 0, UI16, 'status_yielding').setOrigin(0.5, 1);
+      v.root.add(flag);
+      v.root.setData('flag', flag);
+    }
+    flag.setPosition(0, hy - 3).setVisible(true);
   }
 
   /**
@@ -1670,6 +1962,9 @@ export default class BattleScene extends Phaser.Scene {
     // UX big-maps §5: rotate | zoom, centre | map, next group | danger, 22 × 190.
     const c = { x: W - 26, y: Math.round(H / 2 - 95), w: 22, h: 190 };
     this.hudRects.push(c);
+    this.railRect = c;
+    this.railHome = c.y;
+    const railStart = this.children.list.length;
     this.hudBox(c.x, c.y, c.w, c.h, 'plate');
     const bx = c.x + 2;
     this.hudButton(bx, c.y + 3, 18, { key: 'gui-ico18-rotL', glyph: '⟲', tip: t('ui.camera.rotateLeft'), fn: () => this.rotateView(-1) });
@@ -1685,6 +1980,7 @@ export default class BattleScene extends Phaser.Scene {
     this.hudButton(bx, c.y + 127, 18, { key: 'gui-ico18-map', glyph: '▦', tip: 'Minimap (N)', fn: () => this.toggleMinimap() });
     this.hudButton(bx, c.y + 146, 18, { key: 'gui-ico18-nextGroup', glyph: '»', tip: 'Next awake group (G)', fn: () => this.nextGroup() });
     this.dangerBtn = this.hudButton(bx, c.y + 169, 18, { key: 'gui-ico18-danger', glyph: '◈', h: 20, tip: 'Danger zone: every tile an enemy could hit next turn (T)', fn: () => this.toggleDanger() });
+    this.railObjs = this.children.list.slice(railStart);
     this.drawCompass();
     this.styleDangerChip();
     this.buildMinimap();
@@ -2149,7 +2445,9 @@ export default class BattleScene extends Phaser.Scene {
       bg.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.pressAction(i); });
       // UX feel pass §5: a disabled action says why on hover.
       if (id !== 'wait') bg.on('pointerover', () => { const why = this.disabledReason(id); this.setHint(why ? `${abilityLabel(id)}: ${why}` : `${abilityLabel(id)}: ${t(`ui.abilities.${id}.tooltip`, abilityParams(id, effectiveStats(this.state, u).mag))}`); });
-      else bg.on('pointerover', () => this.setHint('Wait or end the turn, then choose a facing (W)'));
+      // UX slice battles §1: a Smoked unit's Wait says it gives no bonus CT this time.
+      else bg.on('pointerover', () => this.setHint(`Wait or end the turn, then choose a facing (W)${u.modifiers.some((m) => m.noWaitBonus) ? ` · ${t('ui.battle.wait.smoked')}` : ''}`));
+      if (id === 'wait' && u.modifiers.some((m) => m.noWaitBonus) && this.textures.exists(UI16)) objs.push(this.add.image(X(x + bw - 2), X(y + 2), UI16, 'status_smoked_mini').setOrigin(1, 0).setScale(LP).setDepth(1002));
       const destroy = () => { for (const o of objs) o?.destroy(); };
       this.buttons.push({ id, bg, label, cd, skin, objs: objs.filter((o) => o !== bg && o !== skin), x, y, destroy });
     });
@@ -2267,7 +2565,7 @@ export default class BattleScene extends Phaser.Scene {
     this.timeline.add(nameT);
     // Where the active unit lands after this turn: armed means it will have acted.
     let ghost = -1;
-    if (a && a.team === 'player') {
+    if (a && a.team === 'player' && !a.civilian) {
       const c = RULES.ctAfterTurn;
       const acted = this.state.acted || this.mode.kind === 'target';
       const ct = this.state.moved && acted ? c.movedAndActed : this.state.moved || acted ? c.oneOnly : c.waited;
@@ -2280,7 +2578,9 @@ export default class BattleScene extends Phaser.Scene {
       const out = downed || u.status !== 'ok';
       const lit = this.hoverUnitId === u.id;
       const skin = hudBoxSkin(this, X(cx), X(cy), size, size, out ? 3 : lit || isActive ? 1 : 0);
-      const hit = this.add.rectangle(X(cx), X(cy), X(size), X(size), out ? 0x2e2c2a : u.team === 'player' ? 0x28456a : 0x681f27, skin ? 0.001 : 1).setOrigin(0);
+      // UX slice battles §1: villager chips get a bone band, not blue or red.
+      const fill = out ? 0x2e2c2a : u.civilian ? 0x4a453c : u.team === 'player' ? 0x28456a : 0x681f27;
+      const hit = this.add.rectangle(X(cx), X(cy), X(size), X(size), fill, skin ? 0.001 : 1).setOrigin(0);
       if (skin) this.timeline.add(skin);
       hit.setInteractive({ useHandCursor: true });
       hit.on('pointerover', () => { this.hoverUnitId = u.id; this.chipHoverId = u.id; this.refresh(); });
@@ -2292,14 +2592,16 @@ export default class BattleScene extends Phaser.Scene {
       this.chipHits.push({ x: cx, y: cy, w: size, h: size, id: u.id });
       this.timeline.add(hit);
       const inner = size - 2;
-      this.timeline.add(this.add.rectangle(X(cx + 1), X(cy + 1), X(inner), X(inner), out ? 0x2e2c2a : u.team === 'player' ? 0x28456a : 0x681f27).setOrigin(0));
+      this.timeline.add(this.add.rectangle(X(cx + 1), X(cy + 1), X(inner), X(inner), fill).setOrigin(0));
       if (this.art) {
         // Head and shoulders from the 48x64 idle frame.
         const img = this.add.image(X(cx + 1 - 11), X(cy + 1 - 4), UNITS48, `${unit48(u)}_se_idle0`).setOrigin(0).setScale(LP).setCrop(11, 4, inner, inner);
         if (out) img.setTint(0x6b6b6b);
         this.timeline.add(img);
       } else this.timeline.add(text(this, X(cx + size / 2), X(cy + size / 2), glyphFor(u), 14).setOrigin(0.5));
-      this.timeline.add(this.add.rectangle(X(cx + 1), X(cy + size - 3), X(inner), X(2), out ? 0x4b4b4b : u.team === 'player' ? FACTION.squadHp : FACTION.court).setOrigin(0));
+      this.timeline.add(this.add.rectangle(X(cx + 1), X(cy + size - 3), X(inner), X(2), out ? 0x4b4b4b : u.civilian ? BONE_EDGE : u.team === 'player' ? FACTION.squadHp : FACTION.court).setOrigin(0));
+      // §2: a yielding foe's chip carries the 8×8 flag mini in its corner.
+      if (u.yielding && !out && this.textures.exists(UI16)) this.timeline.add(this.add.image(X(cx + size - 1), X(cy + 1), UI16, 'status_yielding_mini').setOrigin(1, 0).setScale(LP));
       const g = this.add.graphics();
       if (isActive) g.lineStyle(X(1), MARK.bone, 1).strokeRect(X(cx + 0.5), X(cy + 0.5), X(size - 1), X(size - 1));
       if (u.id === targetId || (lit && !isActive)) g.lineStyle(X(1), MARK.target, 1).strokeRect(X(cx - 0.5), X(cy - 0.5), X(size + 1), X(size + 1));
@@ -2341,6 +2643,26 @@ export default class BattleScene extends Phaser.Scene {
       slot++;
     });
     ghostAt(shown.length);
+    // §2: once the wave is announced, its Raiders join the strip as dashed chips ("Wave 2" on hover).
+    const waves = this.state.twists.filter((tw) => tw.announced && !tw.fired);
+    let wx = x0 + 72 + slot * 25;
+    for (const tw of waves) for (const su of tw.units) {
+      if (wx + 22 > lim) break;
+      const g = this.add.graphics();
+      g.fillStyle(0x2e2c2a, 1).fillRect(X(wx), X(10), X(22), X(22));
+      g.lineStyle(X(1), FACTION.court, 1);
+      for (let k = 0; k < 22; k += 4) {
+        g.lineBetween(X(wx + k), X(10), X(wx + Math.min(k + 2, 22)), X(10)).lineBetween(X(wx + k), X(32), X(wx + Math.min(k + 2, 22)), X(32));
+        g.lineBetween(X(wx), X(10 + k), X(wx), X(10 + Math.min(k + 2, 22))).lineBetween(X(wx + 22), X(10 + k), X(wx + 22), X(10 + Math.min(k + 2, 22)));
+      }
+      this.timeline.add(g);
+      if (this.art) this.timeline.add(this.add.image(X(wx + 1 - 11), X(11 - 4), UNITS48, `${unit48({ ...su, statClass: su.statClass } as unknown as Unit)}_se_idle0`).setOrigin(0).setScale(LP).setCrop(11, 4, 20, 20).setAlpha(0.5));
+      const hit = this.add.rectangle(X(wx), X(10), X(22), X(22), 0, 0.001).setOrigin(0).setInteractive();
+      hit.on('pointerover', () => this.setHint(`${t('ui.battle.twist.chipLabel')} · ${twistLine(tw.def.id, 'hover', { n: tw.units.length })}`));
+      hit.on('pointerout', () => this.refreshHint());
+      this.timeline.add(hit);
+      wx += 25;
+    }
     sleepers.forEach((g, i) => {
       const cx = lim + i * 25 + 3;
       const name = groupName(this.battleId, g.id);
@@ -2382,7 +2704,8 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   private className(u: Unit): string {
-    const cls = u.classId ? CLASSES[u.classId]!.name : u.leader ? 'Leader' : 'Oathcourt';
+    // Battles 2 and 3: villagers are on your side; raiders are named for their stat class (Writing's ui.units).
+    const cls = u.classId ? CLASSES[u.classId]!.name : u.civilian ? 'On your side' : u.leader ? 'Leader' : u.statClass && lookup(`ui.units.${u.statClass}.name`) ? String(lookup(`ui.units.${u.statClass}.name`)) : 'Oathcourt';
     return u.status !== 'ok' ? `${u.status.toUpperCase()} (${u.reviveCounter})` : cls;
   }
 
@@ -2518,6 +2841,7 @@ export default class BattleScene extends Phaser.Scene {
     const p = this.pv;
     const on = !this.dialogueOn && !!v && !!(v.head || v.lines.length);
     this.cardShown = on;
+    if (!on && this.railRect) this.setRailY(this.railHome);
     for (const o of [p.frame, p.portrait, p.head, p.sub, p.line3, p.rule, p.big, p.reasons, p.hpLabel, p.hpVal, p.bars, p.body, p.strip, p.stripText]) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(on);
     if (!on || !v) return;
     const { h: H } = screenLp();
@@ -2531,11 +2855,14 @@ export default class BattleScene extends Phaser.Scene {
     p.body.setMaxLines(0).setText(v.lines.join('\n'));
     const lines = v.lines.length ? p.body.getWrappedText().length : 0;
     const stripH = v.strip ? 14 : 0;
-    const restMax = 96 - headH - 5 - bigH - hpH - stripH - 4;
+    // QA on #76: the card grows (up to 136 lp) so Mercy's line, the yield note and the downs line all fit.
+    // UX on #76: the card grows (to 136 lp) only while it holds an extra line such as Mercy's; the rail makes room.
+    const restMax = (v.tall ? 136 : 96) - headH - 5 - bigH - hpH - stripH - 4;
     const bodyLines = Math.min(lines, Math.max(0, Math.floor(restMax / 9)));
     const h = headH + (bigH || hpH || bodyLines ? 5 : 0) + bigH + hpH + bodyLines * 9 + stripH + 4;
     const y = H - 6 - h;
     this.targetRect = { x, y, w, h };
+    if (this.railRect) this.setRailY(v.tall && y - 3 < this.railHome + this.railRect.h ? Math.max(56, y - 3 - this.railRect.h) : this.railHome);
     if (p.frame instanceof Phaser.GameObjects.NineSlice) p.frame.setPosition(X(x), X(y)).setSize(w, h);
     else (p.frame as Phaser.GameObjects.Rectangle).setPosition(X(x), X(y)).setSize(X(w), X(h));
     const tx = v.unit ? x + 32 : x + 6;
@@ -2562,9 +2889,9 @@ export default class BattleScene extends Phaser.Scene {
     p.hpVal.setVisible(!!v.hp).setY(X(cy));
     if (v.hp) {
       const { now, after, max, team } = v.hp;
-      p.hpVal.setText(after !== now ? `${now}→${after}` : `${now}/${max}`).setColor(after < now && (after <= 0 || after < max / 3) ? '#e7a08f' : BONE);
+      p.hpVal.setText(after !== now ? `${now}→${after}${after <= 0 && now > 0 ? ' ☠' : ''}` : `${now}/${max}`).setColor(after < now && (after <= 0 || after < max / 3) ? '#e7a08f' : BONE);
       const bx = x + 20, bw = w - 20 - 6 - p.hpVal.width / LP - 4, by = cy + 3;
-      const col = team === 'player' ? FACTION.squadHp : FACTION.court;
+      const col = v.unit?.civilian ? 0xb5ac97 : team === 'player' ? FACTION.squadHp : FACTION.court;
       const f = (n: number) => Math.round(bw * Math.max(0, Math.min(max, n)) / max);
       p.bars.fillStyle(INK.ink2, 1).fillRect(X(bx), X(by), X(bw), X(4));
       if (after < now) {
@@ -2619,7 +2946,11 @@ export default class BattleScene extends Phaser.Scene {
     if (!this.hover) return null;
     const tile = tileAt(this.state.map, this.hover);
     if (!tile) return null;
-    const [name, cost, rule] = terrainInfo(tile);
+    const [name0, cost, rule0] = terrainInfo(tile);
+    // Writing's terrain names and rules (fences, cottage and chapel walls, the well rim, marsh, door, bell stairs).
+    const named = this.battleId in SLICE_BATTLES ? lookup(`ui.battle.terrain.${tile.terrain ?? tile.kind}`) as { name?: string; rule?: string } | undefined : undefined;
+    const name = named?.name ?? name0;
+    const rule = named?.rule ?? rule0;
     const at = this.hover;
     const by = dangerOn ? this.danger().reaches.filter((r) => r.hit.some((p) => samePoint(p, at))).map((r) => shortName(getUnit(this.state, r.unitId))) : [];
     return { head: name, sub: cost === null ? `Height ${tile.height}` : `Height ${tile.height} · Move cost ${cost}`, lines: [rule, ...(by.length ? [`⚠ In reach of ${by.join(', ')}`] : [])].filter(Boolean) };
@@ -2657,6 +2988,16 @@ export default class BattleScene extends Phaser.Scene {
       if (vow && ally) v.lines.push(t('ui.preview.breaksVowDetail', { vow: vowName(vow.vowId), ally: ally.name }));
     }
     if (p.interceptedBy) v.lines.unshift(`Guarded: ${getUnit(this.state, p.interceptedBy).name} takes the hit`);
+    // UX slice battles §2: Mercy's own line under the strip, when this attack would damage a yielding foe.
+    const vowNow = this.state.vows[actor.id];
+    if (p.breaksVow && vowNow?.vowId === 'mercy' && p.victims.some((x) => x.damage > 0 && getUnit(this.state, x.unitId).yielding)) {
+      // The red strip already says "Breaks vow: Mercy"; the card body keeps only Writing's reason.
+      v.tall = true;
+      const w = t('ui.yield.previewWarning', { unit: actor.name });
+      v.lines.push(w.startsWith(`${t('ui.preview.breaksVow')}: ${vowName('mercy')}. `) ? w.slice(`${t('ui.preview.breaksVow')}: ${vowName('mercy')}. `.length) : w);
+    }
+    // §1: attacking a villager is allowed, but the preview warns.
+    if (p.victims.some((x) => x.damage > 0 && getUnit(this.state, x.unitId).civilian)) { v.tall = true; v.lines.push(`⚠ ${t('ui.villagers.attackWarning')}`); }
     // An area hit lists one line per unit, allies first (QA #43).
     if (p.victims.length > 1) {
       const name = (u: Unit) => (shortName(u) !== u.name ? shortName(u) : u.name);
@@ -2681,15 +3022,20 @@ export default class BattleScene extends Phaser.Scene {
         v.unit = u;
         v.head = `${hitsAlly ? '⚠ ' : ''}${shortName(u)}${hitsAlly ? ' (ally!)' : ''}`;
         v.sub = shortName(u) !== u.name ? u.name : this.className(u);
+        // UX on #76: "Raider" over "Raider" reads twice; the second line becomes "Raider · L5".
+        if (v.sub === shortName(u) && u.level !== undefined) v.sub = `${v.sub} · L${u.level}`;
         v.line3 = `${abilityLabel(p.abilityId)}${this.targetOf()}`;
         if (x.heal || x.revives) {
           v.big = `${x.revives ? 'Revive ' : ''}+${x.heal}`;
           v.hp = { now: u.hp, after: x.hpAfter, max: u.base.hp, team: u.team };
         } else if (x.damage) {
           v.big = `${x.hit}%  ${x.damage} dmg`;
-          v.reasons = [...reasons, ...(x.pushedTo ? ['pushed'] : [])];
+          // §1: a Shove or Shield Bash into a fence says so: "+3 (fence)".
+          v.reasons = [...reasons, ...(x.pushedTo ? ['pushed'] : []), ...(x.blocked ? [`+${x.blocked.bonus} (${x.blocked.by})`] : [])];
+          if (u.yielding) { v.tall = true; v.lines.push(t('ui.yield.targetLine')); }
           v.hp = { now: u.hp, after: x.hpAfter, max: u.base.hp, team: u.team };
-          if (x.downs) v.lines.push('☠ This hit downs them');
+          // QA on #76: a tall card (Mercy, a yielder) is full; the ☠ beside the HP numbers says it there.
+          if (x.downs && !v.tall) v.lines.push('☠ This hit downs them');
         } else {
           v.lines.push(describeEffect(p.abilityId));
           v.hp = { now: u.hp, after: u.hp, max: u.base.hp, team: u.team };
@@ -2785,7 +3131,7 @@ export default class BattleScene extends Phaser.Scene {
         }
       }
     }
-    if (u && u.team === 'player') {
+    if (u && u.team === 'player' && !u.civilian) {
       if (this.mode.kind === 'move' && !this.state.moved) {
         const tree = moveTree(this.state, u);
         const reach = reachableTiles(this.state, u);
@@ -2855,6 +3201,7 @@ export default class BattleScene extends Phaser.Scene {
     const preview = this.refreshOverlays();
     this.refreshUnits();
     this.refreshSleepPlates();
+    this.drawLiveMarks();
     this.drawChips();
     this.refreshPanels(preview);
     this.refreshButtons();
@@ -2890,7 +3237,7 @@ export default class BattleScene extends Phaser.Scene {
     let h = '';
     if (this.mode.kind === 'deploy') h = ''; // the swear panel carries its own Begin button
     else if (!u) h = '';
-    else if (u.team === 'enemy') h = `${u.name} is acting…`;
+    else if (u.team === 'enemy' || u.civilian) h = `${u.name} is acting…`;
     // UX ui-revamp §3: the move hint hides once the player has moved once this session.
     else if (this.mode.kind === 'move') h = movedOnce ? '' : this.state.moved ? 'Choose an action, or End turn' : 'Click a blue tile to move, or choose an action';
     else if (this.mode.kind === 'target') h = this.mode.selected ? 'Click again or Enter to confirm · Tab next · Esc back' : 'Click a target, or Tab to cycle · Esc back';
@@ -3333,7 +3680,7 @@ export default class BattleScene extends Phaser.Scene {
     const c = this.cameras.main;
     // Centre on the map safe area (UX §8), not the whole canvas.
     const { x: sx, y: sy } = this.scrollToSafe(this.frameUnits(this.clampToMap({ x: w.x, y: w.y - 20 })));
-    const ms = u.team === 'enemy' ? 200 / this.ff() : 300;
+    const ms = u.team === 'enemy' || u.civilian ? 200 / this.ff() : 300;
     if (animate) this.tweens.add({ targets: c, scrollX: sx, scrollY: sy, duration: ms, ease: 'Sine.easeInOut' });
     else c.setScroll(sx, sy);
   }
@@ -3755,7 +4102,9 @@ export default class BattleScene extends Phaser.Scene {
     if (this.lastTurnTeam === 'player' && !this.objPlateGone) this.hideObjectivePlate();
     const u = startNextTurn(this.state);
     if (!u) return this.finish();
-    this.lastTurnTeam = u.team;
+    // Villagers are on the squad's side but AI-driven (Design slice rules §1): their turns run like the enemy's.
+    const ai = u.team === 'enemy' || u.civilian;
+    this.lastTurnTeam = ai ? 'enemy' : 'player';
     if (!isAsleep(this.state, u)) this.manualCam = false;
     this.rebuildButtons();
     // UX big-maps §1: sleeping enemies never move the camera, and their turns pass at once.
@@ -3766,8 +4115,8 @@ export default class BattleScene extends Phaser.Scene {
       return;
     }
     // UX feel pass §1: no pan to an enemy already inside the safe area.
-    if (u.team !== 'enemy' || this.offScreen(u.pos, 24)) this.centerOnActive(true);
-    if (u.team === 'enemy') {
+    if (!ai || this.offScreen(u.pos, 24)) this.centerOnActive(true);
+    if (ai) {
       this.mode = { kind: 'busy' };
       this.refresh();
       void this.runEnemy(u);
@@ -3871,7 +4220,7 @@ export default class BattleScene extends Phaser.Scene {
       const c = this.tc(p.x, p.y, this.drawH(p));
       if (!samePoint(p, prev)) this.pose(u, v, 'walk', screenDir(this.iso, { x: p.x - prev.x, y: p.y - prev.y }));
       v.root.setDepth(Math.max(this.dep(p.x, p.y), this.dep(prev.x, prev.y)) * 10 + 5);
-      const ms = u.team === 'enemy' ? 90 / this.ff() : 120;
+      const ms = u.team === 'enemy' || u.civilian ? 90 / this.ff() : 120;
       await new Promise<void>((r) => this.tweens.add({ targets: [v.root, v.outline, v.sigilRoot], x: c.x, y: c.y, duration: ms, onComplete: () => r() }));
       prev = p;
     }
@@ -3962,6 +4311,42 @@ export default class BattleScene extends Phaser.Scene {
     this.say(unitId, line);
   }
 
+  /** Event banners (UX slice battles §0): a 16 lp line in a 24 lp ink band at H/2 − 80, 1.2 s each, queued. */
+  private eventBanners: { s: string; color: string }[] = [];
+  private bannerBusy = false;
+
+  private eventBanner(s: string, color = BONE): void {
+    this.eventBanners.push({ s, color });
+    if (!this.bannerBusy) this.nextEventBanner();
+  }
+
+  private nextEventBanner(): void {
+    const b = this.eventBanners.shift();
+    if (!b) { this.bannerBusy = false; return; }
+    this.bannerBusy = true;
+    const { w: W, h: H } = screenLp();
+    const y = H / 2 - 80;
+    const band = this.add.rectangle(X(W / 2), X(y), X(W), X(24), INK.ink, 0.88).setDepth(2400).setAlpha(0);
+    const tx = text(this, X(W / 2), X(y), b.s, 32, b.color).setOrigin(0.5).setDepth(2401).setAlpha(0);
+    this.tweens.add({ targets: [band, tx], alpha: 1, duration: 150 });
+    this.tweens.add({ targets: [band, tx], alpha: 0, delay: 1200, duration: 200, onComplete: () => { band.destroy(); tx.destroy(); this.nextEventBanner(); } });
+  }
+
+  /** A slice foe's bark by its stat class or name (Writing keys raider, raiderSlinger, dunmore, selka, villager). */
+  private foeBark(u: Unit, kind: string): void {
+    const line = bark(u.id, kind, this.barkRand) ?? bark(u.statClass ?? '', kind, this.barkRand);
+    if (line) this.say(u.id, line, 1600);
+  }
+
+  /** The wave arrived: views for the new units (§2 "Raiders arrive"). */
+  private addSpawned(ids: string[]): void {
+    for (const id of ids) {
+      const u = getUnit(this.state, id);
+      u.name = battleUnitName(this.battleId, u);
+      if (!this.views.has(id)) this.views.set(id, this.makeUnitView(u));
+    }
+  }
+
   private banner(s: string, color: string): void {
     const sc = this.safeCentre();
     const b = text(this, sc.x, sc.y, s, 40, color).setOrigin(0.5).setDepth(2500).setStroke('#000000', 6).setAlpha(0);
@@ -3987,6 +4372,7 @@ export default class BattleScene extends Phaser.Scene {
         break;
       case 'downed':
         this.time.delayedCall(220, () => sfx(this, 'unit_down'));
+        if (getUnit(this.state, e.unitId).civilian) { this.eventBanner(t('ui.villagers.bannerFell'), '#b5ac97'); this.refreshObjectivePlate(); }
         if (isPlayer(e.unitId)) this.barkFor(e.unitId, 'downed', true);
         else if (e.by && isPlayer(e.by)) this.barkFor(e.by, 'kill', true);
         break;
@@ -4003,6 +4389,34 @@ export default class BattleScene extends Phaser.Scene {
         break;
       case 'groupWake':
         void this.onGroupWake(e.groupId);
+        break;
+      // UX slice battles §1-2.
+      case 'yield': {
+        const u = getUnit(this.state, e.unitId);
+        this.eventBanner(t('ui.yield.bannerYield'));
+        this.foeBark(u, 'yield');
+        break;
+      }
+      case 'fled': {
+        const u = getUnit(this.state, e.unitId);
+        if (e.civilian) { this.eventBanner(t('ui.villagers.bannerEscape')); this.foeBark(u, 'escape'); }
+        else { this.eventBanner(t('ui.yield.bannerEscape')); this.foeBark(u, 'flee'); }
+        // §1: the villager walks off and fades over 300 ms.
+        const v = this.views.get(u.id);
+        if (v) this.tweens.add({ targets: v.root, alpha: 0, duration: 300, onComplete: () => v.root.setVisible(false) });
+        this.refreshObjectivePlate();
+        break;
+      }
+      case 'twistAnnounce':
+        this.eventBanner(twistLine(e.twistId, 'warn'));
+        sfx(this, 'vow_sworn', 0.6);
+        this.refreshObjectivePlate();
+        { const sq = this.state.units.filter((u) => u.team === 'player' && !u.civilian && u.status === 'ok'); const who = sq[Math.floor(this.barkRand() * sq.length)]; if (who) this.barkFor(who.id, 'wave', true); }
+        break;
+      case 'twist':
+        this.addSpawned(e.spawned);
+        this.eventBanner(twistLine(e.twistId, 'fire'), '#e7a08f');
+        this.refreshObjectivePlate();
         break;
       case 'vowBroken':
         reaction(e.unitId, e.vowId, 'broken');
@@ -4032,6 +4446,11 @@ export default class BattleScene extends Phaser.Scene {
       case 'vowBroken': return `${n(e.unitId)} breaks ${vowDef(e.vowId).name} (${e.cause})`;
       case 'vowFrozen': return `${n(e.unitId)}'s vow is frozen`;
       case 'intercept': return `${n(e.unitId)} guards ${n(e.protectedId)}`;
+      // §0: every banner also leaves a log line, so a missed one can be read again.
+      case 'yield': return `${n(e.unitId)}: ${t('ui.yield.bannerYield')}`;
+      case 'fled': return e.civilian ? `${villagerName(this.state, getUnit(this.state, e.unitId))}: ${t('ui.villagers.bannerEscape')}` : `${n(e.unitId)}: ${t('ui.yield.bannerEscape')}`;
+      case 'twistAnnounce': return twistLine(e.twistId, 'warn');
+      case 'twist': return twistLine(e.twistId, 'fire');
       case 'battleEnd': return e.winner === 'player' ? 'Victory!' : 'Defeat…';
       default: return '';
     }
@@ -4106,6 +4525,11 @@ export default class BattleScene extends Phaser.Scene {
     };
   }
 }
+
+/** Battles 2 and 3: Writing's terrain names apply on these maps. */
+const SLICE_BATTLES = { ashfordGreen: true, saltmarshChapel: true } as const;
+/** Saltmarsh's chapel floor (Art's preview_slice23.py): whole-height-1 tiles in this box. */
+const CHAPEL_FLOOR: Record<string, { x0: number; x1: number; y0: number; y1: number }> = { saltmarshChapel: { x0: 3, x1: 6, y0: 2, y1: 6 } };
 
 /** Move preview palette (UX §1). */
 const PV = { bone: 0xede6d3, ring: 0xc0533f };

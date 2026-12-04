@@ -3,7 +3,8 @@
 import en from './strings/millford.en.json';
 import gearBattles from './strings/gearBattles.en.json';
 import sliceAbilities from './strings/sliceAbilities.en.json';
-import { ABILITIES, RULES, VOWS } from './index';
+import sliceBattles from './strings/sliceBattles.en.json';
+import { ABILITIES, RULES, SLICE, VOWS } from './index';
 
 
 type Tree = { [k: string]: string | string[] | Tree | Tree[] };
@@ -16,7 +17,7 @@ function merge(a: Tree, b: Tree): Tree {
   }
   return out;
 }
-const STRINGS = merge(merge(en as unknown as Tree, gearBattles as unknown as Tree), sliceAbilities as unknown as Tree);
+const STRINGS = merge(merge(merge(en as unknown as Tree, gearBattles as unknown as Tree), sliceBattles as unknown as Tree), sliceAbilities as unknown as Tree);
 
 /** The raw value at a dotted path (string, array or subtree), or undefined. */
 export function lookup(path: string): unknown {
@@ -64,7 +65,9 @@ export function vowParams(vowId: string, n = 0): Params {
   const v = (VOWS as Record<string, Record<string, unknown>>)[vowId] ?? {};
   const kept = (v.kept ?? {}) as { resolve?: number };
   const broken = (v.broken ?? {}) as { shadow?: number; surge?: { atk?: number; move?: number; hit?: number } };
-  const ws = (v.whileSworn ?? {}) as { atkWhenAlone?: number };
+  const ws = (v.whileSworn ?? {}) as { atkWhenAlone?: number; res?: number };
+  // Mercy (Writing's _params): the slice Raiders' yield threshold as a percent.
+  const yieldBelow = Object.values(SLICE.battles).flatMap((b) => b.enemies as { yieldBelow?: number }[]).find((e) => e.yieldBelow !== undefined)?.yieldBelow ?? 0;
   return {
     n, goal: v.goal as number,
     breakRadius: VOWS.bulwark.breakRadius, guardRadius: VOWS.bulwark.guardRadius,
@@ -73,6 +76,7 @@ export function vowParams(vowId: string, n = 0): Params {
     morale: RULES.morale.events.vowFulfilled, moraleBroken: signed(RULES.morale.events.vowBroken),
     surgeAtk: broken.surge?.atk ?? 0, surgeMove: broken.surge?.move ?? 0, surgeHit: broken.surge?.hit ?? 0,
     atkWhenAlone: ws.atkWhenAlone ?? 0,
+    res: ws.res ?? 0, yieldPct: Math.round(yieldBelow * 100),
   };
 }
 

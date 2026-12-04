@@ -8,6 +8,7 @@ import { playDialogue } from './dialogue';
 import { FONT } from './theme';
 import { playMusic, sfx } from '../audio';
 import { itemName, type WinAward } from '../party';
+import { foesLine, villagerRows } from './sliceUi';
 
 // End screen: banner, Reckoning table (text from Writing's strings), then the post-battle scene.
 // The fully styled Reckoning is issue #10.
@@ -27,7 +28,7 @@ export default class ResultsScene extends Phaser.Scene {
     const vows = new Map(reckonVows(s).map((v) => [v.unitId, v]));
     const key = { fulfilled: 'kept', broken: 'broken', lapsed: 'lapsed', intact: 'lapsed' } as const;
     const rows: string[] = [];
-    for (const u of s.units.filter((x) => x.team === 'player')) {
+    for (const u of s.units.filter((x) => x.team === 'player' && !x.civilian)) {
       const v = vows.get(u.id);
       const head = `${u.name.padEnd(7)} ${t(`ui.reckoning.status.${u.status === 'ok' ? 'standing' : u.status}`).padEnd(9)} ${t('ui.reckoning.columns.defeats')} ${u.defeats}   `;
       if (!v) { rows.push(`${head}${t('ui.reckoning.result.none')} · ${t('ui.reckoning.noneNote')}`); continue; }
@@ -40,10 +41,21 @@ export default class ResultsScene extends Phaser.Scene {
       const line = lookup(`vows.${v.vowId}.reaction.${u.id}.${u.status === 'ok' ? k : 'lost'}`);
       if (typeof line === 'string') rows.push(`${''.padEnd(9)}"${line}"`);
     }
+    // UX slice battles §1-2: villager rows and the spared/routed line come after the vow rows.
+    const village = villagerRows(s);
+    const foes = foesLine(s);
+    if (village.length || foes) rows.push('', ...village, ...(foes ? [foes.line] : []));
+    const foesRow = foes ? rows.length - 1 : -1;
     const tier = teamMorale(s, 'player').name.toLowerCase();
     const change = s.morale.player - 50;
     rows.push('', t('ui.reckoning.morale', { value: s.morale.player, tier: t(`ui.morale.${tier}.name`), change: change >= 0 ? `+${change}` : String(change) }));
-    this.add.text(width / 2, 170, rows.join('\n'), { fontFamily: FONT, fontSize: '16px', color: '#e5e7eb', lineSpacing: 6 }).setOrigin(0.5, 0);
+    const table = this.add.text(width / 2, 170, rows.join('\n'), { fontFamily: FONT, fontSize: '16px', color: '#e5e7eb', lineSpacing: 6 }).setOrigin(0.5, 0);
+    // UX on #76: the spared count's breakdown on hover ("Fled 2 · Left standing 0").
+    if (foes && foesRow >= 0) {
+      const lh = table.height / rows.length;
+      const tip = this.add.text(width / 2, 170 + lh * (foesRow + 1) + 2, foes.hover, { fontFamily: FONT, fontSize: '14px', color: '#9ca3af', backgroundColor: '#16130f', padding: { x: 6, y: 2 } }).setOrigin(0.5, 0).setVisible(false).setDepth(10);
+      this.add.zone(width / 2, 170 + lh * foesRow, table.width, lh).setOrigin(0.5, 0).setInteractive().on('pointerover', () => tip.setVisible(true)).on('pointerout', () => tip.setVisible(false));
+    }
 
     // Vow sounds for the Reckoning: kept (incl. Bulwark judged at battle end), then lapsed.
     const results = [...vows.values()].map((v) => v.status);
@@ -55,7 +67,7 @@ export default class ResultsScene extends Phaser.Scene {
     // Gear-acquisition §1: purse, vow bonus and field loot ("Recovered") on a first win.
     const aw = data.award;
     if (aw?.first) {
-      const parts = [aw.purse ? t('ui.loot.purse', { n: aw.purse }) : '', aw.vowBonus ? t('ui.loot.vowBonus', { n: aw.vowBonus }) : '', aw.loot.length ? `${t('ui.loot.recovered')}: ${[...new Set(aw.loot)].map((id) => { const n = aw.loot.filter((x) => x === id).length; return n > 1 ? `${itemName(id)} ×${n}` : itemName(id); }).join(', ')}` : ''].filter(Boolean);
+      const parts = [aw.purse ? t('ui.loot.purse', { n: aw.purse }) : '', aw.escapes ? t('ui.loot.escapes', { n: aw.escapes }) : '', aw.vowBonus ? t('ui.loot.vowBonus', { n: aw.vowBonus }) : '', aw.loot.length ? `${t('ui.loot.recovered')}: ${[...new Set(aw.loot)].map((id) => { const n = aw.loot.filter((x) => x === id).length; return n > 1 ? `${itemName(id)} ×${n}` : itemName(id); }).join(', ')}` : ''].filter(Boolean);
       if (parts.length) this.add.text(width / 2, 596, parts.join(' · '), { fontFamily: FONT, fontSize: '16px', color: '#f5c451' }).setOrigin(0.5);
     }
 
