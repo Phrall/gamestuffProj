@@ -1,6 +1,7 @@
 // Saves (Design jobs-camp-save-rules Part C, UX jobs-camp-save-ui §6). Browser localStorage, as JSON.
 // Every save carries saveVersion from day one; older versions migrate on load, newer ones are never read or overwritten.
 import type { BattleState } from './core/battle';
+import { cleanParty, loadParty, saveParty, type Party } from './party';
 
 export const SAVE_VERSION = 1;
 const SUSPEND_KEY = 'oathbound.suspend';
@@ -55,4 +56,80 @@ export function takeSuspend(): SuspendSave | null {
   if (!r.ok) return null;
   clearSuspend();
   return r.save;
+}
+
+// ---------- campaign saves (C1-C2): 3 manual slots and 1 autosave ----------
+
+
+/** C2, as far as the game tracks it so far: progress and the party. Class state joins it with the Classes tab (step 4). */
+export interface CampaignSave {
+  saveVersion: number;
+  kind: 'campaign';
+  savedAt: number;
+  /** Seconds played. */
+  playtime: number;
+  act: number;
+  /** Where loading puts you: camp, or the deploy screen of nextBattle (written when deploy is confirmed). */
+  where: 'camp' | 'deploy';
+  nextBattle: string;
+  lastWon: string | null;
+  party: Party;
+}
+
+export const SLOTS = [1, 2, 3] as const;
+const slotKey = (n: number) => `oathbound.slot.${n}`;
+const AUTO_KEY = 'oathbound.autosave';
+const PLAY_KEY = 'oathbound.playtime';
+
+const isCampaign = (x: unknown): x is CampaignSave => {
+  const s = x as Partial<CampaignSave> | null;
+  return !!s && s.kind === 'campaign' && typeof s.savedAt === 'number' && typeof s.nextBattle === 'string' && (s.where === 'camp' || s.where === 'deploy') && !!s.party && typeof s.party === 'object';
+};
+
+/** Seconds played on this browser, counted while the page is visible (main.ts ticks it). */
+export function playtime(): number { return Math.max(0, Math.floor(Number(get(PLAY_KEY)) || 0)); }
+export function addPlaytime(sec: number): void { put(PLAY_KEY, String(playtime() + sec)); }
+const setPlaytime = (sec: number) => put(PLAY_KEY, String(Math.max(0, Math.floor(sec))));
+
+export function snapshot(where: 'camp' | 'deploy', nextBattle: string, lastWon: string | null, now = Date.now()): CampaignSave {
+  return { saveVersion: SAVE_VERSION, kind: 'campaign', savedAt: now, playtime: playtime(), act: 1, where, nextBattle, lastWon, party: loadParty() };
+}
+
+export function readSlot(n: number): Read<CampaignSave> { return readVersioned(get(slotKey(n)), isCampaign); }
+export function readAutosave(): Read<CampaignSave> { return readVersioned(get(AUTO_KEY), isCampaign); }
+
+/** A manual slot. A newer-version save in the slot is never overwritten (C3). */
+export function writeSlot(n: number, save: CampaignSave): boolean {
+  const old = readSlot(n);
+  if (!old.ok && old.reason === 'tooNew') return false;
+  return put(slotKey(n), JSON.stringify(save));
+}
+export function writeAutosave(save: CampaignSave): boolean { return put(AUTO_KEY, JSON.stringify(save)); }
+
+/** Make a save the live game: its party and playtime. */
+export function applyCampaign(save: CampaignSave): void {
+  saveParty(cleanParty(save.party));
+  setPlaytime(save.playtime);
+}
+
+/** UX §6.2: Continue is the newest of the suspend save and the autosave. */
+export function continueTarget(): { kind: 'suspend'; save: SuspendSave } | { kind: 'auto'; save: CampaignSave } | null {
+  const s = readSuspend(), a = readAutosave();
+  if (s.ok && (!a.ok || s.save.savedAt >= a.save.savedAt)) return { kind: 'suspend', save: s.save };
+  if (a.ok) return { kind: 'auto', save: a.save };
+  return null;
+}
+
+/** Export file name: oathbound-slot2-2026-12-04.json. */
+export function exportName(n: number, at: number): string {
+  return `oathbound-slot${n}-${new Date(at).toISOString().slice(0, 10)}.json`;
+}
+
+/** An imported file, checked like a stored save. */
+export function parseImport(text: string): Read<CampaignSave> { return readVersioned(text, isCampaign); }
+
+/** "1:05" (h:mm) or "12m". */
+export function formatPlaytime(sec: number): string {
+  const m = Math.floor(sec / 60);
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 }

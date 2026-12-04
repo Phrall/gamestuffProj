@@ -5,7 +5,8 @@ import { fitScene, layoutSize, LP } from '../view';
 import { playMusic, sfx, toggleMute, volumeLabel } from '../audio';
 import { loadRecords } from '../records';
 import { battleText, battleUnitName, t } from '../data/strings';
-import { readSuspend } from '../save';
+import { applyCampaign, continueTarget, readSuspend } from '../save';
+import { SlotsPanel, type LoadPick } from './slotsPanel';
 import { drawMinimap, minimapIso, type MinimapDot } from './minimap';
 import { objectiveLine, deployLine } from './battleInfo';
 
@@ -28,31 +29,51 @@ export default class MenuScene extends Phaser.Scene {
     const battles = this.add.text(width / 2, height / 2 + 92, 'B: Battles', { fontFamily: FONT, fontSize: '18px', color: '#e5e7eb' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
     battles.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.openPicker(); });
 
-    // UX jobs-camp-save §6.2: Continue points at the suspended battle while there is one (C: or click).
+    // UX jobs-camp-save §6.2: Continue is the newest of the suspend save and the autosave (C: or click). L opens Load.
+    this.panel = null;
+    const c = continueTarget();
     const sus = readSuspend();
-    if (sus.ok) {
-      const name = BATTLES.find((b) => b.id === sus.save.battleId)?.name ?? sus.save.battleId;
-      const sub = t('ui.save.continueSub', { battle: name, where: t('ui.save.whereBattle', { n: sus.save.state.turnNumber }) });
-      const cont = () => { if (this.picker.length) return; sfx(this, 'ui_click'); this.scene.start('Battle', { resume: true }); };
-      this.add.text(width / 2, height / 2 + 30, `C: ${t('ui.save.continue')} · ${t('ui.save.suspend')} · ${sub}`, { fontFamily: FONT, fontSize: '18px', color: '#f5c451' }).setOrigin(0.5)
+    const nameOf = (id: string | null) => BATTLES.find((b) => b.id === id)?.name ?? id ?? '';
+    if (c) {
+      const tag = c.kind === 'suspend'
+        ? `${t('ui.save.suspend')} · ${t('ui.save.continueSub', { battle: nameOf(c.save.battleId), where: t('ui.save.whereBattle', { n: c.save.state.turnNumber }) })}`
+        : `${t('ui.save.autosave')} · ${c.save.where === 'deploy' ? t('ui.save.continueSub', { battle: nameOf(c.save.nextBattle), where: t('ui.save.whereDeploy') }) : c.save.lastWon ? `${t('ui.save.whereCamp')} after ${nameOf(c.save.lastWon)}` : t('ui.save.whereCamp')}`;
+      const cont = () => { if (this.busy()) return; this.loadPick(c.kind === 'suspend' ? { kind: 'suspend', save: c.save } : { kind: 'campaign', save: c.save }); };
+      this.add.text(width / 2, height / 2 + 30, `C: ${t('ui.save.continue')} · ${tag}`, { fontFamily: FONT, fontSize: '18px', color: '#f5c451' }).setOrigin(0.5)
         .setInteractive({ useHandCursor: true }).on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); cont(); });
       this.input.keyboard?.on('keydown-C', cont);
-    } else if (sus.reason === 'tooNew') {
+    } else if (!sus.ok && sus.reason === 'tooNew') {
       this.add.text(width / 2, height / 2 + 30, `${t('ui.save.suspend')}: ${t('ui.save.tooNew')}`, { fontFamily: FONT, fontSize: '14px', color: '#6b7280' }).setOrigin(0.5);
     }
-    const vol = this.add.text(width / 2, height / 2 + 124, `M: sound ${volumeLabel()}`, { fontFamily: FONT, fontSize: '14px', color: '#6b7280' }).setOrigin(0.5);
+    const openLoad = () => { if (this.busy()) return; sfx(this, 'ui_click'); this.panel = new SlotsPanel(this, 'load', { onClose: () => { this.panel = null; }, onLoad: (p) => this.loadPick(p) }); };
+    this.add.text(width / 2, height / 2 + 108, 'L: Load', { fontFamily: FONT, fontSize: '18px', color: '#e5e7eb' }).setOrigin(0.5).setInteractive({ useHandCursor: true })
+      .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); openLoad(); });
+    this.input.keyboard?.on('keydown-L', openLoad);
+    const vol = this.add.text(width / 2, height / 2 + 136, `M: sound ${volumeLabel()}`, { fontFamily: FONT, fontSize: '14px', color: '#6b7280' }).setOrigin(0.5);
     this.input.keyboard?.on('keydown-M', () => { toggleMute(this); vol.setText(`M: sound ${volumeLabel()}`); });
     // CC-BY 3.0 needs the credit on screen with the license link (Art, assets/CREDITS.md).
     this.add.text(width / 2, height - 30, 'Terrain tiles: "Isometric 64x64 Outside Tileset" by Yar (opengameart.org), CC BY 3.0. Modified: water recoloured, foam and edge pieces added.', { fontFamily: FONT, fontSize: '11px', color: '#9ca3af', align: 'center', wordWrap: { width: width - 32 } }).setOrigin(0.5, 1);
     this.add.text(width / 2, height - 14, 'https://creativecommons.org/licenses/by/3.0/', { fontFamily: FONT, fontSize: '11px', color: '#9ca3af' }).setOrigin(0.5, 1);
     // Browsers keep audio locked until the first click or key; Phaser unlocks on it and the music starts then.
     playMusic(this, 'mus_camp_loop');
-    const start = () => { if (this.picker.length) return; sfx(this, 'ui_click'); this.scene.start('Battle', { battle: 'millFord' }); };
+    const start = () => { if (this.busy()) return; sfx(this, 'ui_click'); this.scene.start('Battle', { battle: 'millFord' }); };
     this.input.keyboard?.on('keydown-SPACE', start);
-    this.input.on('pointerdown', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => { if (!over.length) start(); });
-    this.input.keyboard?.on('keydown-B', () => { if (!this.picker.length) this.openPicker(); });
+    this.input.on('pointerdown', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => { if (!over.length && !this.panel) start(); });
+    this.input.keyboard?.on('keydown-B', () => { if (!this.busy()) this.openPicker(); });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => this.pickerKey(e));
     if (data?.picker) this.openPicker();
+  }
+
+  private panel: SlotsPanel | null = null;
+  private busy(): boolean { return this.picker.length > 0 || !!this.panel; }
+
+  /** Load a pick from Continue or the Load list: the bookmark resumes its battle; a campaign save becomes the live game. */
+  private loadPick(p: LoadPick): void {
+    sfx(this, 'ui_click');
+    if (p.kind === 'suspend') { this.scene.start('Battle', { resume: true }); return; }
+    applyCampaign(p.save);
+    if (p.save.where === 'deploy') this.scene.start('Battle', { battle: p.save.nextBattle });
+    else this.scene.start('Camp');
   }
 
   // ---------- battle picker (UX big-maps §6) ----------

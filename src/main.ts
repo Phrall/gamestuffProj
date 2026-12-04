@@ -6,6 +6,7 @@ import ResultsScene from './scenes/ResultsScene';
 import PartyScene from './scenes/PartyScene';
 import CampScene from './scenes/CampScene';
 import { canvasSize, cssZoom, installCrispText, watchScale } from './view';
+import { addPlaytime } from './save';
 
 installCrispText();
 
@@ -24,4 +25,6 @@ const config: Phaser.Types.Core.GameConfig = {
 // Exposed for debugging and automated smoke tests.
 const game = new Phaser.Game(config);
 watchScale(game);
+// Playtime for save slots (UX §6.1): counted while the page is visible.
+setInterval(() => { if (document.visibilityState === 'visible') addPlaytime(5); }, 5000);
 (window as unknown as { game: Phaser.Game }).game = game;
