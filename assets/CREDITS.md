@@ -23,11 +23,11 @@ In the repo: `assets/art/bc/` holds Art's B+C atlases: `millford64` (Yar's tiles
 
 | Track | Used for | Source | Author | License |
 |---|---|---|---|---|
-| "Medieval Melancholy" | Title theme (`assets/audio/music/mus_title.ogg/.mp3`), loudness-matched to our camp loop and re-encoded from the author's WAV | https://fatalexit.itch.io/medieval-melancholy-free-royalty-free-music-epic-fantasy-music | Fatal Exit (soundcloud.com/fatalexit) | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
+| "Medieval Melancholy" | Title theme (`assets/audio/music/mus_title.ogg/.mp3`). Modified: cut to a 52.4 s seamless loop (8.45 s to 60.8 s, 2 s crossfade, fade-out ending removed), loudness-matched to our camp loop, re-encoded from the author's WAV | https://fatalexit.itch.io/medieval-melancholy-free-royalty-free-music-epic-fantasy-music | Fatal Exit (soundcloud.com/fatalexit) | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
 
 - **Required credit (CC BY 4.0)**, shown on the title screen: Title music: "Medieval Melancholy" by Fatal Exit (soundcloud.com/fatalexit), CC BY 4.0. The author also asks (outside the license) for a link to their itch.io and SoundCloud pages in the game's store description.
 - The itch page states no generative AI was used. Downloaded 2026-12-04; licence read from the page's licence field and description.
-- All other music and sound effects are original, made by `tools/audio/generate_audio.py`.
+- Music not listed in this table is original, made by `tools/audio/generate_audio.py`.
 
 ## Fonts
 
