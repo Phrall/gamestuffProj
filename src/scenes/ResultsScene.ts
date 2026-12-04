@@ -7,13 +7,14 @@ import { lookup, scene, t, vowName, vowParams } from '../data/strings';
 import { playDialogue } from './dialogue';
 import { FONT } from './theme';
 import { playMusic, sfx } from '../audio';
+import { itemName, type WinAward } from '../party';
 
 // End screen: banner, Reckoning table (text from Writing's strings), then the post-battle scene.
 // The fully styled Reckoning is issue #10.
 export default class ResultsScene extends Phaser.Scene {
   constructor() { super('Results'); }
 
-  create(data: { state: BattleState; battle?: string }): void {
+  create(data: { state: BattleState; battle?: string; award?: WinAward | null }): void {
     const s = data.state;
     const battle = data.battle ?? 'millFord';
     fitScene(this);
@@ -51,6 +52,13 @@ export default class ResultsScene extends Phaser.Scene {
     // The victory/defeat sting (4.5 s) plays out first, then the camp loop.
     this.time.delayedCall(3600, () => playMusic(this, 'mus_camp_loop'));
 
+    // Gear-acquisition §1: purse, vow bonus and field loot ("Recovered") on a first win.
+    const aw = data.award;
+    if (aw?.first) {
+      const parts = [aw.purse ? t('ui.loot.purse', { n: aw.purse }) : '', aw.vowBonus ? t('ui.loot.vowBonus', { n: aw.vowBonus }) : '', aw.loot.length ? `${t('ui.loot.recovered')}: ${[...new Set(aw.loot)].map((id) => { const n = aw.loot.filter((x) => x === id).length; return n > 1 ? `${itemName(id)} ×${n}` : itemName(id); }).join(', ')}` : ''].filter(Boolean);
+      if (parts.length) this.add.text(width / 2, 596, parts.join(' · '), { fontFamily: FONT, fontSize: '16px', color: '#f5c451' }).setOrigin(0.5);
+    }
+
     let gone = false;
     const again = () => { if (gone) return; gone = true; sfx(this, 'ui_click'); this.scene.start('Battle', { battle }); };
     const picker = () => { if (gone) return; gone = true; sfx(this, 'ui_click'); this.scene.start('Menu', { picker: true }); };
@@ -61,6 +69,13 @@ export default class ResultsScene extends Phaser.Scene {
         .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); picker(); });
       this.input.keyboard?.once('keydown-SPACE', again);
       this.input.keyboard?.once('keydown-B', picker);
+      // UX ui-revamp §10: Results → Continue → Party, which has Next battle.
+      if (won) {
+        const party = () => { if (gone) return; gone = true; sfx(this, 'ui_click'); this.scene.start('Party', { from: 'results', battle }); };
+        this.add.text(width / 2, 696, `C: ${t('ui.party.title')} · ${t('ui.party.nextBattle')}`, { fontFamily: FONT, fontSize: '18px', color: '#f5c451' }).setOrigin(0.5).setInteractive({ useHandCursor: true })
+          .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); party(); });
+        this.input.keyboard?.once('keydown-C', party);
+      }
       this.time.delayedCall(400, () => this.input.on('pointerdown', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => { if (!over.length) again(); }));
     };
     const post = scene(`${battle}.post.${won ? 'win' : 'loss'}`);

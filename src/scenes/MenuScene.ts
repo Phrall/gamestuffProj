@@ -57,6 +57,7 @@ export default class MenuScene extends Phaser.Scene {
       sfx(this, 'ui_hover');
       this.drawPicker();
     } else if (e.key === 'Enter') this.startBattle(BATTLES[this.pickFocus]!);
+    else if (e.key === 'p' || e.key === 'P') { sfx(this, 'ui_click'); this.scene.start('Party', { from: 'menu', battle: BATTLES[this.pickFocus]!.playable ? BATTLES[this.pickFocus]!.id : 'millFord' }); }
   }
 
   private startBattle(b: BattleInfo): void {
@@ -79,7 +80,7 @@ export default class MenuScene extends Phaser.Scene {
     add(this.add.rectangle(0, 0, w, h, 0x000000, 0.55).setOrigin(0).setInteractive()).on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.closePicker(); });
     add(this.add.rectangle(px, py, X(360), X(240), INK.ink, 1).setOrigin(0).setStrokeStyle(X(1), INK.line).setInteractive());
     add(txt(this, px + X(8), py + X(6), 'Battles', 16, INK.boneHex));
-    add(txt(this, px + X(352), py + X(8), 'Up/Down choose · Enter start · Esc back', 12, INK.muteHex).setOrigin(1, 0));
+    add(txt(this, px + X(352), py + X(8), 'Up/Down choose · Enter start · P party · Esc back', 12, INK.muteHex).setOrigin(1, 0));
     const recs = loadRecords();
     BATTLES.forEach((b, i) => {
       const ry = py + X(24 + i * 26);
