@@ -419,7 +419,7 @@ export default class BattleScene extends Phaser.Scene {
   private offScreen(p: Point, margin = 8): boolean {
     const sp = this.lpOf(this.tc(p.x, p.y, this.drawH(p)));
     const { w: W, h: H } = screenLp();
-    return sp.x < margin || sp.x > W - SAFE_RIGHT - margin || sp.y < SAFE_TOP + margin || sp.y > H - SAFE_BOTTOM - margin;
+    return sp.x < margin || sp.x > W - SAFE_RIGHT - margin || sp.y < this.safeTop() + margin || sp.y > H - SAFE_BOTTOM - margin;
   }
 
   /** A world point in screen lp. */
@@ -2958,7 +2958,7 @@ export default class BattleScene extends Phaser.Scene {
     const s = layoutScale() * LP, lx = p.x / s, ly = p.y / s;
     const { w: W, h: H } = screenLp();
     const dx = lx < EDGE_LP ? -1 : lx > W - EDGE_LP ? 1 : 0, dy = ly < EDGE_LP ? -1 : ly > H - EDGE_LP ? 1 : 0;
-    if (off || (!dx && !dy) || this.inHud(lx, ly)) { this.edgeSince = null; return; }
+    if (off || (!dx && !dy) || this.inHud(lx, ly, EDGE_LP)) { this.edgeSince = null; return; }
     this.edgeSince ??= time;
     const held = time - this.edgeSince - EDGE_DELAY;
     if (held < 0) return;
@@ -3019,7 +3019,7 @@ export default class BattleScene extends Phaser.Scene {
   /** Map safe area centre in layout units (UX ui-revamp §3: y SAFE_TOP to H - SAFE_BOTTOM, x 0 to W - SAFE_RIGHT); centring and pans aim here. */
   private safeCentre(): Vec {
     const { w: W, h: H } = screenLp();
-    return { x: X((W - SAFE_RIGHT) / 2), y: X((SAFE_TOP + H - SAFE_BOTTOM) / 2) };
+    return { x: X((W - SAFE_RIGHT) / 2), y: X((this.safeTop() + H - SAFE_BOTTOM) / 2) };
   }
 
   /** Camera scroll that puts world point w at the safe-area centre. */
@@ -3043,7 +3043,7 @@ export default class BattleScene extends Phaser.Scene {
     const b = this.mapBounds();
     const { w: W, h: H } = screenLp();
     const z = this.cameras.main.zoom / layoutScale(); // device px per world px, over device px per lp
-    const sw = X(W - SAFE_RIGHT) / z, sh = X(H - SAFE_BOTTOM - SAFE_TOP) / z; // safe area in world px
+    const sw = X(W - SAFE_RIGHT) / z, sh = X(H - SAFE_BOTTOM - this.safeTop()) / z; // safe area in world px
     const fit = (v: number, lo: number, hi: number, span: number) => {
       const a = lo - span * 0.25 + span / 2, c = hi + span * 0.25 - span / 2;
       return a > c || hi - lo <= span ? (lo + hi) / 2 : Math.min(c, Math.max(a, v));
@@ -3105,12 +3105,15 @@ export default class BattleScene extends Phaser.Scene {
    * The units the camera frames: everyone when they fit in the safe area; otherwise (Director) the active unit
    * and the units it can reach or be reached by.
    */
+  /** Top of the map safe area: below the objective plate while it shows (QA on #73, 720p top row). */
+  private safeTop(): number { return this.objPlate.length ? 54 : SAFE_TOP; }
+
   private frameBox(): { l: number; r: number; t: number; b: number } | null {
     const box = this.unitsBox();
     if (!box) return null;
     const { w: W, h: H } = screenLp();
     const z = this.cameras.main.zoom / layoutScale();
-    const sw = X(W - SAFE_RIGHT) / z, sh = X(H - SAFE_BOTTOM - SAFE_TOP) / z;
+    const sw = X(W - SAFE_RIGHT) / z, sh = X(H - SAFE_BOTTOM - this.safeTop()) / z;
     const active = activeUnit(this.state);
     if ((box.r - box.l <= sw && box.b - box.t <= sh) || !active) return box;
     return this.unitsBox(engagedUnits(this.state, active)) ?? box;
@@ -3121,7 +3124,7 @@ export default class BattleScene extends Phaser.Scene {
     if (!box) return want;
     const { w: W, h: H } = screenLp();
     const z = this.cameras.main.zoom / layoutScale();
-    const sw = X(W - SAFE_RIGHT) / z, sh = X(H - SAFE_BOTTOM - SAFE_TOP) / z;
+    const sw = X(W - SAFE_RIGHT) / z, sh = X(H - SAFE_BOTTOM - this.safeTop()) / z;
     // Too big to fit: centre across, and keep the top row clear of the timeline (that's where picks were lost).
     const axis = (v: number, lo: number, hi: number, span: number, tooBig: number) => (hi - lo > span ? tooBig : Math.min(lo + span / 2, Math.max(hi - span / 2, v)));
     // Framing a subset: within the room the subset leaves, keep as much of everyone's top row clear as it can.
@@ -3138,7 +3141,7 @@ export default class BattleScene extends Phaser.Scene {
     const ls = layoutScale();
     const { w: W, h: H } = screenLp();
     const tl = this.toScreen({ x: box.l, y: box.t }), br = this.toScreen({ x: box.r, y: box.b });
-    return tl.y / ls < X(SAFE_TOP) - EDGE_EPS || br.y / ls > X(H - SAFE_BOTTOM) + EDGE_EPS || tl.x / ls < -EDGE_EPS || br.x / ls > X(W - SAFE_RIGHT) + EDGE_EPS;
+    return tl.y / ls < X(this.safeTop()) - EDGE_EPS || br.y / ls > X(H - SAFE_BOTTOM) + EDGE_EPS || tl.x / ls < -EDGE_EPS || br.x / ls > X(W - SAFE_RIGHT) + EDGE_EPS;
   }
 
   private lastLayoutScale = layoutScale();
@@ -3161,13 +3164,14 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   /** True when a point in lp is over a HUD panel (the target card only while it shows). */
-  private inHud(x: number, y: number): boolean {
+  /** `pad` grows each panel, so the edge band beside or under a panel doesn't scroll (QA on #73). */
+  private inHud(x: number, y: number, pad = 0): boolean {
     const card = (this.cardFrame as { visible?: boolean } | undefined)?.visible === false ? this.card.at : null;
     const rects = (this.cardShown ? [...this.hudRects, this.targetRect] : this.hudRects).filter((r) => r !== card);
     if (this.mode.kind === 'deploy' && this.deployRect) rects.push(this.deployRect);
     if (this.mini && miniOn) rects.push(this.mini.at);
     if (this.objPlate.length) { const { w: W } = screenLp(); rects.push({ x: Math.round(W / 2 - 100), y: 40, w: 200, h: 12 }); }
-    return rects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    return rects.some((r) => x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad);
   }
 
   /** Zoom steps keep every art pixel a whole number of device pixels (src/view.ts, UX camera spec). */
@@ -3198,7 +3202,9 @@ export default class BattleScene extends Phaser.Scene {
     const c = this.cameras.main;
     const v = this.worldView();
     const axis = (lo: number, hi: number, vlo: number, vhi: number): number => {
-      if (vhi - vlo >= hi - lo) return (lo + hi) / 2 - (vlo + vhi) / 2;
+      // View bigger than the board (Mill Ford): the board may slide but stays wholly in view, so a fitted
+      // board isn't locked to the centre and a drag after R or turn-follow doesn't jump (QA on #73).
+      if (vhi - vlo >= hi - lo) return vlo > lo ? lo - vlo : vhi < hi ? hi - vhi : 0;
       return vlo < lo ? lo - vlo : vhi > hi ? hi - vhi : 0;
     };
     c.scrollX += axis(b.l - mx, b.r + mx, v.l, v.r);
@@ -3228,7 +3234,7 @@ export default class BattleScene extends Phaser.Scene {
     const out = pts.some((p) => {
       const c = this.toScreen(this.tc(p.x, p.y, this.drawH(p)));
       const top = (c.y - 60 * z) / ls, bottom = (c.y + 12 * z) / ls, l = (c.x - 20 * z) / ls, r = (c.x + 20 * z) / ls;
-      return top < X(SAFE_TOP) - EDGE_EPS || bottom > X(H - SAFE_BOTTOM) + EDGE_EPS || l < -EDGE_EPS || r > X(W - SAFE_RIGHT) + EDGE_EPS;
+      return top < X(this.safeTop()) - EDGE_EPS || bottom > X(H - SAFE_BOTTOM) + EDGE_EPS || l < -EDGE_EPS || r > X(W - SAFE_RIGHT) + EDGE_EPS;
     });
     if (!out) return;
     const ws = pts.map((p) => this.tc(p.x, p.y, this.drawH(p)));
@@ -3244,7 +3250,7 @@ export default class BattleScene extends Phaser.Scene {
     const w = this.tc(u.pos.x, u.pos.y, this.drawH(u.pos));
     const c = this.cameras.main;
     // Centre on the map safe area (UX §8), not the whole canvas.
-    const { x: sx, y: sy } = this.scrollToSafe(this.clampToMap({ x: w.x, y: w.y - 20 }));
+    const { x: sx, y: sy } = this.scrollToSafe(this.frameUnits(this.clampToMap({ x: w.x, y: w.y - 20 })));
     if (animate) this.tweens.add({ targets: c, scrollX: sx, scrollY: sy, duration: 300, ease: 'Sine.easeInOut' });
     else c.setScroll(sx, sy);
   }
@@ -3574,7 +3580,7 @@ export default class BattleScene extends Phaser.Scene {
     const raw = this.toScreen(this.tc(p.x, p.y, this.drawH(p)));
     const sx = raw.x / ls, sy = raw.y / ls;
     const { w: W, h: H } = screenLp();
-    if (sx > 80 && sx < X(W - SAFE_RIGHT) - 80 && sy > X(SAFE_TOP) + 60 && sy < X(H - SAFE_BOTTOM) - 20) return;
+    if (sx > 80 && sx < X(W - SAFE_RIGHT) - 80 && sy > X(this.safeTop()) + 60 && sy < X(H - SAFE_BOTTOM) - 20) return;
     const c = this.cameras.main;
     const to = this.scrollToSafe(this.tc(p.x, p.y, this.drawH(p)));
     this.tweens.add({ targets: c, scrollX: to.x, scrollY: to.y, duration: 150, ease: 'Sine.easeOut' });

@@ -512,7 +512,7 @@ export interface BattleInfo {
 const tierOf = (w: number) => (w >= 20 ? `Set piece ${w}×${w}` : w >= 16 ? `Field ${w}×${w}` : `Skirmish ${w}×${w}`);
 
 /** Squad per field map: Hollow Road was balanced with the Warden as a fifth (Design, Dec 2). */
-const FIELD_SQUAD: Partial<Record<keyof typeof FIELD_MAPS, string[]>> = { hollowRoad: ['maren', 'tobin', 'calla', 'wren', 'warden'] };
+export const FIELD_SQUAD: Partial<Record<keyof typeof FIELD_MAPS, string[]>> = { hollowRoad: ['maren', 'tobin', 'calla', 'wren'] };
 
 export const BATTLES: BattleInfo[] = [
   { id: 'millFord', name: raw.map.name, tier: tierOf(raw.map.width), level: Math.max(...raw.enemyUnits.map((e) => e.level)), playable: true },

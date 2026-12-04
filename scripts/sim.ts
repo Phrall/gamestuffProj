@@ -1,6 +1,6 @@
 // Balance sim: AI vs AI over many seeds, on Mill Ford or a slice battle.
 // Usage: npm run sim -- --runs 100 --squad scripted|enemy [--traits maren:hardToKill,calla:hedgeLore]
-//        [--battle millFord|ashfordGreen|saltmarshChapel] [--squadLevel n] [--map path/to/field-map.json]
+//        [--battle millFord|ashfordGreen|saltmarshChapel|greywaterCrossing|hollowRoad] [--squadLevel n] [--map path/to/field-map.json]
 //        [--units maren,tobin,calla,wren,warden] [--deploy wren:flank,warden:main]   (field maps only)
 //        [--runnerLeavesWards]   (a Bulwark unit with its own reach objective leaves its wards to run for it)
 //        [--gear maren:fineSword+oakCharm,wren:fineBow]   (items go to their own slot; any battle)
@@ -8,7 +8,7 @@
 declare const process: { argv: string[]; env: Record<string, string | undefined> };
 // @ts-ignore: the project has no Node types; vite-node resolves this at run time.
 import { readFileSync } from 'node:fs';
-import { equipUnit, fieldSetup, ITEMS, millFordSetup, sliceSetup, type FieldMap, type Loadout, type SliceBattleId, type UnitSetup } from '../src/data';
+import { equipUnit, FIELD_MAPS, FIELD_SQUAD, fieldSetup, ITEMS, millFordSetup, sliceSetup, type FieldMap, type Loadout, type SliceBattleId, type UnitSetup } from '../src/data';
 import { planTurn } from '../src/core/ai';
 import { createBattle, endTurn, moveUnit, startNextTurn, useAbility, type BattleState } from '../src/core/battle';
 import { newSquadMemory, planSquadTurn } from '../src/core/squadAi';
@@ -65,7 +65,7 @@ export function fieldStats(s: BattleState): FieldStats {
 
 const median = (xs: number[]) => { if (!xs.length) return 0; const a = [...xs].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2; };
 
-export type SimBattle = 'millFord' | SliceBattleId;
+export type SimBattle = 'millFord' | SliceBattleId | keyof typeof FIELD_MAPS;
 export interface SimOptions { traits?: SimTraits; battle?: SimBattle; squadLevel?: number; map?: FieldMap; squad?: string[]; deploy?: Record<string, string>; runnerLeavesWards?: boolean; gear?: Record<string, string[]>; pouch?: Record<string, string[]> }
 
 /** "maren:a+b,wren:c" → { maren: ['a', 'b'], wren: ['c'] }. */
@@ -117,16 +117,20 @@ export function parseTraits(arg: string): SimTraits {
 
 export function runOne(seed: number, squad: 'scripted' | 'enemy', opts: SimOptions = {}): BattleState {
   const battle = opts.battle ?? 'millFord';
-  const setup = opts.map ? fieldSetup(opts.map, { squadLevel: opts.squadLevel, squad: opts.squad, deploy: opts.deploy }) : battle === 'millFord' ? millFordSetup() : sliceSetup(battle, { squadLevel: opts.squadLevel });
+  // A field battle id (greywaterCrossing, hollowRoad) runs its map with the squad the game gives it.
+  const fieldId = !opts.map && battle in FIELD_MAPS ? battle as keyof typeof FIELD_MAPS : null;
+  const map = opts.map ?? (fieldId ? FIELD_MAPS[fieldId] : undefined);
+  const squadIds = opts.squad ?? (fieldId ? FIELD_SQUAD[fieldId] : undefined);
+  const setup = map ? fieldSetup(map, { squadLevel: opts.squadLevel, squad: squadIds, deploy: opts.deploy }) : battle === 'millFord' ? millFordSetup() : sliceSetup(battle as SliceBattleId, { squadLevel: opts.squadLevel });
   if (opts.gear || opts.pouch) setup.units = kitUnits(setup.units, opts.gear, opts.pouch);
   for (const u of setup.units) if (opts.traits?.[u.id]) u.traits = [...opts.traits[u.id]!];
   const s = createBattle(setup, seed);
-  const mem = newSquadMemory(s, { millFord: !opts.map && battle === 'millFord', runnerLeavesWards: opts.runnerLeavesWards });
+  const mem = newSquadMemory(s, { millFord: !map && battle === 'millFord', runnerLeavesWards: opts.runnerLeavesWards });
   if (squad === 'scripted') {
     swearVow(s, 'maren', 'bulwark');
     swearVow(s, 'tobin', 'loneBlade');
     // Slice §8: Calla swears Mercy in battle 3.
-    if (!opts.map && battle === 'saltmarshChapel') swearVow(s, 'calla', 'mercy');
+    if (!map && battle === 'saltmarshChapel') swearVow(s, 'calla', 'mercy');
   }
   for (let guard = 0; !s.winner && guard < 1000; guard++) {
     const u = startNextTurn(s);

@@ -21,9 +21,10 @@ describe('battle picker', () => {
     expect(isBattleId('nowhere')).toBe(false);
   });
 
-  it('Hollow Road fields the Warden as a fifth; Greywater its guest', () => {
+  it('Hollow Road and Greywater field Hale, the guest Warden, as a fifth', () => {
     const hr = battleSetup('hollowRoad').units.filter((u) => u.team === 'player').map((u) => u.id);
-    expect(hr).toEqual(['maren', 'tobin', 'calla', 'wren', 'warden']);
+    expect(hr).toEqual(['maren', 'tobin', 'calla', 'wren', 'hale']);
+    expect(battleSetup('hollowRoad').guests).toEqual(['hale']);
     expect(battleSetup('greywaterCrossing').units.filter((u) => u.team === 'player')).toHaveLength(5);
   });
 
