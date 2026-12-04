@@ -53,7 +53,8 @@ export default class ResultsScene extends Phaser.Scene {
     // UX on #76: the spared count's breakdown on hover ("Fled 2 · Left standing 0").
     if (foes && foesRow >= 0) {
       const lh = table.height / rows.length;
-      const tip = this.add.text(width / 2, 170 + lh * (foesRow + 1) + 2, foes.hover, { fontFamily: FONT, fontSize: '14px', color: '#9ca3af', backgroundColor: '#16130f', padding: { x: 6, y: 2 } }).setOrigin(0.5, 0).setVisible(false).setDepth(10);
+      // QA on #76: left-aligned with the row it explains.
+      const tip = this.add.text(width / 2 - table.width / 2, 170 + lh * (foesRow + 1) + 2, foes.hover, { fontFamily: FONT, fontSize: '14px', color: '#9ca3af', backgroundColor: '#16130f', padding: { x: 6, y: 2 } }).setOrigin(0, 0).setVisible(false).setDepth(10);
       this.add.zone(width / 2, 170 + lh * foesRow, table.width, lh).setOrigin(0.5, 0).setInteractive().on('pointerover', () => tip.setVisible(true)).on('pointerout', () => tip.setVisible(false));
     }
 
@@ -81,10 +82,10 @@ export default class ResultsScene extends Phaser.Scene {
         .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); picker(); });
       this.input.keyboard?.once('keydown-SPACE', again);
       this.input.keyboard?.once('keydown-B', picker);
-      // UX ui-revamp §10: Results → Continue → Party, which has Next battle.
+      // UX jobs-camp-save §1: a win goes Reckoning → Camp.
       if (won) {
-        const party = () => { if (gone) return; gone = true; sfx(this, 'ui_click'); this.scene.start('Party', { from: 'results', battle }); };
-        this.add.text(width / 2, 696, `C: ${t('ui.party.title')} · ${t('ui.party.nextBattle')}`, { fontFamily: FONT, fontSize: '18px', color: '#f5c451' }).setOrigin(0.5).setInteractive({ useHandCursor: true })
+        const party = () => { if (gone) return; gone = true; sfx(this, 'ui_click'); this.scene.start('Camp'); };
+        this.add.text(width / 2, 696, `C: ${t('ui.camp.title')}`, { fontFamily: FONT, fontSize: '18px', color: '#f5c451' }).setOrigin(0.5).setInteractive({ useHandCursor: true })
           .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); party(); });
         this.input.keyboard?.once('keydown-C', party);
       }

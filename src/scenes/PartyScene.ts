@@ -18,7 +18,7 @@ type Tab = 'units' | 'equipment' | 'items';
 const TABS: Tab[] = ['units', 'equipment', 'items'];
 export interface PartyData {
   /** Where Esc goes back to. */
-  from: 'menu' | 'deploy' | 'results';
+  from: 'menu' | 'deploy' | 'results' | 'camp';
   /** The battle about to be fought (picker, deploy) or just won (results). */
   battle?: BattleId;
   tab?: Tab;
@@ -119,7 +119,8 @@ export default class PartyScene extends Phaser.Scene {
     if (this.data0.from === 'deploy') {
       this.scene.stop();
       this.scene.resume('Battle', { partyClosed: true });
-    } else this.scene.start('Menu', { picker: true });
+    } else if (this.data0.from === 'camp') this.scene.start('Camp');
+    else this.scene.start('Menu', { picker: true });
   }
 
   private nextBattle(): void {

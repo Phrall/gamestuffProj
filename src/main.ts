@@ -4,6 +4,7 @@ import MenuScene from './scenes/MenuScene';
 import BattleScene from './scenes/BattleScene';
 import ResultsScene from './scenes/ResultsScene';
 import PartyScene from './scenes/PartyScene';
+import CampScene from './scenes/CampScene';
 import { canvasSize, cssZoom, installCrispText, watchScale } from './view';
 
 installCrispText();
@@ -17,7 +18,7 @@ const config: Phaser.Types.Core.GameConfig = {
   pixelArt: true,
   // Whole-number scaling only (src/view.ts): the canvas is sized in device pixels, never stretched.
   scale: { mode: Phaser.Scale.NONE, zoom: cssZoom(), autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, MenuScene, BattleScene, ResultsScene, PartyScene],
+  scene: [BootScene, MenuScene, BattleScene, ResultsScene, PartyScene, CampScene],
 };
 
 // Exposed for debugging and automated smoke tests.

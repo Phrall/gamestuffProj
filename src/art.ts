@@ -36,6 +36,10 @@ export const UNITS48 = 'units48';
 export const SIGILS = 'sigils26';
 /** Art's ui16 atlas (Dec 1): 16x16 ability, gear, item, status and UI icons, plus 8x8 status minis. */
 export const UI16 = 'ui16';
+/** Art's portraits (Dec 3): por<size>_<unit key>, sizes 44/40/30/26/22/16, cut from the units48 SE idle pose. */
+export const PORTRAITS = 'portraits';
+/** Art's camp hub backdrop (Dec 3), 640x360 at 1 art px per lp; the left ~45% is clear for the menu. */
+export const CAMP_BACKDROP = 'camp_backdrop';
 
 type Body = 'fighter' | 'fighter_oc' | 'mage' | 'cleric' | 'cleric_oc';
 type Weapon = 'IronSword' | 'IronAxe' | 'WoodenStaff' | 'Scepter' | 'bow';
@@ -56,6 +60,8 @@ export function preloadArt(scene: Phaser.Scene): void {
   scene.load.atlas(UNITS48, bcUrl('units48.png'), bcUrl('units48.json'));
   scene.load.atlas(SIGILS, bcUrl('sigils26.png'), bcUrl('sigils26.json'));
   scene.load.atlas(UI16, bcUrl('ui16.png'), bcUrl('ui16.json'));
+  scene.load.atlas(PORTRAITS, bcUrl('portraits.png'), bcUrl('portraits.json'));
+  scene.load.image(CAMP_BACKDROP, bcUrl('camp_backdrop_640x360.png'));
   for (let i = 0; i < 4; i++) scene.load.image(`gui-btn-${i}`, inkUrl(`gui-btn-${i}`));
   scene.load.image('gui-cap', inkUrl('gui-cap'));
   for (const k of ['menu', 'help', 'rotL', 'rotR', 'zoomIn', 'zoomOut', 'centre', 'map', 'nextGroup', 'undo']) scene.load.spritesheet(`gui-ico18-${k}`, inkUrl(`gui-ico18-${k}`), { frameWidth: 18, frameHeight: 18 });
