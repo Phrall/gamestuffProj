@@ -28,9 +28,11 @@ export function minimapColor(t: Tile): number {
 }
 
 /** The projection that fits the map inside the box: 5 × 2.5 lp a tile (times `unit` px per lp), smaller if the map is too big. */
-export function minimapIso(map: GridMap, rot: number, box: Box, unit = 1): IsoConfig {
+export function minimapIso(map: GridMap, rot: number, box: Box, unit = 1, maxTile = 5): IsoConfig {
   const span = map.width + map.height;
-  const tw = Math.min(5 * unit, (box.w - 4 * unit) / (span / 2), (box.h - 4 * unit) / (span / 4));
+  const fit = Math.min(maxTile * unit, (box.w - 4 * unit) / (span / 2), (box.h - 4 * unit) / (span / 4));
+  // A bigger cap (the briefing) snaps to whole even lp so tile tops stay crisp.
+  const tw = maxTile > 5 ? Math.max(2 * unit, Math.floor(fit / (2 * unit)) * 2 * unit) : fit;
   const iso: IsoConfig = { originX: 0, originY: 0, tileW: tw, tileH: tw / 2, step: 0, rot, mapW: map.width, mapH: map.height };
   // Centre the diamond: find its extents at origin 0, then shift.
   const pts = [[0, 0], [map.width - 1, 0], [0, map.height - 1], [map.width - 1, map.height - 1]].map(([x, y]) => tileCenter(iso, x!, y!, 0));

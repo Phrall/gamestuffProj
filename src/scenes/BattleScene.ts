@@ -4,6 +4,7 @@ import { sheetGear, sheetPouch, sheetStats, sheetStatuses, type SheetStatDelta }
 import { saveResult } from '../records';
 import { afterBattle, applyParty, loadParty, saveParty } from '../party';
 import { takeSuspend, writeSuspend } from '../save';
+import { lastWon, vowOrder } from '../campaign';
 import { pixelFont } from '../fonts';
 import { drawMinimap, minimapIso, type MinimapDot } from './minimap';
 import { objectiveLine } from './battleInfo';
@@ -372,7 +373,7 @@ export default class BattleScene extends Phaser.Scene {
     this.mode = { kind: 'busy' };
     this.refresh();
     // Design slice rules §2: Mercy is taught at Saltmarsh Chapel.
-    const order: (VowId | null)[] = [null, 'bulwark', 'loneBlade', ...(this.battleId === 'saltmarshChapel' ? ['mercy' as VowId] : [])];
+    const order = vowOrder(this.battleId);
     const guests = new Set(this.setup.guests ?? []);
     for (const id of guests) this.vowChoice[id] = null;
     const draw = () => {
@@ -2265,8 +2266,8 @@ export default class BattleScene extends Phaser.Scene {
       line: t('ui.defeat.line'),
       rows: [
         { label: t('ui.defeat.retry'), sub: t('ui.defeat.retrySub'), tip: t('ui.defeat.retryTip'), fn: () => { this.closeOverlay(); this.scene.restart({ battle: this.battleId }); } },
-        // Until the camp hub lands (§8 step 2), the last camp is the Party screen between battles.
-        { label: t('ui.defeat.toCamp'), sub: t('ui.defeat.toCampSub'), tip: t('ui.defeat.toCampTip'), fn: () => { this.closeOverlay(); this.scene.start('Party', { from: 'results', battle: this.battleId }); } },
+        // Design A1: there is no camp before the first win, so that case goes back to the title.
+        { label: t('ui.defeat.toCamp'), sub: t('ui.defeat.toCampSub'), tip: t('ui.defeat.toCampTip'), fn: () => { this.closeOverlay(); this.scene.start(lastWon(loadParty()) ? 'Camp' : 'Menu'); } },
       ],
     });
   }
