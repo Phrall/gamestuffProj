@@ -3,6 +3,7 @@ import { ABILITIES, CLASSES, RULES, STAT_CLASSES, battleSetup, isBattleId, type 
 import { sheetGear, sheetPouch, sheetStats, sheetStatuses, type SheetStatDelta } from './sheetModel';
 import { saveResult } from '../records';
 import { afterBattle, applyParty, loadParty, saveParty } from '../party';
+import { takeSuspend, writeSuspend } from '../save';
 import { pixelFont } from '../fonts';
 import { drawMinimap, minimapIso, type MinimapDot } from './minimap';
 import { objectiveLine } from './battleInfo';
@@ -260,17 +261,20 @@ export default class BattleScene extends Phaser.Scene {
   battleId: BattleId = 'millFord';
   setup!: BattleSetup;
 
-  create(data?: { battle?: string }): void {
+  create(data?: { battle?: string; resume?: boolean }): void {
     const params = new URLSearchParams(window.location.search);
     const seedParam = Number(params.get('seed'));
-    const seed = Number.isInteger(seedParam) && seedParam > 0 ? seedParam : (Date.now() % 1_000_000) + 1;
-    const want = data?.battle ?? params.get('battle');
+    // UX jobs-camp-save §6.2: Continue loads the suspend save, which is deleted as it loads (Design C1).
+    const resumed = data?.resume ? takeSuspend() : null;
+    const seed = resumed ? resumed.state.seed : Number.isInteger(seedParam) && seedParam > 0 ? seedParam : (Date.now() % 1_000_000) + 1;
+    const want = resumed?.battleId ?? data?.battle ?? params.get('battle');
     this.battleId = isBattleId(want) ? want : 'millFord';
     // Squad units wear the party's gear and carry its pouches (Party screen, UX ui-revamp §10).
     const setup = applyParty(battleSetup(this.battleId), loadParty());
     this.setup = setup;
-    this.state = createBattle(setup, seed);
-    for (const u of this.state.units) u.name = battleUnitName(this.battleId, u);
+    // The suspend save holds the whole battle, RNG state included, so the same rolls come back (Design C3).
+    this.state = resumed && isBattleId(resumed.battleId) ? resumed.state : createBattle(setup, seed);
+    if (!resumed) for (const u of this.state.units) u.name = battleUnitName(this.battleId, u);
     setNumbering(this.state.units);
     // Barks use their own RNG so flavour never shifts combat rolls (replays stay identical).
     this.barkRand = mulberry32(seed ^ 0x5eed);
@@ -335,8 +339,27 @@ export default class BattleScene extends Phaser.Scene {
     this.bindInput();
     this.exposeForQa();
     initVolume(this);
+    if (resumed && this.state === resumed.state) { this.resume(); return; }
     playMusic(this, 'mus_camp_loop');
     this.showDeploy(seed);
+  }
+
+  /** Back into a suspended battle: the board as it was, on the same player turn (Quit is only offered on one). */
+  private resume(): void {
+    this.eventCursor = this.state.events.length;
+    for (const u of this.state.units) if (u.status === 'lost') this.views.get(u.id)?.root.setVisible(false);
+    this.lastTurnTeam = 'player';
+    this.objPlateGone = this.state.squadTurns > 1;
+    console.info('[oathbound] battle resumed', JSON.stringify({ battle: this.battleId, turn: this.state.turnNumber, seed: this.state.seed }));
+    playMusic(this, 'mus_battle_loop');
+    const u = activeUnit(this.state);
+    if (!u) { this.nextTurn(); return; }
+    // Saves are only written on a squad turn; anything else (an older or hand-made save) ends that turn and moves on.
+    if (u.team !== 'player' || u.civilian) { endTurn(this.state, u.facing); this.nextTurn(); return; }
+    this.rebuildButtons();
+    this.centerOnActive(true);
+    this.mode = this.state.acted ? { kind: 'facing', facing: u.facing } : { kind: 'move' };
+    this.refresh();
   }
 
   // ---------- deploy and swear (§9) ----------
@@ -2127,7 +2150,9 @@ export default class BattleScene extends Phaser.Scene {
   // ---------- pause and help overlays ----------
 
   private overlay: Phaser.GameObjects.GameObject[] = [];
-  private overlayKind: 'pause' | 'help' | 'sheet' | null = null;
+  private overlayKind: 'pause' | 'help' | 'sheet' | 'choice' | null = null;
+  /** Esc on a choice panel (Quit: stay). Unset means Esc does nothing (Defeat must be answered). */
+  private choiceEsc: (() => void) | null = null;
   /** Unit sheet (UX §4): whose it is, the focused stat row and the open one. */
   private sheet: { unitId: string; focus: number; open: number | null } | null = null;
   /** Pause menu rows and the focused one (UX #47 review: bone 2 lp outline, Resume by default). */
@@ -2149,6 +2174,101 @@ export default class BattleScene extends Phaser.Scene {
     if (had && this.mode.kind === 'deploy') this.redrawDeploy?.();
     this.pauseRows = [];
     this.pauseFocus = 0;
+    this.choiceEsc = null;
+  }
+
+  /**
+   * A small centred choice panel in the pause style (UX jobs-camp-save §5 Defeat, §6.3 Quit): a title, one line,
+   * then rows with an optional sub-line. The first row has focus. Up/Down and Enter, or click.
+   */
+  private openChoice(o: { title: string; line: string; rows: { label: string; sub?: string; tip?: string; fn: () => void }[]; esc?: () => void; dim?: number; w?: number }): void {
+    this.closeOverlay();
+    this.overlayKind = 'choice';
+    this.choiceEsc = o.esc ?? null;
+    for (const d of this.deployUi) (d as unknown as Phaser.GameObjects.Components.Visible).setVisible?.(false);
+    const before = new Set(this.children.list);
+    const { w: W, h: H } = screenLp();
+    const stop = (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => ev.stopPropagation();
+    const shade = this.add.rectangle(0, 0, X(W), X(H), 0x000000, o.dim ?? 0.5).setOrigin(0).setDepth(2900).setInteractive();
+    shade.on('pointerdown', (p: Phaser.Input.Pointer, x: number, y: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, y, ev); o.esc?.(); });
+    const pw = o.w ?? 300;
+    const probe = text(this, 0, 0, o.line, 14).setWordWrapWidth(X(pw - 24));
+    const lineH = Math.ceil(probe.height / LP);
+    probe.destroy();
+    const rowH = (r: { sub?: string }) => (r.sub ? 26 : 16);
+    const ph = 30 + lineH + 8 + o.rows.reduce((a, r) => a + rowH(r) + 2, 0) + 8;
+    const px = Math.round(W / 2 - pw / 2), py = Math.round(H / 2 - ph / 2);
+    const back = this.add.rectangle(X(px), X(py), X(pw), X(ph), COLORS.panel, 0.98).setOrigin(0).setStrokeStyle(X(1), COLORS.panelEdge).setDepth(2901).setInteractive();
+    back.on('pointerdown', stop);
+    const frame = hudPanel(this, X(px), X(py), pw, ph);
+    if (frame) { frame.setDepth(2901.5); back.setStrokeStyle(); }
+    text(this, X(px + 12), X(py + 8), o.title, 32, BONE).setDepth(2902);
+    text(this, X(px + 12), X(py + 30), o.line, 14, INK.dimHex).setWordWrapWidth(X(pw - 24)).setDepth(2902);
+    const ring = this.add.graphics().setDepth(2904);
+    let y = py + 30 + lineH + 8;
+    this.pauseRows = o.rows.map((r, i) => {
+      const ry = y, h = rowH(r);
+      y += h + 2;
+      const row = this.add.rectangle(X(px + 10), X(ry), X(pw - 20), X(h), MARK.edge, 0.6).setOrigin(0).setDepth(2902).setInteractive({ useHandCursor: true });
+      text(this, X(px + 18), X(ry + 2), r.label, 14, BONE).setDepth(2903);
+      if (r.sub) text(this, X(px + 18), X(ry + 14), r.sub, 12, INK.muteHex).setDepth(2903);
+      const focus = () => {
+        this.pauseFocus = i;
+        ring.clear().lineStyle(X(2), MARK.bone, 1).strokeRect(X(px + 9), X(ry - 1), X(pw - 18), X(h + 2));
+        if (r.tip) this.setHint(r.tip);
+      };
+      const press = () => { sfx(this, 'ui_click'); r.fn(); };
+      row.on('pointerover', () => { if (this.pauseFocus !== i) sfx(this, 'ui_hover'); focus(); });
+      row.on('pointerdown', (p: Phaser.Input.Pointer, x: number, yy: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, yy, ev); press(); });
+      return { focus, press };
+    });
+    this.pauseRows[0]?.focus();
+    this.overlay = this.children.list.filter((c) => !before.has(c));
+  }
+
+  /** A squad unit's turn, waiting on the player (the only time a suspend can be written). */
+  private playerTurn(): boolean {
+    const u = activeUnit(this.state);
+    return !!u && u.team === 'player' && !u.civilian && ['move', 'facing', 'target'].includes(this.mode.kind) && !this.state.winner;
+  }
+
+  /** Pause → Quit to title (UX §6.3): confirm, write the suspend save with the RNG state, go to the title. */
+  private confirmQuit(): void {
+    const stay = () => this.closeOverlay();
+    this.openChoice({
+      title: t('ui.save.quit'),
+      line: t('ui.save.quitBattle'),
+      w: 240,
+      esc: stay,
+      rows: [
+        { label: `[Enter] ${t('ui.save.quit')}`, fn: () => {
+          if (!this.playerTurn()) { this.closeOverlay(); return; }
+          const ok = writeSuspend(this.battleId, this.state);
+          console.info('[oathbound] battle suspended', JSON.stringify({ battle: this.battleId, turn: this.state.turnNumber, ok }));
+          this.closeOverlay();
+          this.scene.start('Menu');
+        } },
+        { label: `[Esc] ${t('ui.save.stay')}`, fn: stay },
+      ],
+    });
+  }
+
+  /** UX §5 / Design B1: Defeat over the dimmed board. Retry restarts at deploy; items used are restored (afterBattle keeps the party on a loss). */
+  private showDefeat(): void {
+    this.mode = { kind: 'busy' };
+    // Nobody acts any more: no action bar or unit card under the panel.
+    for (const b of this.buttons) b.destroy();
+    this.buttons = [];
+    this.setBottomHud(false);
+    this.openChoice({
+      title: t('ui.defeat.title'),
+      line: t('ui.defeat.line'),
+      rows: [
+        { label: t('ui.defeat.retry'), sub: t('ui.defeat.retrySub'), tip: t('ui.defeat.retryTip'), fn: () => { this.closeOverlay(); this.scene.restart({ battle: this.battleId }); } },
+        // Until the camp hub lands (§8 step 2), the last camp is the Party screen between battles.
+        { label: t('ui.defeat.toCamp'), sub: t('ui.defeat.toCampSub'), tip: t('ui.defeat.toCampTip'), fn: () => { this.closeOverlay(); this.scene.start('Party', { from: 'results', battle: this.battleId }); } },
+      ],
+    });
   }
 
   private openOverlay(kind: 'pause' | 'help'): void {
@@ -2185,7 +2305,13 @@ export default class BattleScene extends Phaser.Scene {
         [() => `Edge scroll: ${edgeScrollOn ? 'On' : 'Off'}`, () => { this.setEdgeScroll(!edgeScrollOn); }],
         [() => `Auto-face after acting: ${autoFaceOn ? 'On' : 'Off'}`, () => { autoFaceOn = !autoFaceOn; try { localStorage.setItem(AUTOFACE_KEY, autoFaceOn ? 'on' : 'off'); } catch { /* private mode */ } }],
         [() => 'Restart battle', () => { this.closeOverlay(); this.scene.restart({ battle: this.battleId }); }],
-        [() => 'Back to title', () => { this.closeOverlay(); this.scene.start('Menu'); }],
+        // UX §6.3: mid-battle the row is Quit to title, which suspends; before Begin nothing has started.
+        this.mode.kind === 'deploy'
+          ? [() => 'Back to title', () => { this.closeOverlay(); this.scene.start('Menu'); }]
+          // QA on #77: the ≡ button opens Pause in any mode; a half-done enemy turn can't be suspended or replayed.
+          : this.playerTurn()
+            ? [() => 'Quit to title', () => this.confirmQuit()]
+            : [() => 'Quit: wait for your turn', () => sfx(this, 'ui_back')],
       ];
       const ring = this.add.graphics().setDepth(2904);
       this.pauseRows = items.map(([label, fn], i) => {
@@ -3310,11 +3436,13 @@ export default class BattleScene extends Phaser.Scene {
     kb.on('keydown', (e: KeyboardEvent) => {
       if (this.overlayKind === 'sheet') { this.sheetKey(e); return; }
       if (this.overlayKind) {
-        if (this.overlayKind === 'pause' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        const rows = this.overlayKind === 'pause' || this.overlayKind === 'choice';
+        if (this.overlayKind === 'choice' && e.key === 'Escape') { this.choiceEsc?.(); return; }
+        if (rows && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
           const n = this.pauseRows.length;
           this.pauseRows[(this.pauseFocus + (e.key === 'ArrowUp' ? n - 1 : 1)) % n]!.focus();
           sfx(this, 'ui_hover');
-        } else if (this.overlayKind === 'pause' && (e.key === 'Enter' || e.key === ' ')) {
+        } else if (rows && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
           this.pauseRows[this.pauseFocus]?.press();
         } else if (e.key === 'Escape' || e.key === 'h' || e.key === 'H' || e.key === '?') this.closeOverlay();
@@ -4204,7 +4332,16 @@ export default class BattleScene extends Phaser.Scene {
     // Party (gear-acquisition §1-2, §8): a first win pays out and keeps what's left in the pouches.
     const { party, award } = afterBattle(loadParty(), this.battleId, this.state);
     saveParty(party);
-    this.time.delayedCall(1200, () => this.scene.start('Results', { state: this.state, battle: this.battleId, award }));
+    if (this.state.winner === 'player') { this.time.delayedCall(1200, () => this.scene.start('Results', { state: this.state, battle: this.battleId, award })); return; }
+    // A loss stays on the board (UX §5): the Writer's loss scene, then the Defeat panel.
+    this.time.delayedCall(1200, () => {
+      this.dialogueOn = true;
+      this.setBottomHud(false);
+      playDialogue(this, scene(`${this.battleId}.post.loss`), () => {
+        this.dialogueOn = false;
+        this.time.delayedCall(0, () => this.showDefeat());
+      });
+    });
   }
 
   // ---------- animation helpers ----------

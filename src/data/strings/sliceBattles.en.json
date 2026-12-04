@@ -1,5 +1,5 @@
 {
-  "_source": "Writing, slice-strings.json v0.11: Battles 2 and 3 (scenes, speakers, barks, Mercy, villagers, Yield, objective plate, Reckoning, twist and Smoked lines). Abilities are in sliceAbilities.en.json; camp, shop, save and jobs wait for their screens.",
+  "_source": "Writing, slice-strings.json v0.11: Battles 2 and 3 (scenes, speakers, barks, Mercy, villagers, Yield, objective plate, Reckoning, twist and Smoked lines). Abilities are in sliceAbilities.en.json; Defeat, save, camp and briefing are in for the camp screens; shop and jobs wait for theirs.",
   "speakers": {
     "narrator": "",
     "maren": "Maren",
@@ -659,6 +659,88 @@
     "loot": {
       "_note": "Programming placeholder, matching ui.loot.purse; Writing to confirm.",
       "escapes": "Escapes +{n} Crowns"
+    },
+    "defeat": {
+      "title": "Defeat",
+      "retry": "Retry",
+      "toCamp": "Return to camp",
+      "line": "The company falls back to regroup. Everyone lives to try again.",
+      "retrySub": "Back to deploy · items used are restored",
+      "toCampSub": "Load the last camp",
+      "retryTip": "Start again from deploy. Items used this attempt are restored.",
+      "toCampTip": "Go back to your last camp. This battle waits for you."
+    },
+    "save": {
+      "title": "Save",
+      "loadTitle": "Load",
+      "slot": "Slot {n}",
+      "emptySlot": "Empty slot",
+      "slotRow": "{battle} · Act {act} · {time} · {date}",
+      "autosave": "Autosave",
+      "suspend": "Suspended battle",
+      "continue": "Continue",
+      "continueSub": "{battle} · {where}",
+      "whereCamp": "Camp",
+      "whereDeploy": "Before battle",
+      "whereBattle": "Turn {n}",
+      "overwrite": "Overwrite slot {n}?",
+      "saved": "Saved to slot {n}",
+      "campOnly": "You can save at camp.",
+      "export": "Export save",
+      "import": "Import save",
+      "exportTip": "Browsers can clear saved data. Export a copy to a file to keep it safe.",
+      "imported": "Save imported to slot {n}.",
+      "importBad": "That file isn't an Oathbound save.",
+      "tooNew": "This save is from a newer version",
+      "migrated": "Save updated to this version.",
+      "quitBattle": "Quit? The battle is suspended and resumes where you left off.",
+      "suspendNote": "The suspended battle is deleted when you load it. It's a bookmark, not a save point.",
+      "quit": "Quit",
+      "stay": "Keep playing"
+    },
+    "camp": {
+      "title": "Camp",
+      "talk": "Talk",
+      "leave": "To the war table",
+      "reason": {
+        "kept": "Because {unit} kept {vow}",
+        "broken": "Because {unit} broke {vow}",
+        "lapsed": "Because {unit}'s {vow} lapsed",
+        "none": "Because {unit} swore no vow"
+      },
+      "squad": "Squad",
+      "shop": "Shop",
+      "nextBattle": "Next battle",
+      "save": "Save",
+      "settings": "Settings",
+      "talkBadge": "{n} new",
+      "tip": {
+        "squad": "Classes, gear and pouches.",
+        "shop": "Buy supplies, sell what you don't need.",
+        "shopClosed": "The shop opens after Saltmarsh Chapel.",
+        "talk": "Optional. Hear the company out.",
+        "nextBattle": "See the briefing, then deploy.",
+        "save": "Save to one of 3 slots.",
+        "settings": "Sound, controls and display."
+      },
+      "rested": "Everyone rests. Full HP, and every unit is back on their feet."
+    },
+    "briefing": {
+      "title": "Briefing",
+      "map": "Map",
+      "mapSize": "{size}",
+      "sizeSkirmish": "Skirmish {w}×{h}",
+      "sizeField": "Field {w}×{h}",
+      "sizeSetPiece": "Set piece {w}×{h}",
+      "objective": "Objective",
+      "squadLevel": "Squad level {n}",
+      "vows": "Vows on offer",
+      "vowRow": "{unit}: {vow}",
+      "noVows": "No vows on offer",
+      "guests": "Guests",
+      "guestRow": "{guest} joins for this battle only",
+      "deploy": "Deploy",
+      "back": "Back to camp"
     }
   }
 }

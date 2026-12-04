@@ -4,7 +4,8 @@ import { FONT, INK } from './theme';
 import { fitScene, layoutSize, LP } from '../view';
 import { playMusic, sfx, toggleMute, volumeLabel } from '../audio';
 import { loadRecords } from '../records';
-import { battleText, battleUnitName } from '../data/strings';
+import { battleText, battleUnitName, t } from '../data/strings';
+import { readSuspend } from '../save';
 import { drawMinimap, minimapIso, type MinimapDot } from './minimap';
 import { objectiveLine, deployLine } from './battleInfo';
 
@@ -27,6 +28,18 @@ export default class MenuScene extends Phaser.Scene {
     const battles = this.add.text(width / 2, height / 2 + 92, 'B: Battles', { fontFamily: FONT, fontSize: '18px', color: '#e5e7eb' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
     battles.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.openPicker(); });
 
+    // UX jobs-camp-save §6.2: Continue points at the suspended battle while there is one (C: or click).
+    const sus = readSuspend();
+    if (sus.ok) {
+      const name = BATTLES.find((b) => b.id === sus.save.battleId)?.name ?? sus.save.battleId;
+      const sub = t('ui.save.continueSub', { battle: name, where: t('ui.save.whereBattle', { n: sus.save.state.turnNumber }) });
+      const cont = () => { if (this.picker.length) return; sfx(this, 'ui_click'); this.scene.start('Battle', { resume: true }); };
+      this.add.text(width / 2, height / 2 + 30, `C: ${t('ui.save.continue')} · ${t('ui.save.suspend')} · ${sub}`, { fontFamily: FONT, fontSize: '18px', color: '#f5c451' }).setOrigin(0.5)
+        .setInteractive({ useHandCursor: true }).on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); cont(); });
+      this.input.keyboard?.on('keydown-C', cont);
+    } else if (sus.reason === 'tooNew') {
+      this.add.text(width / 2, height / 2 + 30, `${t('ui.save.suspend')}: ${t('ui.save.tooNew')}`, { fontFamily: FONT, fontSize: '14px', color: '#6b7280' }).setOrigin(0.5);
+    }
     const vol = this.add.text(width / 2, height / 2 + 124, `M: sound ${volumeLabel()}`, { fontFamily: FONT, fontSize: '14px', color: '#6b7280' }).setOrigin(0.5);
     this.input.keyboard?.on('keydown-M', () => { toggleMute(this); vol.setText(`M: sound ${volumeLabel()}`); });
     // CC-BY 3.0 needs the credit on screen with the license link (Art, assets/CREDITS.md).
