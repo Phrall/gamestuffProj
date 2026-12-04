@@ -227,6 +227,8 @@ export default class BattleScene extends Phaser.Scene {
   private dialogueOn = false;
   private compassImg: Phaser.GameObjects.Image | null = null;
   private dangerBtn: Phaser.GameObjects.GameObject | null = null;
+  /** The camera rail on the right edge: the target card grows up to it, not under it. */
+  private railRect: Rect | null = null;
   private fastBtn: Phaser.GameObjects.Rectangle | null = null;
   private spaceKey: Phaser.Input.Keyboard.Key | null = null;
   private targetArrows: Phaser.GameObjects.GameObject[] = [];
@@ -1945,8 +1947,10 @@ export default class BattleScene extends Phaser.Scene {
 
     // Camera strip on the right edge (§3): rotate left, compass, rotate right | zoom in, zoom out, centre | Danger.
     // UX big-maps §5: rotate | zoom, centre | map, next group | danger, 22 × 190.
-    const c = { x: W - 26, y: Math.round(H / 2 - 95), w: 22, h: 190 };
+    // QA on #76: the rail sits high enough that a full target card (136 lp) fits under it, but never above y 56.
+    const c = { x: W - 26, y: Math.max(56, Math.min(Math.round(H / 2 - 95), H - 6 - 136 - 4 - 190)), w: 22, h: 190 };
     this.hudRects.push(c);
+    this.railRect = c;
     this.hudBox(c.x, c.y, c.w, c.h, 'plate');
     const bx = c.x + 2;
     this.hudButton(bx, c.y + 3, 18, { key: 'gui-ico18-rotL', glyph: '⟲', tip: t('ui.camera.rotateLeft'), fn: () => this.rotateView(-1) });
@@ -2835,7 +2839,10 @@ export default class BattleScene extends Phaser.Scene {
     p.body.setMaxLines(0).setText(v.lines.join('\n'));
     const lines = v.lines.length ? p.body.getWrappedText().length : 0;
     const stripH = v.strip ? 14 : 0;
-    const restMax = 96 - headH - 5 - bigH - hpH - stripH - 4;
+    // QA on #76: the card grows (up to 136 lp) so Mercy's line, the yield note and the downs line all fit.
+    const rail = this.railRect;
+    const railRoom = rail ? H - 6 - (rail.y + rail.h) - 3 : 96;
+    const restMax = Math.max(96, Math.min(136, railRoom)) - headH - 5 - bigH - hpH - stripH - 4;
     const bodyLines = Math.min(lines, Math.max(0, Math.floor(restMax / 9)));
     const h = headH + (bigH || hpH || bodyLines ? 5 : 0) + bigH + hpH + bodyLines * 9 + stripH + 4;
     const y = H - 6 - h;
@@ -2866,7 +2873,7 @@ export default class BattleScene extends Phaser.Scene {
     p.hpVal.setVisible(!!v.hp).setY(X(cy));
     if (v.hp) {
       const { now, after, max, team } = v.hp;
-      p.hpVal.setText(after !== now ? `${now}→${after}` : `${now}/${max}`).setColor(after < now && (after <= 0 || after < max / 3) ? '#e7a08f' : BONE);
+      p.hpVal.setText(after !== now ? `${now}→${after}${after <= 0 && now > 0 ? ' ☠' : ''}` : `${now}/${max}`).setColor(after < now && (after <= 0 || after < max / 3) ? '#e7a08f' : BONE);
       const bx = x + 20, bw = w - 20 - 6 - p.hpVal.width / LP - 4, by = cy + 3;
       const col = v.unit?.civilian ? 0xb5ac97 : team === 'player' ? FACTION.squadHp : FACTION.court;
       const f = (n: number) => Math.round(bw * Math.max(0, Math.min(max, n)) / max);
@@ -2967,7 +2974,11 @@ export default class BattleScene extends Phaser.Scene {
     if (p.interceptedBy) v.lines.unshift(`Guarded: ${getUnit(this.state, p.interceptedBy).name} takes the hit`);
     // UX slice battles §2: Mercy's own line under the strip, when this attack would damage a yielding foe.
     const vowNow = this.state.vows[actor.id];
-    if (p.breaksVow && vowNow?.vowId === 'mercy' && p.victims.some((x) => x.damage > 0 && getUnit(this.state, x.unitId).yielding)) v.lines.push(t('ui.yield.previewWarning', { unit: actor.name }));
+    if (p.breaksVow && vowNow?.vowId === 'mercy' && p.victims.some((x) => x.damage > 0 && getUnit(this.state, x.unitId).yielding)) {
+      // The red strip already says "Breaks vow: Mercy"; the card body keeps only Writing's reason.
+      const w = t('ui.yield.previewWarning', { unit: actor.name });
+      v.lines.push(w.startsWith(`${t('ui.preview.breaksVow')}: ${vowName('mercy')}. `) ? w.slice(`${t('ui.preview.breaksVow')}: ${vowName('mercy')}. `.length) : w);
+    }
     // §1: attacking a villager is allowed, but the preview warns.
     if (p.victims.some((x) => x.damage > 0 && getUnit(this.state, x.unitId).civilian)) v.lines.push(`⚠ ${t('ui.villagers.attackWarning')}`);
     // An area hit lists one line per unit, allies first (QA #43).
