@@ -3,7 +3,8 @@ import { ABILITIES, CLASSES, RULES, STAT_CLASSES, battleSetup, isBattleId, type 
 import { sheetGear, sheetPouch, sheetStats, sheetStatuses, type SheetStatDelta } from './sheetModel';
 import { saveResult } from '../records';
 import { afterBattle, applyParty, loadParty, saveParty } from '../party';
-import { takeSuspend, writeSuspend } from '../save';
+import { snapshot, takeSuspend, writeAutosave, writeSuspend } from '../save';
+import { autosaveChip } from './slotsPanel';
 import { lastWon, vowOrder } from '../campaign';
 import { pixelFont } from '../fonts';
 import { drawMinimap, minimapIso, type MinimapDot } from './minimap';
@@ -389,6 +390,8 @@ export default class BattleScene extends Phaser.Scene {
       this.deployUi = [];
       this.deployRect = null;
       for (const [id, vow] of Object.entries(this.vowChoice)) if (vow) swearVow(this.state, id, vow);
+      // Design C1: autosave when deploy is confirmed, so battle start can always be restored.
+      autosaveChip(this, writeAutosave(snapshot('deploy', this.battleId, lastWon(loadParty()))));
       this.input.keyboard?.off('keydown-ENTER', begin);
       console.info('[oathbound] battle start', JSON.stringify({ seed, battle: this.battleId, map: this.state.map.id, vows: this.vowChoice }));
       this.mode = { kind: 'busy' };
@@ -4252,6 +4255,8 @@ export default class BattleScene extends Phaser.Scene {
     } else {
       this.mode = { kind: 'move' };
       this.refresh();
+      // QA on #77: a pause left open through the enemy turn redraws, so Quit to title is offered again.
+      if (this.overlayKind === 'pause') this.openOverlay('pause');
     }
   }
 

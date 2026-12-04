@@ -12,6 +12,8 @@ import { drawMinimap, minimapIso, type MinimapDot } from './minimap';
 import { objectiveLine } from './battleInfo';
 import { sliceRule } from './sliceUi';
 import { INK } from './theme';
+import { autosaveChip, SlotsPanel } from './slotsPanel';
+import { snapshot, writeAutosave } from '../save';
 
 const X = (v: number) => v * LP;
 /** Same as the Party screen: the Writer's class name, else the id spaced out. */
@@ -28,6 +30,7 @@ export default class CampScene extends Phaser.Scene {
   private brief: Phaser.GameObjects.GameObject[] = [];
   private gone = false;
   private campLine = '';
+  private panel: SlotsPanel | null = null;
 
   create(): void {
     fitScene(this);
@@ -41,8 +44,8 @@ export default class CampScene extends Phaser.Scene {
     const next = nextBattle(this.party);
     this.rows = [
       { id: 'squad', label: t('ui.camp.squad'), tip: t('ui.camp.tip.squad'), enabled: true, fn: () => this.go('Party', { from: 'camp', battle: next }) },
-      // Save and Settings arrive in build steps 3 and 5 (UX §8); Shop and Talk in step 6.
-      { id: 'save', label: t('ui.camp.save'), tip: t('ui.camp.tip.save'), enabled: false, fn: () => undefined },
+      // Settings arrives in build step 5 (UX §8); Shop and Talk in step 6.
+      { id: 'save', label: t('ui.camp.save'), tip: t('ui.camp.tip.save'), enabled: true, fn: () => this.openSave() },
       { id: 'settings', label: t('ui.camp.settings'), tip: t('ui.camp.tip.settings'), enabled: false, fn: () => undefined },
       { id: 'leave', label: `${t('ui.camp.leave')} ▸`, tip: t('ui.camp.tip.nextBattle'), enabled: true, fn: () => this.openBriefing() },
     ];
@@ -50,8 +53,20 @@ export default class CampScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => this.key(e));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.keyboard?.removeAllListeners());
     playMusic(this, 'mus_camp_loop');
+    this.panel = null;
     this.drawStatic();
     this.drawMenu();
+    // Design C1: autosave when camp opens.
+    const ok = writeAutosave(this.snap());
+    autosaveChip(this, ok, () => this.openSave());
+  }
+
+  private snap() { return snapshot('camp', nextBattle(this.party), lastWon(this.party)); }
+
+  private openSave(): void {
+    if (this.panel?.open) return;
+    sfx(this, 'ui_click');
+    this.panel = new SlotsPanel(this, 'save', { snapshot: () => this.snap(), onClose: () => { this.panel = null; } });
   }
 
   private txt(x: number, y: number, s: string, size: number, color: string = INK.boneHex): Phaser.GameObjects.Text {
@@ -111,7 +126,7 @@ export default class CampScene extends Phaser.Scene {
       keep(this.txt(32, ry + 4, r.label, 14, r.enabled ? INK.boneHex : INK.muteHex));
       if (!r.enabled) keep(this.txt(198, ry + 4, 'soon', 14, INK.muteHex).setOrigin(1, 0));
       bg.on('pointerover', () => { if (this.focus !== i && !this.brief.length) { this.focus = i; sfx(this, 'ui_hover'); this.drawMenu(); } });
-      bg.on('pointerdown', () => { if (!this.brief.length) this.press(i); });
+      bg.on('pointerdown', () => { if (!this.brief.length && !this.panel) this.press(i); });
       y += 18;
     });
     const r = this.rows[this.focus]!;
@@ -126,7 +141,7 @@ export default class CampScene extends Phaser.Scene {
   }
 
   private key(e: KeyboardEvent): void {
-    if (this.gone) return;
+    if (this.gone || this.panel) return;
     if (this.brief.length) {
       if (e.key === 'Enter') this.go('Battle', { battle: nextBattle(this.party) });
       else if (e.key === 'Escape') { sfx(this, 'ui_back'); this.closeBriefing(); }
