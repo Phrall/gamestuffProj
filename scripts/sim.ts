@@ -6,6 +6,7 @@
 //        [--gear maren:fineSword+oakCharm,wren:fineBow]   (items go to their own slot; any battle)
 //        [--pouch all:herbPoultice+herbPoultice,calla:smellingSalts]   (≤ 3 consumables per unit; all = every squad unit)
 declare const process: { argv: string[]; env: Record<string, string | undefined> };
+import { vowOrder } from '../src/campaign';
 // @ts-ignore: the project has no Node types; vite-node resolves this at run time.
 import { readFileSync } from 'node:fs';
 import { equipUnit, FIELD_MAPS, FIELD_SQUAD, fieldSetup, ITEMS, millFordSetup, sliceSetup, type FieldMap, type Loadout, type SliceBattleId, type UnitSetup } from '../src/data';
@@ -130,7 +131,8 @@ export function runOne(seed: number, squad: 'scripted' | 'enemy', opts: SimOptio
     swearVow(s, 'maren', 'bulwark');
     swearVow(s, 'tobin', 'loneBlade');
     // Slice §8: Calla swears Mercy in battle 3.
-    if (!map && battle === 'saltmarshChapel') swearVow(s, 'calla', 'mercy');
+    // Design A6: Mercy is on offer from battle 3 on, so the scripted squad swears it wherever Calla deploys.
+    if (vowOrder(battle).includes('mercy') && s.units.some((u) => u.id === 'calla' && u.team === 'player')) swearVow(s, 'calla', 'mercy');
   }
   for (let guard = 0; !s.winner && guard < 1000; guard++) {
     const u = startNextTurn(s);

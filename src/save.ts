@@ -110,6 +110,8 @@ export function writeAutosave(save: CampaignSave): boolean { return put(AUTO_KEY
 export function applyCampaign(save: CampaignSave): void {
   saveParty(cleanParty(save.party));
   setPlaytime(save.playtime);
+  // QA on #79: a bookmark from before belongs to another game state.
+  clearSuspend();
 }
 
 /** UX §6.2: Continue is the newest of the suspend save and the autosave. */

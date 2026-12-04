@@ -93,7 +93,7 @@ export class SlotsPanel {
       if (!en.slot || !this.o.snapshot) return;
       if (!en.read.ok && en.read.reason === 'tooNew') { sfx(this.scene, 'ui_back'); this.say(t('ui.save.tooNew')); return; }
       const save = this.o.snapshot();
-      if (en.read.ok) { this.confirm = { slot: en.slot, save, imported: false }; sfx(this.scene, 'ui_click'); this.draw(); return; }
+      if (en.read.ok) { this.confirm = { slot: en.slot, save, imported: false }; this.toast = ''; sfx(this.scene, 'ui_click'); this.draw(); return; }
       this.write(en.slot, save, false);
       return;
     }
@@ -145,7 +145,7 @@ export class SlotsPanel {
         if (!r.ok) { sfx(this.scene, 'ui_back'); this.say(r.reason === 'tooNew' ? t('ui.save.tooNew') : t('ui.save.importBad')); return; }
         const cur = readSlot(slot);
         if (!cur.ok && cur.reason === 'tooNew') { this.say(t('ui.save.tooNew')); return; }
-        if (cur.ok) { this.confirm = { slot, save: r.save, imported: true }; this.draw(); return; }
+        if (cur.ok) { this.confirm = { slot, save: r.save, imported: true }; this.toast = ''; this.draw(); return; }
         this.write(slot, r.save, true);
       });
     };

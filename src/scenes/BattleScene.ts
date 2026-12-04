@@ -113,7 +113,7 @@ const CURSOR = { edge: 0x131549, pulse: [0xf7eddc, 0xf4a13a, 0xf4a13a, 0xf9d42f,
 interface Rect { x: number; y: number; w: number; h: number }
 
 /** Target card content (UX ui-revamp §3): portrait unit, header, sub line, big numbers with reasons, HP bar, lines, warning strip. */
-interface PanelView { /** Holds an extra line (Mercy, a yielder, a villager): may grow past 96 lp. */ tall?: boolean; unit?: Unit; head: string; sub?: string; line3?: string; big?: string; reasons?: string[]; hp?: { now: number; after: number; max: number; team: 'player' | 'enemy' }; lines: string[]; strip?: string }
+interface PanelView { /** Holds an extra line (Mercy, a yielder, a villager): may grow past 96 lp. */ tall?: boolean; unit?: Unit; head: string; sub?: string; line3?: string; big?: string; reasons?: string[]; hp?: { now: number; after: number; max: number; team: 'player' | 'enemy' }; lines: string[]; strip?: string; /** Oath amber (an ally's Mercy) instead of court red (this unit breaks its vow). */ stripOath?: boolean }
 
 const text = (scene: Phaser.Scene, x: number, y: number, s: string, size = 14, color: string = COLORS.text) => // crisp via view.installCrispText
   scene.add.text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, color });
@@ -3036,7 +3036,7 @@ export default class BattleScene extends Phaser.Scene {
     }
     p.body.setY(X(cy)).setMaxLines(bodyLines || 1).setText(v.lines.join('\n')).setVisible(bodyLines > 0);
     cy += bodyLines * 9;
-    p.strip.setVisible(!!v.strip).setY(X(cy + 1));
+    p.strip.setVisible(!!v.strip).setY(X(cy + 1)).setFillStyle(v.stripOath ? 0x6b4e14 : 0x5b1f17);
     p.stripText.setText(v.strip ?? '').setVisible(!!v.strip).setY(X(cy + 6.5));
   }
 
@@ -3125,6 +3125,14 @@ export default class BattleScene extends Phaser.Scene {
       v.tall = true;
       const w = t('ui.yield.previewWarning', { unit: actor.name });
       v.lines.push(w.startsWith(`${t('ui.preview.breaksVow')}: ${vowName('mercy')}. `) ? w.slice(`${t('ui.preview.breaksVow')}: ${vowName('mercy')}. `.length) : w);
+    }
+    // UX slice 2-3 §2 (Mercy nudge): another unit hitting a yielder sees whose vow spares it, in oath amber. Confirm works as usual.
+    if (!p.breaksVow && !v.strip) {
+      const sworn = Object.entries(this.state.vows).find(([id, vs]) => id !== actor.id && vs.vowId === 'mercy' && vs.status === 'intact' && getUnit(this.state, id).team === actor.team);
+      if (sworn && p.victims.some((x) => x.damage > 0 && getUnit(this.state, x.unitId).yielding)) {
+        v.strip = t('ui.yield.allyMercy', { unit: getUnit(this.state, sworn[0]).name });
+        v.stripOath = true;
+      }
     }
     // §1: attacking a villager is allowed, but the preview warns.
     if (p.victims.some((x) => x.damage > 0 && getUnit(this.state, x.unitId).civilian)) { v.tall = true; v.lines.push(`⚠ ${t('ui.villagers.attackWarning')}`); }
