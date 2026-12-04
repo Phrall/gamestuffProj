@@ -2458,8 +2458,9 @@ export default class BattleScene extends Phaser.Scene {
     const room = X(w - 42 - 38);
     const face = (size: number) => { const f = pixelFont(size); c.name.setFontFamily(f.fontFamily).setFontSize(f.fontSize); };
     face(32);
-    c.name.setText(a.name).setColor(a.team === 'player' ? BONE : '#e0876a');
-    if (c.name.width > room) face(14);
+    c.name.setText(a.name).setColor(a.team === 'player' ? BONE : '#e0876a').setY(X(y + 3));
+    // The smaller face sits on the big name's baseline (UX on #75), not at the top of the slot.
+    if (c.name.width > room) { face(14); c.name.setY(X(y + 3 + 7)); }
     for (let cut = a.name; c.name.width > room && cut.length > 3;) { cut = cut.slice(0, -1); c.name.setText(`${cut.trimEnd()}…`); }
     c.cls.setText(a.team === 'player' ? this.className(a) : `Enemy · ${this.className(a)}`);
     c.hpVal.setText(`${a.hp}/${a.base.hp}`);
