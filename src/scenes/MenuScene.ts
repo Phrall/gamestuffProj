@@ -102,7 +102,7 @@ export default class MenuScene extends Phaser.Scene {
     const g = add(this.add.graphics());
     const iso = minimapIso(setup.map, 0, { x: box.x + X(4), y: box.y + X(4), w: box.w - X(8), h: box.h - X(8) }, LP);
     const dots: MinimapDot[] = setup.units.map((u) => ({ pos: u.pos, kind: u.team === 'player' ? 'squad' : u.group && !setup.groups?.find((x) => x.id === u.group)?.awake ? 'sleeping' : 'foe' }));
-    drawMinimap(g, setup.map, iso, { dots, objective: setup.objectives?.flatMap((o) => o.tiles) });
+    drawMinimap(g, setup.map, iso, { dots, scale: LP, objective: setup.objectives?.flatMap((o) => o.tiles) });
     const info = [battleText(b.id, 'objective.picker') ?? objectiveLine(setup, (id) => battleUnitName(b.id, setup.units.find((u) => u.id === id) ?? { id, classId: null, name: id })), deployLine(setup)].join('\n\n');
     add(txt(this, box.x, box.y + box.h + X(8), info, 12, INK.dimHex).setWordWrapWidth(box.w).setLineSpacing(X(2)));
     const go = add(txt(this, box.x + box.w / 2, py + X(240 - 16), b.playable ? 'Enter: start' : 'Coming soon', 14, b.playable ? INK.boneHex : INK.muteHex).setOrigin(0.5));

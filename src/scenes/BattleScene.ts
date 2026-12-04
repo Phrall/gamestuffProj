@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { ABILITIES, CLASSES, RULES, STAT_CLASSES, battleSetup, isBattleId, type BattleId, type BattleSetup } from '../data';
 import { sheetGear, sheetPouch, sheetStats, sheetStatuses, type SheetStatDelta } from './sheetModel';
 import { saveResult } from '../records';
+import { drawMinimap, minimapIso, type MinimapDot } from './minimap';
+import { objectiveLine } from './battleInfo';
 import { planTurn } from '../core/ai';
 import { activeUnit, createBattle, endTurn, getUnit, isAsleep, moveUnit, startNextTurn, useAbility, type BattleState } from '../core/battle';
 import { abilityReady, areaTiles, inRange, previewAction, targetTiles } from '../core/combat';
@@ -15,7 +17,7 @@ import type { ActionPreview, BattleEvent, Facing, Point, Tile, Unit, VowId } fro
 import { depthOf, pickTile, screenDir, tileCenter, topDiamond, viewDir, type IsoConfig, type Vec } from '../render/iso';
 import { COLORS, FACTION, FONT, INK, MARK } from './theme';
 import { LP, RESCALE, canvasSize, fitCamera, layoutScale, layoutSize, mapHome, mapZooms, screenLp } from '../view';
-import { abilityName, abilityParams, abilityShort, bark, battleUnitName, lookup, moraleParams, scene, t, unitShort, vowName, vowParams } from '../data/strings';
+import { abilityName, abilityParams, abilityShort, bark, battleText, battleUnitName, groupName, lookup, moraleParams, scene, t, unitShort, vowName, vowParams } from '../data/strings';
 import { playDialogue } from './dialogue';
 import { mulberry32 } from '../core/rng';
 import { dangerZone, engagedUnits, type Reach } from '../core/threat';
@@ -114,6 +116,8 @@ const text = (scene: Phaser.Scene, x: number, y: number, s: string, size = 14, c
 const BONE_EDGE = 0xede6d3;
 /** Danger zone toggle (UX slice §1): off at launch, then kept for the session, across battles. */
 let dangerOn = false;
+/** UX big-maps §3: minimap shown (null: by board size, on for 16×16 and up). Kept for the session. */
+let miniOn: boolean | null = null;
 /** UX big-maps §1: edge-scroll, on by default, kept in local settings. */
 const EDGE_KEY = 'oathbound.edgeScroll';
 let edgeScrollOn = (() => { try { return localStorage.getItem(EDGE_KEY) !== 'off'; } catch { return true; } })();
@@ -386,6 +390,295 @@ export default class BattleScene extends Phaser.Scene {
     });
   }
 
+  // ---------- big-map aids (UX big-maps §2-5) ----------
+
+  /** Sleeping groups with members still standing, in data order. */
+  private sleepingGroups(): { id: string; units: Unit[] }[] {
+    return Object.entries(this.state.groups).filter(([, g]) => !g.awake)
+      .map(([id]) => ({ id, units: this.state.units.filter((u) => u.group === id && u.status === 'ok') }))
+      .filter((g) => g.units.length);
+  }
+
+  /** Awake enemy groups with members standing, nearest to the active unit (or the squad) first. */
+  private awakeGroups(): { id: string; units: Unit[] }[] {
+    const from = activeUnit(this.state)?.pos ?? this.state.units.find((u) => u.team === 'player' && u.status === 'ok')?.pos ?? { x: 0, y: 0 };
+    const d = (us: Unit[]) => Math.min(...us.map((u) => Math.abs(u.pos.x - from.x) + Math.abs(u.pos.y - from.y)));
+    return Object.entries(this.state.groups).filter(([, g]) => g.awake)
+      .map(([id]) => ({ id, units: this.state.units.filter((u) => u.group === id && u.status === 'ok') }))
+      .filter((g) => g.units.length).sort((a, b) => d(a.units) - d(b.units));
+  }
+
+  /** Pan the camera so a tile sits in the safe-area centre (250 ms ease, UX §1). */
+  private panToTile(p: Point, ms = 250): Promise<void> {
+    this.manualCam = true;
+    const to = this.scrollToSafe(this.tc(p.x, p.y, this.drawH(p)));
+    return new Promise((r) => this.tweens.add({ targets: this.cameras.main, scrollX: to.x, scrollY: to.y, duration: ms, ease: 'Sine.easeOut', onComplete: () => { this.clampCamera(); r(); } }));
+  }
+
+  /** True when a tile is outside the safe area at the current scroll. */
+  private offScreen(p: Point, margin = 8): boolean {
+    const sp = this.lpOf(this.tc(p.x, p.y, this.drawH(p)));
+    const { w: W, h: H } = screenLp();
+    return sp.x < margin || sp.x > W - SAFE_RIGHT - margin || sp.y < SAFE_TOP + margin || sp.y > H - SAFE_BOTTOM - margin;
+  }
+
+  /** A world point in screen lp. */
+  private lpOf(w: Vec): Vec {
+    const s = this.toScreen(w);
+    const k = layoutScale() * LP;
+    return { x: s.x / k, y: s.y / k };
+  }
+
+  private groupCycle = 0;
+  /** Next group (G): the nearest awake group that still has units, cycling; with none awake, the sleeping ones. */
+  private nextGroup(): void {
+    const awake = this.awakeGroups();
+    const list = awake.length ? awake : this.sleepingGroups();
+    if (!list.length) return;
+    const g = list[this.groupCycle++ % list.length]!;
+    const name = groupName(this.battleId, g.id);
+    void this.panToTile(g.units[0]!.pos);
+    this.setHint(awake.length ? t('ui.groups.nextGroup', { group: name, n: g.units.length }) : t('ui.groups.asleep', { group: name }));
+    sfx(this, 'ui_click');
+  }
+
+  /** Where the objective is: the first objective tile, or the defeat target's tile. */
+  private objectiveTile(): Point | null {
+    const os = this.state.objectives;
+    const withTiles = os.find((o) => o.def.required && o.def.tiles.length) ?? os.find((o) => o.def.tiles.length);
+    if (withTiles) return withTiles.def.tiles[0]!;
+    const defeat = os.find((o) => o.def.kind === 'defeat' && o.def.unit);
+    const u = defeat ? this.state.units.find((x) => x.id === defeat.def.unit && x.status === 'ok') : undefined;
+    return u?.pos ?? null;
+  }
+
+  /** Jump to objective (O, the plate, or the minimap diamond). */
+  private jumpObjective(): void {
+    const p = this.objectiveTile();
+    if (p) { sfx(this, 'ui_click'); void this.panToTile(p); }
+  }
+
+  // Minimap (§3): 104 × 64 at (W − 110, 38), under the morale box.
+  private mini: { g: Phaser.GameObjects.Graphics; back: Phaser.GameObjects.Rectangle; zone: Phaser.GameObjects.Zone; at: Rect; iso: IsoConfig } | null = null;
+  private miniSig = '';
+
+  private miniShown(): boolean {
+    if (miniOn === null) miniOn = this.state.map.width >= 16;
+    return miniOn;
+  }
+
+  private buildMinimap(): void {
+    const { w: W } = screenLp();
+    // (W − 110, 38) per UX, but at 360 lp tall the 190 lp camera strip reaches up to y 85, so the map sits just
+    // left of the strip instead: its right edge 4 lp clear of the strip, top still under the morale box.
+    const at = { x: W - 26 - 4 - 104, y: 38, w: 104, h: 64 };
+    const back = this.add.rectangle(X(at.x), X(at.y), X(at.w), X(at.h), INK.ink, 0.8).setOrigin(0).setStrokeStyle(X(1), INK.line).setDepth(1000);
+    const g = this.add.graphics().setDepth(1001);
+    const zone = this.add.zone(X(at.x), X(at.y), X(at.w), X(at.h)).setOrigin(0).setDepth(1002).setInteractive({ useHandCursor: true });
+    const pan = (p: Phaser.Input.Pointer) => {
+      const m = this.mini;
+      if (!m) return;
+      const lx = p.x / layoutScale(), ly = p.y / layoutScale();
+      // Minimap point → view coords → world point at height 0, then centre it.
+      const u = (lx - m.iso.originX) / (m.iso.tileW / 2), v = (ly - m.iso.originY) / (m.iso.tileH / 2);
+      const w = { x: this.iso.originX + (u * this.iso.tileW) / 2, y: this.iso.originY + (v * this.iso.tileH) / 2 };
+      const to = this.scrollToSafe(w);
+      this.cameras.main.setScroll(to.x, to.y);
+      this.manualCam = true;
+      this.clampCamera();
+    };
+    zone.on('pointerdown', (p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); pan(p); });
+    zone.on('pointermove', (p: Phaser.Input.Pointer) => { if (p.isDown) pan(p); });
+    zone.on('pointerover', () => this.setHint('Minimap (N): click or drag to pan'));
+    zone.on('pointerout', () => this.refreshHint());
+    this.mini = { g, back, zone, at, iso: minimapIso(this.state.map, this.iso.rot ?? 0, { x: X(at.x), y: X(at.y), w: X(at.w), h: X(at.h) }, LP) };
+    this.miniSig = '';
+    this.showMinimap(this.miniShown());
+  }
+
+  private showMinimap(on: boolean): void {
+    miniOn = on;
+    if (!this.mini) return;
+    for (const o of [this.mini.g, this.mini.back, this.mini.zone]) o.setVisible(on);
+    this.miniSig = '';
+  }
+
+  /** Redraw the minimap when the units, the danger zone, the rotation or the camera changed. */
+  private updateMinimap(): void {
+    const m = this.mini;
+    if (!m || !miniOn || this.swingView) return;
+    const c = this.cameras.main;
+    const rot = this.iso.rot ?? 0;
+    const sig = `${rot}|${Math.round(c.scrollX)},${Math.round(c.scrollY)},${c.zoom.toFixed(3)}|${dangerOn}|${this.state.units.map((u) => `${u.pos.x},${u.pos.y}${u.status[0]}`).join(';')}|${Object.values(this.state.groups).map((g) => +g.awake).join('')}`;
+    if (sig === this.miniSig) return;
+    this.miniSig = sig;
+    if (m.iso.rot !== rot) m.iso = minimapIso(this.state.map, rot, { x: X(m.at.x), y: X(m.at.y), w: X(m.at.w), h: X(m.at.h) }, LP);
+    const dots: MinimapDot[] = this.state.units.filter((u) => u.status === 'ok' && !u.civilian).map((u) => ({ pos: u.pos, kind: u.team === 'player' ? 'squad' : isAsleep(this.state, u) ? 'sleeping' : 'foe' }));
+    // The camera's safe area as a quad: screen corners → world (height 0) → view coords → minimap.
+    const { w: W, h: H } = screenLp();
+    const k = layoutScale() * LP;
+    const view = [[0, SAFE_TOP], [W - SAFE_RIGHT, SAFE_TOP], [W - SAFE_RIGHT, H - SAFE_BOTTOM], [0, H - SAFE_BOTTOM]].map(([sx, sy]) => {
+      const wx = (sx! * k - c.width / 2) / c.zoom + c.width / 2 + c.scrollX;
+      const wy = (sy! * k - c.height / 2) / c.zoom + c.height / 2 + c.scrollY;
+      const u = (wx - this.iso.originX) / (this.iso.tileW / 2), v = (wy - this.iso.originY) / (this.iso.tileH / 2);
+      const x = Math.min(m.at.x + m.at.w - 1, Math.max(m.at.x + 1, (m.iso.originX + (u * m.iso.tileW) / 2) / LP));
+      const y = Math.min(m.at.y + m.at.h - 1, Math.max(m.at.y + 1, (m.iso.originY + (v * m.iso.tileH) / 2) / LP));
+      return { x: X(x), y: X(y) };
+    });
+    drawMinimap(m.g, this.state.map, m.iso, {
+      dots, view, scale: LP,
+      objective: this.state.objectives.flatMap((o) => o.def.tiles),
+      danger: dangerOn ? this.danger().tiles : undefined,
+    });
+  }
+
+  // Off-screen markers (§2): the active unit, and the target while targeting.
+  private offMarks: { g: Phaser.GameObjects.Graphics; img: Phaser.GameObjects.Image | null; zone: Phaser.GameObjects.Zone; unitId: string | null }[] = [];
+
+  private buildOffMarks(): void {
+    this.offMarks = [0, 1].map((i) => {
+      const g = this.add.graphics().setDepth(1003).setVisible(false);
+      const img = this.art ? this.add.image(0, 0, UNITS48, 'maren_se_idle0').setOrigin(0).setScale(LP).setDepth(1004).setVisible(false) : null;
+      const zone = this.add.zone(0, 0, X(18), X(18)).setOrigin(0).setDepth(1005).setInteractive({ useHandCursor: true }).setVisible(false);
+      zone.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
+        ev.stopPropagation();
+        const id = this.offMarks[i]?.unitId;
+        const u = id ? this.state.units.find((x) => x.id === id) : undefined;
+        if (u) void this.panToTile(u.pos);
+      });
+      return { g, img, zone, unitId: null };
+    });
+  }
+
+  private updateOffMarks(): void {
+    if (!this.offMarks.length) return;
+    const a = activeUnit(this.state);
+    const sel = this.mode.kind === 'target' && this.mode.selected ? occupant(this.state, this.mode.selected) : undefined;
+    const want = [a && !isAsleep(this.state, a) && this.mode.kind !== 'deploy' ? a : undefined, sel && sel.id !== a?.id ? sel : undefined];
+    const { w: W, h: H } = screenLp();
+    const c = { x: (W - SAFE_RIGHT) / 2, y: (SAFE_TOP + H - SAFE_BOTTOM) / 2 };
+    want.forEach((u, i) => {
+      const m = this.offMarks[i]!;
+      const hide = () => { m.g.setVisible(false); m.img?.setVisible(false); m.zone.setVisible(false); m.unitId = null; };
+      if (!u || this.swingView || this.overlayKind || this.dialogueOn || !this.offScreen(u.pos, 0)) { hide(); return; }
+      const p = this.lpOf(this.tc(u.pos.x, u.pos.y, this.drawH(u.pos) + 1));
+      const dx = p.x - c.x, dy = p.y - c.y;
+      const box = { l: 14, r: W - SAFE_RIGHT - 14, t: SAFE_TOP + 14, b: H - SAFE_BOTTOM - 14 };
+      const tt = Math.min(dx ? ((dx > 0 ? box.r : box.l) - c.x) / dx : Infinity, dy ? ((dy > 0 ? box.b : box.t) - c.y) / dy : Infinity);
+      const e = { x: Math.round(c.x + dx * tt), y: Math.round(c.y + dy * tt) };
+      const n = Math.hypot(dx, dy) || 1;
+      const ux = dx / n, uy = dy / n;
+      m.g.clear().setVisible(true);
+      // Bone frame with a 6 lp chevron pointing outward.
+      const tip = { x: e.x + ux * 15, y: e.y + uy * 15 }, base = { x: e.x + ux * 9, y: e.y + uy * 9 };
+      m.g.fillStyle(MARK.edge, 1).fillTriangle(X(tip.x + ux), X(tip.y + uy), X(base.x - uy * 5), X(base.y + ux * 5), X(base.x + uy * 5), X(base.y - ux * 5));
+      m.g.fillStyle(MARK.bone, 1).fillTriangle(X(tip.x), X(tip.y), X(base.x - uy * 4), X(base.y + ux * 4), X(base.x + uy * 4), X(base.y - ux * 4));
+      m.g.fillStyle(MARK.edge, 1).fillRect(X(e.x - 10), X(e.y - 10), X(20), X(20));
+      m.g.fillStyle(i === 1 ? MARK.target : MARK.bone, 1).fillRect(X(e.x - 9), X(e.y - 9), X(18), X(18));
+      m.g.fillStyle(u.team === 'player' ? 0x28456a : 0x681f27, 1).fillRect(X(e.x - 8), X(e.y - 8), X(16), X(16));
+      if (m.img) m.img.setFrame(`${unit48(u)}_se_idle0`).setOrigin(0).setCrop(16, 4, 16, 16).setPosition(X(e.x - 8 - 16), X(e.y - 8 - 4)).setVisible(true);
+      m.zone.setPosition(X(e.x - 9), X(e.y - 9)).setVisible(true);
+      m.unitId = u.id;
+    });
+  }
+
+  // Sleeping groups (§4): a "z" plate over each sleeping group's first unit.
+  private zPlates: Phaser.GameObjects.Text[] = [];
+
+  private refreshSleepPlates(): void {
+    for (const z of this.zPlates) z.destroy();
+    this.zPlates = [];
+    if (this.swingView) return;
+    for (const g of this.sleepingGroups()) {
+      const u = g.units[0]!;
+      const c = this.tc(u.pos.x, u.pos.y, this.drawH(u.pos));
+      this.zPlates.push(text(this, c.x + 14, c.y - this.tokenH - 6, 'z', 14, BONE).setOrigin(0.5).setBackgroundColor('#16130f').setPadding(3, 1, 3, 1).setDepth(990));
+    }
+  }
+
+  /** Tiles that wake a sleeping group: within its wake radius (Manhattan, as the engine counts) of any member. */
+  private wakeTiles(groupId: string): Point[] {
+    const g = this.state.groups[groupId];
+    const r = g?.def.wakeRadius ?? 6;
+    const members = this.state.units.filter((u) => u.group === groupId && u.status === 'ok');
+    const out: Point[] = [];
+    const { width, height } = this.state.map;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (members.some((u) => Math.abs(u.pos.x - x) + Math.abs(u.pos.y - y) <= r)) out.push({ x, y });
+    return out;
+  }
+
+  /** A 1 lp dashed bone line round the outside of a set of tiles (a sleeping group's wake radius). */
+  private dashedEdge(tiles: Point[]): void {
+    const set = new Set(tiles.map(key));
+    for (const p of tiles) {
+      const g = this.lines[p.y * this.state.map.width + p.x];
+      if (!g) continue;
+      const d = this.td(p.x, p.y, this.drawH(p));
+      for (const dir of Object.values(LOGICAL)) {
+        const n = { x: p.x + dir.x, y: p.y + dir.y };
+        if (set.has(key(n))) continue;
+        const nc = this.tc(n.x, n.y, this.drawH(p));
+        const [a, b] = [...d].sort((m, q) => Math.hypot(m.x - nc.x, m.y - nc.y) - Math.hypot(q.x - nc.x, q.y - nc.y));
+        const len = Math.hypot(b!.x - a!.x, b!.y - a!.y);
+        g.lineStyle(2, MARK.bone, 0.9);
+        for (let s0 = 0; s0 < len; s0 += 7) {
+          const s1 = Math.min(len, s0 + 4);
+          g.lineBetween(a!.x + ((b!.x - a!.x) * s0) / len, a!.y + ((b!.y - a!.y) * s0) / len, a!.x + ((b!.x - a!.x) * s1) / len, a!.y + ((b!.y - a!.y) * s1) / len);
+        }
+      }
+    }
+  }
+
+  /** A group woke (§4): banner, and if it's off-screen, look there for 600 ms, then come back. */
+  private async onGroupWake(groupId: string): Promise<void> {
+    this.banner(t('ui.groups.wakes', { group: groupName(this.battleId, groupId) }), BONE);
+    const u = this.state.units.find((x) => x.group === groupId && x.status === 'ok');
+    if (!u || !this.offScreen(u.pos)) return;
+    const c = this.cameras.main;
+    const back = { x: c.scrollX, y: c.scrollY };
+    const keep = this.manualCam;
+    await this.panToTile(u.pos, 300);
+    await this.wait(600);
+    await new Promise<void>((r) => this.tweens.add({ targets: c, scrollX: back.x, scrollY: back.y, duration: 300, ease: 'Sine.easeInOut', onComplete: () => r() }));
+    this.manualCam = keep;
+  }
+
+  // Objective plate (§5): one line under the timeline until the first player turn ends; click to jump there.
+  private objPlate: Phaser.GameObjects.GameObject[] = [];
+  private objPlateGone = false;
+
+  private buildObjectivePlate(): void {
+    this.objPlate = [];
+    if (!this.state.objectives.length || this.objPlateGone) return;
+    const { w: W } = screenLp();
+    const line = battleText(this.battleId, 'objective.plate') ?? objectiveLine(this.setup, (id) => this.state.units.find((u) => u.id === id)?.name ?? id);
+    const r = { x: Math.round(W / 2 - 100), y: 40, w: 200, h: 12 };
+    const back = this.add.rectangle(X(r.x), X(r.y), X(r.w), X(r.h), INK.ink, 0.85).setOrigin(0).setStrokeStyle(X(1), INK.line).setDepth(1000).setInteractive({ useHandCursor: true });
+    back.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.jumpObjective(); });
+    back.on('pointerover', () => this.setHint('Objective (O): click to look there'));
+    back.on('pointerout', () => this.refreshHint());
+    const tx = text(this, X(r.x + r.w / 2), X(r.y + r.h / 2), line, 14, BONE).setOrigin(0.5).setDepth(1001);
+    this.objPlate = [back, tx];
+  }
+
+  private hideObjectivePlate(): void {
+    this.objPlateGone = true;
+    for (const o of this.objPlate) o.destroy();
+    this.objPlate = [];
+  }
+
+  /** Objective tiles on the board (§5): a bone diamond with a 2 px dark edge. */
+  private drawObjectiveMarks(): void {
+    for (const p of this.state.objectives.flatMap((o) => o.def.tiles)) {
+      const c = this.tc(p.x, p.y, this.drawH(p));
+      const g = this.add.graphics().setDepth(this.dep(p.x, p.y) * 10 + 1.15);
+      const dia = (r: number) => [{ x: c.x, y: c.y - r / 2 }, { x: c.x + r, y: c.y }, { x: c.x, y: c.y + r / 2 }, { x: c.x - r, y: c.y }];
+      g.fillStyle(MARK.edge, 1).fillPoints(dia(10), true);
+      g.fillStyle(MARK.bone, 1).fillPoints(dia(7), true);
+      this.mapGfx.push(g);
+    }
+  }
+
   /** Deploy column for big maps (review of #73): 220 lp down the left inside the safe area, Begin at its foot. */
   private static readonly DEPLOY_COL = { x: 6, w: 220 };
 
@@ -451,6 +744,8 @@ export default class BattleScene extends Phaser.Scene {
     this.deployRect = { x: col.x, y: col.y, w: col.w, h: col.h };
   }
 
+  /** [Z] in deploy: the zone the camera last showed. */
+  private zoneView = 0;
   /** The deploy column, so the board ignores clicks under it. */
   private deployRect: Rect | null = null;
 
@@ -532,6 +827,7 @@ export default class BattleScene extends Phaser.Scene {
         this.addOverlays(d0);
       }
     }
+    this.drawObjectiveMarks();
   }
 
   private art = false;
@@ -880,6 +1176,8 @@ export default class BattleScene extends Phaser.Scene {
 
   update(time: number, delta: number): void {
     this.edgeScroll(time, delta);
+    this.updateMinimap();
+    this.updateOffMarks();
     const draw = this.targetMark?.getData('draw') as ((c: number) => void) | null;
     if (draw) {
       const f = Math.floor(time / 125) % CURSOR.pulse.length; // ~8 fps
@@ -939,6 +1237,8 @@ export default class BattleScene extends Phaser.Scene {
       // Faction ring under the feet (Director): crimson for the Oathcourt, steel blue for the squad,
       // 2 art px thick, about 20x8 art px. Gold outer ring for the active unit, pale for hover.
       this.drawRing(u, v);
+      // UX big-maps §4: a sleeping unit's ring at 60%.
+      v.body.setAlpha(isAsleep(this.state, u) ? 0.6 : 1);
       this.pose(u, v, u.status === 'downed' ? 'downed' : 'idle');
       // Sprite outline (UX §4): the selected target in red-orange wins over hover in bone.
       const sel = this.mode.kind === 'target' ? this.mode.selected : undefined;
@@ -1131,7 +1431,14 @@ export default class BattleScene extends Phaser.Scene {
   /** The danger zone for the current state, recomputed only when units or cooldowns change. */
   private danger(): { tiles: Point[]; reaches: Reach[] } {
     const sig = this.state.units.map((u) => `${u.id}:${u.pos.x},${u.pos.y}:${u.status}:${JSON.stringify(u.cooldowns)}:${u.modifiers.length}:${u.moraleMove}`).join('|');
-    if (this.dangerCache?.sig !== sig) this.dangerCache = { sig, zone: dangerZone(this.state) };
+    const awake = Object.values(this.state.groups).map((g) => +g.awake).join('');
+    if (this.dangerCache?.sig !== sig + awake) {
+      // UX big-maps §4: the zone counts awake enemies only; a sleeper's reach shows only while it's hovered.
+      const zone = dangerZone(this.state);
+      const tiles = new Map<string, Point>();
+      for (const r of zone.reaches) if (!isAsleep(this.state, getUnit(this.state, r.unitId))) for (const p of r.hit) tiles.set(key(p), p);
+      this.dangerCache = { sig: sig + awake, zone: { tiles: [...tiles.values()], reaches: zone.reaches } };
+    }
     return this.dangerCache.zone;
   }
 
@@ -1157,6 +1464,7 @@ export default class BattleScene extends Phaser.Scene {
       for (const p of zone.tiles) if (!mine.has(key(p))) this.hatch(p, a);
       this.dangerEdge(zone.tiles, a);
     }
+    if (ru?.group && isAsleep(this.state, ru)) this.dashedEdge(this.wakeTiles(ru.group));
     if (reach) {
       const moves = new Set(reach.move.map(key));
       for (const p of reach.move) this.dashed(p);
@@ -1307,7 +1615,8 @@ export default class BattleScene extends Phaser.Scene {
     mz.on('pointerout', () => this.refreshHint());
 
     // Camera strip on the right edge (§3): rotate left, compass, rotate right | zoom in, zoom out, centre | Danger.
-    const c = { x: W - 26, y: Math.round(H / 2 - 76), w: 22, h: 150 };
+    // UX big-maps §5: rotate | zoom, centre | map, next group | danger, 22 × 190.
+    const c = { x: W - 26, y: Math.round(H / 2 - 95), w: 22, h: 190 };
     this.hudRects.push(c);
     this.hudBox(c.x, c.y, c.w, c.h, 'plate');
     const bx = c.x + 2;
@@ -1317,13 +1626,18 @@ export default class BattleScene extends Phaser.Scene {
     this.compassImg = this.textures.exists(UI16) ? this.add.image(this.compassAt.x, this.compassAt.y, UI16, 'compass').setScale(LP).setDepth(1001) : null;
     this.hudButton(bx, c.y + 41, 18, { key: 'gui-ico18-rotR', glyph: '⟳', tip: t('ui.camera.rotateRight'), fn: () => this.rotateView(1) });
     const sep = this.add.graphics().setDepth(1000);
-    sep.fillStyle(INK.line, 0.6).fillRect(X(c.x + 4), X(c.y + 62), X(14), X(1)).fillRect(X(c.x + 4), X(c.y + 124), X(14), X(1));
+    sep.fillStyle(INK.line, 0.6).fillRect(X(c.x + 4), X(c.y + 62), X(14), X(1)).fillRect(X(c.x + 4), X(c.y + 124), X(14), X(1)).fillRect(X(c.x + 4), X(c.y + 166), X(14), X(1));
     this.hudButton(bx, c.y + 66, 18, { key: 'gui-ico18-zoomIn', glyph: '+', tip: `${t('ui.camera.zoomIn')} (+)`, fn: () => this.zoomStep(1) });
     this.hudButton(bx, c.y + 85, 18, { key: 'gui-ico18-zoomOut', glyph: '−', tip: `${t('ui.camera.zoomOut')} (-)`, fn: () => this.zoomStep(-1) });
     this.hudButton(bx, c.y + 104, 18, { key: 'gui-ico18-centre', glyph: '◎', tip: `${t('ui.camera.center')} (C)`, fn: () => this.centerOnActive(true) });
-    this.dangerBtn = this.hudButton(bx, c.y + 127, 18, { key: 'gui-ico18-danger', glyph: '◈', h: 20, tip: 'Danger zone: every tile an enemy could hit next turn (T)', fn: () => this.toggleDanger() });
+    this.hudButton(bx, c.y + 127, 18, { key: 'gui-ico18-map', glyph: '▦', tip: 'Minimap (N)', fn: () => { sfx(this, 'ui_click'); this.showMinimap(!this.miniShown()); } });
+    this.hudButton(bx, c.y + 146, 18, { key: 'gui-ico18-nextGroup', glyph: '»', tip: 'Next awake group (G)', fn: () => this.nextGroup() });
+    this.dangerBtn = this.hudButton(bx, c.y + 169, 18, { key: 'gui-ico18-danger', glyph: '◈', h: 20, tip: 'Danger zone: every tile an enemy could hit next turn (T)', fn: () => this.toggleDanger() });
     this.drawCompass();
     this.styleDangerChip();
+    this.buildMinimap();
+    this.buildOffMarks();
+    this.buildObjectivePlate();
 
     // Bottom left: the unit card (§3).
     const beforeBottom = new Set(this.children.list);
@@ -1500,8 +1814,8 @@ export default class BattleScene extends Phaser.Scene {
     shade.on('pointerdown', (p: Phaser.Input.Pointer, x: number, y: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, y, ev); this.closeOverlay(); });
     const pw = kind === 'help' ? 300 : 150;
     // Help fits its key list (UX review of #65); pause fits its four rows.
-    const left = ['Click: move, select, confirm', 'Right-click / Esc: back', '1-6: actions   W: wait', 'Tab / Shift+Tab: next target', 'Enter / Space: confirm', 'Arrows: facing after acting'];
-    const right = ['Drag, arrows: pan', 'Wheel, + / -: zoom', 'Q / E: rotate', 'C: centre on unit', 'R / Home: reset view', 'M: mute   T: danger   H: help'];
+    const left = ['Click: move, select, confirm', 'Right-click / Esc: back', '1-6: actions   W: wait', 'Tab / Shift+Tab: next target', 'Enter / Space: confirm', 'Arrows: facing after acting', 'S: unit sheet   Z: zones'];
+    const right = ['Drag, arrows: pan', 'Wheel, + / -: zoom', 'Q / E: rotate', 'C: centre on unit', 'R / Home: reset view', 'M: mute   T: danger   H: help', 'N: map   G: group   O: goal'];
     const probe = kind === 'help' ? text(this, 0, 0, left.join('\n'), 14).setLineSpacing(X(3)) : null;
     const listH = probe ? Math.ceil(probe.height / LP) : 0;
     probe?.destroy();
@@ -1867,7 +2181,11 @@ export default class BattleScene extends Phaser.Scene {
     const { w: W } = screenLp();
     const x0 = Math.round(W / 2 - 152);
     const active = this.state.activeId ?? undefined;
-    const entries = forecast(this.state.units, 9, active);
+    // UX big-maps §5: awake units only; each sleeping group is one chip at the end.
+    const awakeUnits = this.state.units.filter((u) => !isAsleep(this.state, u));
+    const sleepers = this.sleepingGroups();
+    const lim = x0 + 300 - sleepers.length * 25;
+    const entries = forecast(awakeUnits, 9, active);
     const a = activeUnit(this.state);
     const sel = this.mode.kind === 'target' ? this.mode.selected : undefined;
     const targetId = sel ? occupant(this.state, sel)?.id : undefined;
@@ -1883,7 +2201,7 @@ export default class BattleScene extends Phaser.Scene {
       const c = RULES.ctAfterTurn;
       const acted = this.state.acted || this.mode.kind === 'target';
       const ct = this.state.moved && acted ? c.movedAndActed : this.state.moved || acted ? c.oneOnly : c.waited;
-      ghost = forecast(this.state.units, 24, a.id, ct).findIndex((e, i) => i > 0 && e.unitId === a.id);
+      ghost = forecast(awakeUnits, 24, a.id, ct).findIndex((e, i) => i > 0 && e.unitId === a.id);
       // Past the last chip the strip has room for: show it in the last slot.
       if (ghost > 8) ghost = 8;
     }
@@ -1923,7 +2241,7 @@ export default class BattleScene extends Phaser.Scene {
       if (i !== ghost) return;
       {
         const gx = x0 + 72 + slot * 25;
-        if (gx + 22 <= x0 + 300) {
+        if (gx + 22 <= lim) {
           const g = this.add.graphics();
           g.lineStyle(X(1), MARK.bone, 0.45);
           for (let k = 0; k < 22; k += 4) {
@@ -1945,11 +2263,22 @@ export default class BattleScene extends Phaser.Scene {
       if (i === 0) { chip(x0 + 40, 7, 28, u, u.id === active, e.downed); return; }
       ghostAt(i);
       const cx = x0 + 72 + slot * 25;
-      if (cx + 22 > x0 + 300) return;
+      if (cx + 22 > lim) return;
       chip(cx, 10, 22, u, false, e.downed);
       slot++;
     });
     ghostAt(shown.length);
+    sleepers.forEach((g, i) => {
+      const cx = lim + i * 25 + 3;
+      const name = groupName(this.battleId, g.id);
+      const hit = this.add.rectangle(X(cx), X(10), X(22), X(22), 0x2e2c2a, 1).setOrigin(0).setStrokeStyle(X(1), INK.line).setInteractive({ useHandCursor: true });
+      hit.on('pointerover', () => this.setHint(t('ui.groups.asleep', { group: name })));
+      hit.on('pointerout', () => this.refreshHint());
+      hit.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); void this.panToTile(g.units[0]!.pos); });
+      this.timeline.add(hit);
+      this.timeline.add(text(this, X(cx + 7), X(16), 'z', 14, INK.dimHex).setOrigin(0.5));
+      this.timeline.add(text(this, X(cx + 15), X(25), String(g.units.length), 14, BONE).setOrigin(0.5));
+    });
   }
 
   /** Morale panel (§3): "Squad 50 Steady" with a 2 lp bar, then the foe. */
@@ -2445,6 +2774,7 @@ export default class BattleScene extends Phaser.Scene {
   private refresh(): void {
     const preview = this.refreshOverlays();
     this.refreshUnits();
+    this.refreshSleepPlates();
     this.drawChips();
     this.refreshPanels(preview);
     this.refreshButtons();
@@ -2577,6 +2907,14 @@ export default class BattleScene extends Phaser.Scene {
       else if (e.key === '-' || e.key === '_') { this.manualCam = true; this.zoomStep(-1); }
       else if (e.key === 'c' || e.key === 'C') this.centerOnActive();
       else if (e.key === 't' || e.key === 'T') this.toggleDanger();
+      else if (e.key === 'n' || e.key === 'N') { sfx(this, 'ui_click'); this.showMinimap(!this.miniShown()); }
+      else if (e.key === 'g' || e.key === 'G') this.nextGroup();
+      else if (e.key === 'o' || e.key === 'O') this.jumpObjective();
+      else if ((e.key === 'z' || e.key === 'Z') && this.mode.kind === 'deploy' && this.setup.deployZones) {
+        const zs = this.setup.deployZones;
+        this.zoneView = (this.zoneView + 1) % zs.length;
+        this.frameDeploy(zs[this.zoneView]!.id);
+      }
       else if (e.key === 'Shift' && this.mode.kind === 'target') this.refresh();
       else if (this.mode.kind !== 'facing' && e.key.startsWith('Arrow')) {
         const cam = this.cameras.main;
@@ -2827,6 +3165,8 @@ export default class BattleScene extends Phaser.Scene {
     const card = (this.cardFrame as { visible?: boolean } | undefined)?.visible === false ? this.card.at : null;
     const rects = (this.cardShown ? [...this.hudRects, this.targetRect] : this.hudRects).filter((r) => r !== card);
     if (this.mode.kind === 'deploy' && this.deployRect) rects.push(this.deployRect);
+    if (this.mini && miniOn) rects.push(this.mini.at);
+    if (this.objPlate.length) { const { w: W } = screenLp(); rects.push({ x: Math.round(W / 2 - 100), y: 40, w: 200, h: 12 }); }
     return rects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
   }
 
@@ -3180,7 +3520,9 @@ export default class BattleScene extends Phaser.Scene {
       const order = this.targetOrder(u, valid);
       const cur = this.mode.selected ?? this.hover;
       const i = cur ? order.findIndex((p) => samePoint(p, cur)) : -1;
-      this.selectTarget(order[(i + dir + order.length) % order.length]!, true);
+      const next = order[(i + dir + order.length) % order.length]!;
+      this.selectTarget(next, true);
+      if (this.offScreen(next)) void this.panToTile(next);
       return;
     }
     const i = this.hover ? valid.findIndex((p) => samePoint(p, this.hover!)) : -1;
@@ -3304,6 +3646,7 @@ export default class BattleScene extends Phaser.Scene {
 
   private nextTurn(): void {
     if (this.state.winner) return this.finish();
+    if (this.state.activeId && getUnit(this.state, this.state.activeId).team === 'player' && !this.objPlateGone) this.hideObjectivePlate();
     const u = startNextTurn(this.state);
     if (!u) return this.finish();
     if (!isAsleep(this.state, u)) this.manualCam = false;
@@ -3503,6 +3846,9 @@ export default class BattleScene extends Phaser.Scene {
       case 'vowFulfilled':
         // Bulwark is judged at battle end: its reaction belongs to the Reckoning.
         if (!this.state.winner) { reaction(e.unitId, e.vowId, 'kept'); this.banner(t('ui.banner.vowKept'), '#f5c451'); sfx(this, 'vow_kept'); }
+        break;
+      case 'groupWake':
+        void this.onGroupWake(e.groupId);
         break;
       case 'vowBroken':
         reaction(e.unitId, e.vowId, 'broken');

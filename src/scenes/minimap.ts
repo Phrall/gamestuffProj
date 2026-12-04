@@ -50,11 +50,12 @@ export function minimapPick(iso: IsoConfig, map: GridMap, p: Vec): Point | null 
   return bd <= 1.6 ? best : null;
 }
 
-export interface MinimapDraw { dots?: MinimapDot[]; objective?: Point[]; danger?: Point[]; view?: Vec[] }
+export interface MinimapDraw { dots?: MinimapDot[]; objective?: Point[]; danger?: Point[]; view?: Vec[]; /** px per lp (dot and line sizes are in lp). */ scale?: number }
 
 /** Draw the minimap into g (cleared first). `view` is the camera's quad, already in minimap coordinates. */
 export function drawMinimap(g: Phaser.GameObjects.Graphics, map: GridMap, iso: IsoConfig, d: MinimapDraw = {}): void {
   g.clear();
+  const k = d.scale ?? 1;
   const hw = iso.tileW / 2, hh = iso.tileH / 2;
   for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
     const c = tileCenter(iso, x, y, 0);
@@ -63,17 +64,18 @@ export function drawMinimap(g: Phaser.GameObjects.Graphics, map: GridMap, iso: I
   }
   for (const p of d.danger ?? []) {
     const c = tileCenter(iso, p.x, p.y, 0);
-    g.fillStyle(MINI.danger, 1).fillRect(c.x - 0.5, c.y - 0.5, 1, 1);
+    g.fillStyle(MINI.danger, 1).fillRect(c.x - 0.5 * k, c.y - 0.5 * k, k, k);
   }
   for (const p of d.objective ?? []) {
     const c = tileCenter(iso, p.x, p.y, 0);
-    g.fillStyle(0x1f1e1b, 1).fillPoints([{ x: c.x, y: c.y - 2.5 }, { x: c.x + 2.5, y: c.y }, { x: c.x, y: c.y + 2.5 }, { x: c.x - 2.5, y: c.y }], true);
-    g.fillStyle(MINI.bone, 1).fillPoints([{ x: c.x, y: c.y - 1.5 }, { x: c.x + 1.5, y: c.y }, { x: c.x, y: c.y + 1.5 }, { x: c.x - 1.5, y: c.y }], true);
+    const r1 = 2.5 * k, r2 = 1.5 * k;
+    g.fillStyle(0x1f1e1b, 1).fillPoints([{ x: c.x, y: c.y - r1 }, { x: c.x + r1, y: c.y }, { x: c.x, y: c.y + r1 }, { x: c.x - r1, y: c.y }], true);
+    g.fillStyle(MINI.bone, 1).fillPoints([{ x: c.x, y: c.y - r2 }, { x: c.x + r2, y: c.y }, { x: c.x, y: c.y + r2 }, { x: c.x - r2, y: c.y }], true);
   }
   for (const dot of d.dots ?? []) {
     const c = tileCenter(iso, dot.pos.x, dot.pos.y, 0);
-    if (dot.kind === 'sleeping') g.lineStyle(0.75, MINI.foe, 1).strokeRect(c.x - 0.9, c.y - 0.9, 1.8, 1.8);
-    else g.fillStyle(dot.kind === 'squad' ? MINI.squad : MINI.foe, 1).fillRect(c.x - 1, c.y - 1, 2, 2);
+    if (dot.kind === 'sleeping') g.lineStyle(0.75 * k, MINI.foe, 1).strokeRect(c.x - 0.9 * k, c.y - 0.9 * k, 1.8 * k, 1.8 * k);
+    else g.fillStyle(dot.kind === 'squad' ? MINI.squad : MINI.foe, 1).fillRect(c.x - k, c.y - k, 2 * k, 2 * k);
   }
-  if (d.view && d.view.length === 4) g.lineStyle(0.5, MINI.bone, 1).strokePoints(d.view, true);
+  if (d.view && d.view.length === 4) g.lineStyle(0.5 * k, MINI.bone, 1).strokePoints(d.view, true);
 }
