@@ -120,9 +120,13 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
 
   // Rule 6: Tobin's Lone Blade scoring.
   const mercyLive = vow?.vowId === 'mercy' && vow.status === 'intact' && !vow.frozen;
+  // GD (Mercy on the big maps): while any squad Mercy vow is intact, the others go easy on yielders too.
+  const squadMercy = Object.values(state.vows).some((v) => v.vowId === 'mercy' && v.status === 'intact' && !v.frozen);
   const adjust = (p: ReturnType<typeof previewAction>, s: number) => {
+    const hitsYielder = p.victims.some((v) => state.units.find((u) => u.id === v.unitId)?.yielding);
     // Slice §7: a Mercy-sworn unit never targets a yielding foe.
-    if (mercyLive && p.victims.some((v) => state.units.find((u) => u.id === v.unitId)?.yielding)) return 0;
+    if (mercyLive && hitsYielder) return 0;
+    if (squadMercy && hitsYielder) s *= 0.1;
     if (!loneBladeIntact) return s;
     const downs = p.victims.some((v) => v.downs);
     if (!downs) return s;

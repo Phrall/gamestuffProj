@@ -1,5 +1,5 @@
 {
-  "_source": "Writing, slice-strings.json v0.11: Battles 2 and 3 (scenes, speakers, barks, Mercy, villagers, Yield, objective plate, Reckoning, twist and Smoked lines). Abilities are in sliceAbilities.en.json; Defeat, save, camp and briefing are in for the camp screens; shop and jobs wait for theirs.",
+  "_source": "Writing, slice-strings.json v0.12: Battles 2 and 3 (scenes, speakers, barks, Mercy, villagers, Yield, objective plate, Reckoning, twist and Smoked lines). Abilities are in sliceAbilities.en.json; Defeat, save, camp and briefing are in for the camp screens; shop and jobs wait for theirs.",
   "speakers": {
     "narrator": "",
     "maren": "Maren",
@@ -519,7 +519,8 @@
       "bannerEscape": "Foe escaped",
       "effect": "No attacks · flees to the edge",
       "duration": "until it flees",
-      "targetLine": "Spared if it escapes or is left standing"
+      "targetLine": "Spared if it escapes or is left standing",
+      "allyMercy": "{unit} swore to spare this one"
     },
     "villagers": {
       "saved": "Villagers saved: {n}/{max}",
