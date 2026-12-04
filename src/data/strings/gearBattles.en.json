@@ -1,0 +1,807 @@
+{
+  "_version": "0.2",
+  "_notes": "Keys follow data ids: items.<itemId>, statuses.<statusId>, battles.<battleId>.groups.<groupId>. Gear has name, effect (list rows and slot rows), tooltip (full rule, detail box and hover) and flavour (detail box, under the rule). Consumables add shortName for the 40x40 pouch slots. statuses.wardedSalt shows the name Warded with its own numbers. Ids confirmed by Design (Dec 3): brannoc, hale (guest Warden), rafe (non-combat, shop face), crackedOathstone (junk), status holdTheLine. items.sealRod is enemy-only (ui16 atlas). Party flavour: show one roster line under the selected unit (random), and one camp line in the Party footer per visit; add campAfterHollowRoad to the pool once Rafe has joined.",
+  "_params": {
+    "items.*": "From equipment-items.json, by item id: {atk},{mag},{def},{res},{weight} from gear; {hit} from perk; {vit},{dex},{agi},{str},{int},{wil} from attrs; {heal},{revivePct} from use; {rangeMin},{rangeMax} = use.range[0],[1]; {price}; {sell} = floor(price * economy.sellRate).",
+    "items.emberFlask": "{burn} = -statuses.burning.tick.hp (3), {burnTicks} = statuses.burning.duration.ticks (2).",
+    "items.brambleSeed": "{move} = -statuses.snared.mods.move (1).",
+    "items.wardSalt": "{def},{res} = statuses.wardedSalt.mods (2, 2), not the item.",
+    "items.accessories": "{hpPerVit},{defVitDiv},{hitDexDiv},{spdAgiDiv},{resWilDiv} from the derived-stat RULES (2, 5, 2, 2, 2).",
+    "statuses.*": "From the status def: {move} = -mods.move, {def},{res},{guardReach},{morale} from mods, {burn} = -tick.hp, {burnTicks} = duration.ticks, {unit} = the source unit's name (Taunted).",
+    "ui.party": "{types} = the class's allowed types joined with ', ' using ui.party.types.<type>.many. {stats} = changed stat names joined with ui.party.and. {bonus} = the item's effect line."
+  },
+  "speakers": {
+    "narrator": "",
+    "maren": "Maren",
+    "tobin": "Tobin",
+    "wren": "Wren",
+    "calla": "Calla",
+    "hale": "Hale",
+    "varek": "Varek",
+    "assessor": "The Assessor",
+    "edric": "Edric",
+    "brannoc": "Brannoc",
+    "rafe": "Rafe"
+  },
+  "scenes": {
+    "greywaterCrossing.pre": [
+      {
+        "id": "A1_B04_PRE_001",
+        "speaker": "narrator",
+        "text": "The Greywater, two days north of Saltmarsh. Three ways across: the weir, the old bridge, and Cairn Ford."
+      },
+      {
+        "id": "A1_B04_PRE_002",
+        "speaker": "tobin",
+        "text": "Cairn Ford. Isn't that where you... Sorry. Forget I said it. Please."
+      },
+      {
+        "id": "A1_B04_PRE_003",
+        "speaker": "maren",
+        "text": "It's where I was a soldier once. Now it's a ford."
+      },
+      {
+        "id": "A1_B04_PRE_004",
+        "speaker": "hale",
+        "text": "Hold there, company! Raiders took my bridge a week ago."
+      },
+      {
+        "id": "A1_B04_PRE_005",
+        "speaker": "hale",
+        "text": "Their captain, Varek, sits in my toll fort and charges a Crown a head to cross."
+      },
+      {
+        "id": "A1_B04_PRE_006",
+        "speaker": "varek",
+        "text": "A Crown a head, sellswords. Or you can swim."
+      },
+      {
+        "id": "A1_B04_PRE_007",
+        "speaker": "wren",
+        "text": "Slings on the ridge. More watching the ford."
+      },
+      {
+        "id": "A1_B04_PRE_008",
+        "speaker": "hale",
+        "text": "I'm Hale. I've kept this ford thirty years. I buried the dead from the siege, Captain."
+      },
+      {
+        "id": "A1_B04_PRE_009",
+        "speaker": "maren",
+        "text": "Then you know I'm poor company."
+      },
+      {
+        "id": "A1_B04_PRE_010",
+        "speaker": "hale",
+        "text": "I know you came back. Give me a spear and I'll walk in front of you."
+      },
+      {
+        "id": "A1_B04_PRE_011",
+        "speaker": "maren",
+        "text": "Weir, bridge or ford. Pick a way over. We take the fort, and Hale gets his bridge back."
+      }
+    ],
+    "greywaterCrossing.post.win": [
+      {
+        "id": "A1_B04_WIN_001",
+        "speaker": "narrator",
+        "text": "Varek falls in the toll-house doorway. Hale runs his flag back up over the bridge."
+      },
+      {
+        "id": "A1_B04_WIN_002",
+        "speaker": "hale",
+        "text": "First crossing's free. That's you lot."
+      },
+      {
+        "id": "A1_B04_WIN_003",
+        "speaker": "narrator",
+        "text": "A lone rider in Court grey comes down the north road. Nobody sent for him."
+      },
+      {
+        "id": "A1_B04_WIN_004",
+        "speaker": "calla",
+        "text": "That's the Assessor. Nobody draw. Please."
+      },
+      {
+        "id": "A1_B04_WIN_005",
+        "speaker": "assessor",
+        "text": "Maren Hollis. Eight years, and you came back to the same water."
+      },
+      {
+        "id": "A1_B04_WIN_006",
+        "speaker": "maren",
+        "text": "Do I know you?"
+      },
+      {
+        "id": "A1_B04_WIN_007",
+        "speaker": "narrator",
+        "text": "He lowers his hood. The scar runs where Maren remembers a sergeant's grin."
+      },
+      {
+        "id": "A1_B04_WIN_008",
+        "speaker": "edric",
+        "text": "You left me in that ditch, Captain. I crawled out of it sworn to the Court."
+      },
+      {
+        "id": "A1_B04_WIN_009",
+        "speaker": "maren",
+        "text": "Edric. They told me the rear guard was overrun."
+      },
+      {
+        "id": "A1_B04_WIN_010",
+        "speaker": "edric",
+        "text": "You never checked. I'm not here for you today. I'm here to see who comes for you next."
+      },
+      {
+        "id": "A1_B04_WIN_011",
+        "speaker": "narrator",
+        "text": "By nightfall two letters reach the camp. One is sealed in Court gold. One is stamped with a red hand."
+      }
+    ],
+    "greywaterCrossing.post.loss": [
+      {
+        "id": "A1_B04_LOSS_001",
+        "speaker": "maren",
+        "text": "Back to the south bank! Hale, with me!"
+      },
+      {
+        "id": "A1_B04_LOSS_002",
+        "speaker": "narrator",
+        "text": "Varek's slings drive the company off the water, and the toll fort's gate slams shut."
+      },
+      {
+        "id": "A1_B04_LOSS_003",
+        "speaker": "hale",
+        "text": "I've watched you retreat across this river before, Captain."
+      },
+      {
+        "id": "A1_B04_LOSS_004",
+        "speaker": "maren",
+        "text": "Then watch me cross it again."
+      }
+    ],
+    "hollowRoad.pre": [
+      {
+        "id": "A2_B05_PRE_001",
+        "speaker": "narrator",
+        "text": "The Hollow Road climbs through the woods to Redstone Quarry. The Open Hand paid for this job in advance."
+      },
+      {
+        "id": "A2_B05_PRE_002",
+        "speaker": "calla",
+        "text": "Their letter says the Court leased its debtors to a warlord. He works them in the quarry."
+      },
+      {
+        "id": "A2_B05_PRE_003",
+        "speaker": "tobin",
+        "text": "Redstone. My da's at Redstone. Was. Is. I don't know which."
+      },
+      {
+        "id": "A2_B05_PRE_004",
+        "speaker": "maren",
+        "text": "Then we find out. Wren?"
+      },
+      {
+        "id": "A2_B05_PRE_005",
+        "speaker": "wren",
+        "text": "Ambush at the bend. Slings on the hill. Gate at the top."
+      },
+      {
+        "id": "A2_B05_PRE_006",
+        "speaker": "brannoc",
+        "text": "Unsworn! The Court said you might come. Every step up my road costs you."
+      },
+      {
+        "id": "A2_B05_PRE_007",
+        "speaker": "maren",
+        "text": "Uphill, under slings. Keep moving and keep low."
+      },
+      {
+        "id": "A2_B05_PRE_008",
+        "speaker": "tobin",
+        "text": "Right. Up the hill, find my da, don't die. In that order. No, a different order."
+      }
+    ],
+    "hollowRoad.post.win": [
+      {
+        "id": "A2_B05_WIN_001",
+        "speaker": "narrator",
+        "text": "Brannoc goes down at his gate. Beyond the fort, the quarry falls quiet for the first time in years."
+      },
+      {
+        "id": "A2_B05_WIN_002",
+        "speaker": "narrator",
+        "text": "Dozens of debtors stand in the red dust, gold oath-light still at their wrists."
+      },
+      {
+        "id": "A2_B05_WIN_003",
+        "speaker": "tobin",
+        "text": "Da? Da! It's Tobin. Your Tobin. I got taller. Obviously. Sorry."
+      },
+      {
+        "id": "A2_B05_WIN_004",
+        "speaker": "rafe",
+        "text": "Tobin. You came up the Hollow Road for me? With a spear?"
+      },
+      {
+        "id": "A2_B05_WIN_005",
+        "speaker": "tobin",
+        "text": "Borrowed spear. Still borrowed. You can have it back if you like."
+      },
+      {
+        "id": "A2_B05_WIN_006",
+        "speaker": "calla",
+        "text": "Their compulsions still hold. I can't break them here. But I can feed them."
+      },
+      {
+        "id": "A2_B05_WIN_007",
+        "speaker": "maren",
+        "text": "Rafe. Can you keep count of stores?"
+      },
+      {
+        "id": "A2_B05_WIN_008",
+        "speaker": "rafe",
+        "text": "Eleven years counting stone, Captain. I can count anything."
+      },
+      {
+        "id": "A2_B05_WIN_009",
+        "speaker": "maren",
+        "text": "Then you're our quartermaster."
+      }
+    ],
+    "hollowRoad.post.loss": [
+      {
+        "id": "A2_B05_LOSS_001",
+        "speaker": "maren",
+        "text": "Fall back down the road! Out of sling range!"
+      },
+      {
+        "id": "A2_B05_LOSS_002",
+        "speaker": "brannoc",
+        "text": "Run home, Unsworn. The quarry always needs more hands."
+      },
+      {
+        "id": "A2_B05_LOSS_003",
+        "speaker": "tobin",
+        "text": "He was right there. Up that hill. I could see the dust."
+      },
+      {
+        "id": "A2_B05_LOSS_004",
+        "speaker": "maren",
+        "text": "We go again. Slower this time."
+      }
+    ]
+  },
+  "battles": {
+    "greywaterCrossing": {
+      "name": "Greywater Crossing",
+      "leader": {
+        "varek": {
+          "name": "Captain Varek",
+          "shortName": "Varek"
+        }
+      },
+      "guest": {
+        "hale": {
+          "name": "Hale",
+          "title": "Ford-keeper",
+          "classId": "warden"
+        }
+      },
+      "groups": {
+        "bridgeGuard": "Bridge guard",
+        "ridgeBows": "Ridge slings",
+        "fordWatch": "Ford watch",
+        "fort": "Varek's fort"
+      },
+      "objective": {
+        "plate": "Defeat Varek · Bonus: Maren crosses",
+        "picker": "Defeat Captain Varek in the north fort.",
+        "breakFort": "Defeat Captain Varek in the toll fort on the north bank.",
+        "crossLeader": "Bonus: Maren reaches the north road (the marked tiles).",
+        "crossLeaderDone": "Bonus: Maren crossed",
+        "crossLeaderFailed": "Bonus missed: Maren is down"
+      }
+    },
+    "hollowRoad": {
+      "name": "The Hollow Road",
+      "leader": {
+        "brannoc": {
+          "name": "Warlord Brannoc",
+          "shortName": "Brannoc"
+        }
+      },
+      "groups": {
+        "roadAmbush": "Road ambush",
+        "hillSlings": "Hill slings",
+        "gateGuard": "Gate guard",
+        "fort": "Brannoc's hold"
+      },
+      "objective": {
+        "plate": "Defeat Brannoc in the hill fort",
+        "picker": "Defeat Warlord Brannoc at the top of the road.",
+        "breakFort": "Defeat Warlord Brannoc in the quarry fort at the top of the Hollow Road."
+      }
+    }
+  },
+  "items": {
+    "sword": {
+      "name": "Sword",
+      "effect": "+{atk} Atk",
+      "tooltip": "Weapon (sword). +{atk} Atk.",
+      "flavour": "Plain steel, honestly sharpened. It has never asked for an oath."
+    },
+    "fineSword": {
+      "name": "Fine Sword",
+      "effect": "+{atk} Atk",
+      "tooltip": "Fine weapon (sword). +{atk} Atk.",
+      "flavour": "Balanced by a Highmere smith. Someone else's grip is worn into it."
+    },
+    "oathbrand": {
+      "name": "Oathbrand",
+      "effect": "+{atk} Atk · +{hit} hit",
+      "tooltip": "Masterwork sword. +{atk} Atk and +{hit} hit chance. Can't be sold.",
+      "flavour": "Gold runs down the blade like a vow that was kept."
+    },
+    "spear": {
+      "name": "Spear",
+      "effect": "+{atk} Atk",
+      "tooltip": "Weapon (spear). +{atk} Atk.",
+      "flavour": "Long enough to keep trouble at a polite distance."
+    },
+    "fineSpear": {
+      "name": "Fine Spear",
+      "effect": "+{atk} Atk",
+      "tooltip": "Fine weapon (spear). +{atk} Atk.",
+      "flavour": "Ash shaft, leaf blade. It points exactly where you meant."
+    },
+    "hatchet": {
+      "name": "Hatchet",
+      "effect": "+{atk} Atk",
+      "tooltip": "Weapon (hatchet). +{atk} Atk.",
+      "flavour": "A woodcutter's tool that found other work."
+    },
+    "bow": {
+      "name": "Bow",
+      "effect": "+{atk} Atk",
+      "tooltip": "Weapon (bow). +{atk} Atk.",
+      "flavour": "Yew and gut. It pulls a little left, and Wren knows how much."
+    },
+    "fineBow": {
+      "name": "Fine Bow",
+      "effect": "+{atk} Atk",
+      "tooltip": "Fine weapon (bow). +{atk} Atk.",
+      "flavour": "Horn-backed. The arrow leaves without a sound."
+    },
+    "sling": {
+      "name": "Sling",
+      "effect": "+{atk} Atk",
+      "tooltip": "Weapon (sling). +{atk} Atk.",
+      "flavour": "Two cords and a pouch. Every shepherd in Vael owns one."
+    },
+    "staff": {
+      "name": "Staff",
+      "effect": "No stat bonus",
+      "tooltip": "Weapon (staff). No stat bonus. Spells use the caster's Mag.",
+      "flavour": "A walking stick that has overheard a lot of spells."
+    },
+    "rowanStaff": {
+      "name": "Rowan Staff",
+      "effect": "+{mag} Mag",
+      "tooltip": "Fine weapon (staff). +{mag} Mag, so spells hit and heal harder.",
+      "flavour": "Hedge mages swear by rowan. They swear by little else."
+    },
+    "blade": {
+      "name": "Blade",
+      "effect": "+{atk} Atk",
+      "tooltip": "Weapon (blade). +{atk} Atk.",
+      "flavour": "Short, light and quick. A Duelist's answer to most questions."
+    },
+    "sealRod": {
+      "name": "Seal Rod",
+      "effect": "No stat bonus",
+      "tooltip": "Weapon (rod). No stat bonus. Carried by Court binders.",
+      "flavour": "Brass, capped with the Court's seal. Mostly for pointing at debtors."
+    },
+    "mail": {
+      "name": "Mail",
+      "effect": "+{def} Def · −{weight} Eva",
+      "tooltip": "Armor (mail). +{def} Def. Its weight lowers Eva by {weight}.",
+      "flavour": "Rings on rings. Heavy, loud, and it has stopped worse than you."
+    },
+    "fineMail": {
+      "name": "Fine Mail",
+      "effect": "+{def} Def · −{weight} Eva",
+      "tooltip": "Fine armor (mail). +{def} Def. Its weight lowers Eva by {weight}.",
+      "flavour": "Riveted tight and oiled. It only rattles when you want it to."
+    },
+    "leather": {
+      "name": "Leather",
+      "effect": "+{def} Def · +{res} Res",
+      "tooltip": "Armor (leather). +{def} Def, +{res} Res. No weight, so Eva is unchanged.",
+      "flavour": "Boiled hide. It keeps off the rain and a fair few arrows."
+    },
+    "robe": {
+      "name": "Robe",
+      "effect": "+{res} Res",
+      "tooltip": "Armor (robe). +{res} Res, no Def. No weight, so Eva is unchanged.",
+      "flavour": "Plain wool, with charms stitched into the hem."
+    },
+    "scale": {
+      "name": "Scale",
+      "effect": "+{def} Def · −{weight} Eva",
+      "tooltip": "Armor (scale). +{def} Def. Its weight lowers Eva by {weight}.",
+      "flavour": "Like wearing a roof. Slow to run in, hard to cut through."
+    },
+    "plate": {
+      "name": "Plate",
+      "effect": "+{def} Def · +{res} Res · −{weight} Eva",
+      "tooltip": "Armor (plate). +{def} Def, +{res} Res. Its weight lowers Eva by {weight}.",
+      "flavour": "Court steel, taken from someone who no longer needed it."
+    },
+    "vestments": {
+      "name": "Vestments",
+      "effect": "+{def} Def · +{res} Res",
+      "tooltip": "Armor (vestments). +{def} Def, +{res} Res. No weight, so Eva is unchanged.",
+      "flavour": "Quiet Sister blue. Raiders hesitate to swing at it. Briefly."
+    },
+    "duelCoat": {
+      "name": "Duel Coat",
+      "effect": "+{def} Def · +{res} Res",
+      "tooltip": "Armor (coat). +{def} Def, +{res} Res. No weight, so Eva is unchanged.",
+      "flavour": "Cut close for footwork, padded where it counts."
+    },
+    "oakCharm": {
+      "name": "Oak Charm",
+      "effect": "+{vit} VIT",
+      "tooltip": "Accessory. +{vit} VIT. Each VIT adds {hpPerVit} max HP, and every {defVitDiv} VIT adds 1 Def.",
+      "flavour": "An acorn bound in oak. Ashford grandmothers give them to soldiers."
+    },
+    "hawkEyeRing": {
+      "name": "Hawk-Eye Ring",
+      "effect": "+{dex} DEX",
+      "tooltip": "Accessory. +{dex} DEX. Every {hitDexDiv} DEX adds 1 hit and 1 Eva.",
+      "flavour": "A hawk's-eye stone. Wren won't say where theirs came from."
+    },
+    "fleetBand": {
+      "name": "Fleet Band",
+      "effect": "+{agi} AGI",
+      "tooltip": "Accessory. +{agi} AGI. Each AGI adds 1 Eva, and every {spdAgiDiv} AGI adds 1 Spd.",
+      "flavour": "A runner's armband. Court messengers used to wear them."
+    },
+    "ironBangle": {
+      "name": "Iron Bangle",
+      "effect": "+{str} STR",
+      "tooltip": "Accessory. +{str} STR. Each STR adds 1 Atk.",
+      "flavour": "Heavier than it looks. Wearing it all day is half the point."
+    },
+    "sagesKnot": {
+      "name": "Sage's Knot",
+      "effect": "+{int} INT",
+      "tooltip": "Accessory. +{int} INT. Each INT adds 1 Mag.",
+      "flavour": "A cord knotted in a pattern only hedge mages can untie."
+    },
+    "witchBead": {
+      "name": "Witch Bead",
+      "effect": "+{wil} WIL",
+      "tooltip": "Accessory. +{wil} WIL. Every {resWilDiv} WIL adds 1 Res.",
+      "flavour": "Blue glass with an eye in it. Curses tend to look away."
+    },
+    "oathstone": {
+      "name": "Oathstone",
+      "effect": "Saves a vow once",
+      "tooltip": "Masterwork. Once per battle, if the wearer's vow would break, it holds instead and the stone cracks.",
+      "flavour": "Warm gold, like a promise someone made to you and kept."
+    },
+    "crackedOathstone": {
+      "name": "Spent Oathstone",
+      "effect": "No effect",
+      "tooltip": "Junk. It held a vow once and has nothing left. Sells for {sell} Crowns.",
+      "flavour": "Still faintly warm. Old soldiers keep them anyway."
+    },
+    "herbPoultice": {
+      "name": "Herb Poultice",
+      "shortName": "Poultice",
+      "effect": "Heal {heal} HP",
+      "tooltip": "Heals {heal} HP on this unit or an adjacent ally. Uses the action; the unit can still move.",
+      "flavour": "Comfrey and yarrow in linen. It stings, which means it works."
+    },
+    "smellingSalts": {
+      "name": "Smelling Salts",
+      "shortName": "Salts",
+      "effect": "Revive at {revivePct}% HP",
+      "tooltip": "Revives a downed adjacent ally with {revivePct}% of their HP. Uses the action.",
+      "flavour": "One sniff and the fallen sit up and complain."
+    },
+    "gritTonic": {
+      "name": "Grit Tonic",
+      "shortName": "Tonic",
+      "effect": "Remove all debuffs",
+      "tooltip": "Removes every debuff from this unit or an adjacent ally. Uses the action.",
+      "flavour": "Tastes like a boot. Your legs remember how to work."
+    },
+    "emberFlask": {
+      "name": "Ember Flask",
+      "shortName": "Ember",
+      "effect": "Throw: Burning",
+      "tooltip": "Thrown at an enemy {rangeMin} to {rangeMax} tiles away. Can miss. On a hit: Burning, {burn} damage a turn for {burnTicks} turns.",
+      "flavour": "Lamp oil and pitch in a clay jar. Don't drop it."
+    },
+    "wardSalt": {
+      "name": "Ward Salt",
+      "shortName": "Ward Salt",
+      "effect": "+{def} Def · +{res} Res",
+      "tooltip": "Warded: +{def} Def and +{res} Res on this unit or an adjacent ally until its next turn. Uses the action.",
+      "flavour": "Saltmarsh salt, blessed by the Sisters. Sprinkle, don't throw."
+    },
+    "brambleSeed": {
+      "name": "Bramble Seed",
+      "shortName": "Bramble",
+      "effect": "Throw: Snared",
+      "tooltip": "Thrown at an enemy {rangeMin} to {rangeMax} tiles away. Can miss. On a hit: Snared, −{move} Move until its turn ends.",
+      "flavour": "It sprouts the moment it lands, and it isn't friendly."
+    }
+  },
+  "statuses": {
+    "pinned": {
+      "name": "Pinned",
+      "effect": "Move −{move}",
+      "tooltip": "Pinned: −{move} Move until the end of its next turn. Move never drops below 1."
+    },
+    "snared": {
+      "name": "Snared",
+      "effect": "Move −{move}",
+      "tooltip": "Snared: −{move} Move until the end of its next turn. Adds to Pinned."
+    },
+    "burning": {
+      "name": "Burning",
+      "effect": "Takes {burn} damage a turn",
+      "tooltip": "Burning: takes {burn} damage at the start of each of its next {burnTicks} turns. Grit Tonic puts it out."
+    },
+    "smoked": {
+      "name": "Smoked",
+      "effect": "Next Wait gives no bonus CT",
+      "tooltip": "Smoked: if it Waits on its next turn, it gets no bonus CT."
+    },
+    "taunted": {
+      "name": "Taunted",
+      "effect": "Must attack {unit} if able",
+      "tooltip": "Taunted: on its next turn it must attack {unit} if it can reach them."
+    },
+    "warded": {
+      "name": "Warded",
+      "effect": "Def +{def} · Res +{res}",
+      "tooltip": "Warded: +{def} Def and +{res} Res until the caster's next turn. Two Wards don't add up; the stronger one counts."
+    },
+    "wardedSalt": {
+      "name": "Warded",
+      "effect": "Def +{def} · Res +{res}",
+      "tooltip": "Warded (Ward Salt): +{def} Def and +{res} Res until its next turn. Two Wards don't add up; the stronger counts."
+    },
+    "braced": {
+      "name": "Braced",
+      "effect": "Def +{def} · all sides are front",
+      "tooltip": "Braced: +{def} Def, and every attack counts as from the front, until its next turn."
+    },
+    "holdTheLine": {
+      "name": "Holding the Line",
+      "effect": "Guard reach +{guardReach}",
+      "tooltip": "Holding the Line: Guard reaches {guardReach} tile further until its next turn. A Bulwark zone grows with it."
+    },
+    "rallied": {
+      "name": "Rallied",
+      "effect": "Morale +{morale}",
+      "tooltip": "Rallied: +{morale} morale for the rest of the battle. Doesn't stack."
+    },
+    "sanctuary": {
+      "name": "Sanctuary",
+      "effect": "Takes half damage",
+      "tooltip": "Sanctuary: takes half damage (rounded down) until the caster's next turn."
+    }
+  },
+  "ui": {
+    "status": {
+      "kind": {
+        "buff": "Buff",
+        "debuff": "Debuff"
+      },
+      "turnsLeft": "{n} turns",
+      "oneTurn": "1 turn",
+      "endsThisTurn": "ends this turn",
+      "untilCaster": "until {unit}'s turn",
+      "untilOwn": "until its next turn",
+      "battle": "this battle",
+      "ticksLeft": "{n} more ticks",
+      "none": "No statuses",
+      "cleansed": "Debuffs cleared",
+      "sheetHeader": "Status"
+    },
+    "items": {
+      "itemButton": "Item",
+      "passButton": "Pass",
+      "itemTooltip": "Use an item from this unit's pouch. Uses the action; the unit can still move.",
+      "passTooltip": "Hand one item to an adjacent ally. Uses the action.",
+      "pouchEmpty": "This unit's pouch is empty.",
+      "targetPouchFull": "{unit}'s pouch is full.",
+      "noAllyAdjacent": "No ally next to this unit.",
+      "needsDowned": "Only works on a downed ally.",
+      "passed": "{item} to {unit}",
+      "oathstoneHolds": "Oathstone: {vow} holds"
+    },
+    "party": {
+      "title": "Party",
+      "tabs": {
+        "units": "Units",
+        "equipment": "Equipment",
+        "items": "Items"
+      },
+      "crowns": "Crowns {n}",
+      "slots": {
+        "weapon": "Weapon",
+        "armor": "Armor",
+        "accessory": "Accessory",
+        "pouch": "Pouch"
+      },
+      "tiers": {
+        "common": "Common",
+        "fine": "Fine",
+        "masterwork": "Masterwork",
+        "junk": "Junk"
+      },
+      "types": {
+        "sword": {
+          "one": "Sword",
+          "many": "Swords"
+        },
+        "spear": {
+          "one": "Spear",
+          "many": "Spears"
+        },
+        "hatchet": {
+          "one": "Hatchet",
+          "many": "Hatchets"
+        },
+        "bow": {
+          "one": "Bow",
+          "many": "Bows"
+        },
+        "sling": {
+          "one": "Sling",
+          "many": "Slings"
+        },
+        "staff": {
+          "one": "Staff",
+          "many": "Staves"
+        },
+        "blade": {
+          "one": "Blade",
+          "many": "Blades"
+        },
+        "mail": {
+          "one": "Mail",
+          "many": "Mail"
+        },
+        "scale": {
+          "one": "Scale",
+          "many": "Scale"
+        },
+        "leather": {
+          "one": "Leather",
+          "many": "Leather"
+        },
+        "plate": {
+          "one": "Plate",
+          "many": "Plate"
+        },
+        "robe": {
+          "one": "Robe",
+          "many": "Robes"
+        },
+        "vestments": {
+          "one": "Vestments",
+          "many": "Vestments"
+        },
+        "duelCoat": {
+          "one": "Duel coat",
+          "many": "Duel coats"
+        }
+      },
+      "anyAccessory": "Any accessory",
+      "wears": "{types}",
+      "remove": "Remove {slot}",
+      "bestForSlot": "Best for slot",
+      "equip": "Equip",
+      "ifYouEquip": "If you equip {item}",
+      "takeFrom": "Take it from {unit}?",
+      "onUnit": "on {unit}",
+      "count": "×{n}",
+      "whyUp": "{stats} rise with the {item}'s {bonus}.",
+      "whyDown": "{stats} drop because the {item}'s {bonus} comes off.",
+      "noChange": "No change for {unit}.",
+      "and": " and ",
+      "inPouches": "{n} in pouches",
+      "outOfStock": "None left",
+      "addTo": "Add to {unit}",
+      "fillPouches": "Fill pouches",
+      "addSlot": "+ add",
+      "emptySlot": "Empty",
+      "noAccessory": "No accessory",
+      "price": "Price {price}",
+      "sells": "Sells for {sell}",
+      "cantSell": "Can't be sold",
+      "passFooter": "In battle, Pass hands one item to an adjacent ally, for the action.",
+      "lockedInBattle": "Gear can only change between battles.",
+      "stockEmpty": "No items yet. Supplies arrive from battle 4 on.",
+      "junkRow": "{item} · junk",
+      "junkCantEquip": "Junk can't be equipped. Sell it at the shop.",
+      "progressHeader": "Progress",
+      "progressResolve": "{vow} · Resolve {n} / {min}",
+      "progressShadow": "{vow} · Shadow {n} / {min}",
+      "progressRank": "{className} rank {rank}",
+      "nextBattle": "Next battle ▸",
+      "openParty": "Party",
+      "removeHint": "Enter or right-click to remove.",
+      "fillPouchesTip": "Fills each empty pouch slot with a Herb Poultice while stock lasts, then a Grit Tonic.",
+      "bestForSlotTip": "Equips the strongest allowed item for this slot. Prefers items nobody is wearing. Never takes the Oathstone.",
+      "slotEmptied": "{unit}'s {slot} is now empty.",
+      "nextBattleBuff": "Next battle: +{n} {stat}",
+      "classesButton": "Classes",
+      "gearButton": "Gear",
+      "guestChip": "Guest",
+      "guestNote": "Fights with you for this battle only.",
+      "guestLocked": "A guest brings their own gear.",
+      "flavour": {
+        "roster": {
+          "maren": [
+            "Counts the company twice before she sleeps.",
+            "Keeps her sword sharp and her past shut."
+          ],
+          "tobin": [
+            "Has a question about every buckle.",
+            "Carries his spear like it's still on loan."
+          ],
+          "calla": [
+            "Checks everyone's bandages, asked or not.",
+            "Sworn to the Sisters. Still here, though."
+          ],
+          "wren": [
+            "Has already counted the exits.",
+            "Says less than anyone. Misses nothing."
+          ],
+          "hale": [
+            "Has kept the Greywater ford for thirty years.",
+            "Remembers everyone who ever crossed it."
+          ],
+          "rafe": [
+            "Counts stores the way he counted stone.",
+            "Watches Tobin when Tobin isn't looking."
+          ]
+        },
+        "camp": [
+          "Tobin is polishing a buckle that doesn't need it.",
+          "Calla is rolling bandages and humming a Sisters' hymn.",
+          "Wren is re-fletching arrows by the fire, one at a time.",
+          "Maren is reading the duty roster again. It hasn't changed.",
+          "Someone has hung wet socks on the war table.",
+          "The pot is on. Nobody will admit to having made it."
+        ],
+        "campAfterHollowRoad": [
+          "Rafe has labelled every crate. Tobin has relabelled two.",
+          "Rafe counts the poultices twice and writes the number down."
+        ]
+      }
+    },
+    "loot": {
+      "recovered": "Recovered",
+      "purse": "Purse +{n} Crowns",
+      "vowBonus": "Vows kept +{n} Crowns"
+    },
+    "groups": {
+      "wakes": "{group} wakes",
+      "nextGroup": "Next awake group (G): {group}, {n} left",
+      "asleep": "{group}, asleep",
+      "asleepCount": "{group} · {n} asleep",
+      "asleepChip": "+{n} asleep"
+    }
+  }
+}

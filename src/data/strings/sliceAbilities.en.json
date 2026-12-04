@@ -1,0 +1,67 @@
+{
+  "_source": "Writing, slice-strings.json ui.abilities (abilities the Mill Ford file lacks: oath classes, guests, slice foes).",
+  "ui": {
+    "abilities": {
+      "hack": {
+        "name": "Hack",
+        "shortName": "Hack",
+        "tooltip": "A hatchet blow. Range {range}."
+      },
+      "torch": {
+        "name": "Torch",
+        "shortName": "Torch",
+        "tooltip": "Sets the target alight: no Wait bonus on its next turn. Cooldown {cd}."
+      },
+      "sling": {
+        "name": "Sling",
+        "shortName": "Sling",
+        "tooltip": "A stone from range. Range {range}."
+      },
+      "hamstring": {
+        "name": "Hamstring",
+        "shortName": "Hamstring",
+        "tooltip": "A low cut. The target loses {move} Move until the end of its next turn. Cooldown {cd}."
+      },
+      "pointBlank": {
+        "name": "Point Blank",
+        "shortName": "Pt. Blank",
+        "tooltip": "A shot at arm's length, for foes right beside you. Range {range}. Cooldown {cd}."
+      },
+      "ember": {
+        "name": "Ember",
+        "shortName": "Ember",
+        "tooltip": "Sets the target smouldering: {dot} damage at the start of its next {turns} turns. Cooldown {cd}."
+      },
+      "shieldBash": {
+        "name": "Shield Bash",
+        "shortName": "Bash",
+        "tooltip": "Pushes the target back {push} tile, +{blockedBonus} if blocked. It loses its next Wait bonus. Cooldown {cd}."
+      },
+      "holdTheLine": {
+        "name": "Hold the Line",
+        "shortName": "Hold Line",
+        "tooltip": "Until your next turn: +{def} Def, and Guard reaches 1 tile further if sworn to Bulwark. Cooldown {cd}."
+      },
+      "challenge": {
+        "name": "Challenge",
+        "shortName": "Challenge",
+        "tooltip": "Calls out one foe. If it can reach you on its next turn, it must attack you. Range {range}. Cooldown {cd}."
+      },
+      "lunge": {
+        "name": "Lunge",
+        "shortName": "Lunge",
+        "tooltip": "Step 1 tile toward a foe 2 tiles away in a line, then strike. The tile between must be free. Cooldown {cd}."
+      },
+      "measuredCut": {
+        "name": "Measured Cut",
+        "shortName": "Measured",
+        "tooltip": "A heavy, patient cut. +{hitBonus} hit if no ally is beside you. Cooldown {cd}."
+      },
+      "feint": {
+        "name": "Feint",
+        "shortName": "Feint",
+        "tooltip": "Turns the target to face away from you, so its next hit taken is from behind. Cooldown {cd}."
+      }
+    }
+  }
+}

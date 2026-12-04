@@ -30,6 +30,8 @@ const bcUrl = (file: string): string => {
 export const TERRAIN = 'millford64';
 /** Art's height v2 tiles (half steps, ramps, banks, stairs, bridge ramps), placed like millford64 slabs. */
 export const HEIGHTS = 'height64';
+/** Art's field64 (Dec 3): big-map road, forest floor, mill-ruin rubble and weir caps, placed like height64. */
+export const FIELD = 'field64';
 export const UNITS48 = 'units48';
 export const SIGILS = 'sigils26';
 /** Art's ui16 atlas (Dec 1): 16x16 ability, gear, item, status and UI icons, plus 8x8 status minis. */
@@ -50,6 +52,7 @@ export function preloadArt(scene: Phaser.Scene): void {
   scene.load.spritesheet('tileset', url('tileset'), { frameWidth: 32, frameHeight: 32 });
   scene.load.atlas(TERRAIN, bcUrl('millford64.png'), bcUrl('millford64.json'));
   scene.load.atlas(HEIGHTS, bcUrl('height64.png'), bcUrl('height64.json'));
+  scene.load.atlas(FIELD, bcUrl('field64.png'), bcUrl('field64.json'));
   scene.load.atlas(UNITS48, bcUrl('units48.png'), bcUrl('units48.json'));
   scene.load.atlas(SIGILS, bcUrl('sigils26.png'), bcUrl('sigils26.json'));
   scene.load.atlas(UI16, bcUrl('ui16.png'), bcUrl('ui16.json'));
@@ -209,9 +212,21 @@ export function unitLook(u: Unit): { body: Body; weapon: Weapon } {
 /** Art's 48x64 unit atlas: frame names are `<who>_<se|ne>_<anim><n>`; sw and nw mirror se and ne. */
 // warden, duelist and pilgrim are the class sprites (Art); a unit uses one when its class id matches.
 // raider, slinger, chief and villager are later slice units: a unit whose id starts with one of these names uses it.
+// Art, Dec 3: a hero in an oath class is <hero>_<class> (maren_warden); anyone else in one is guest_<class>.
 const UNIT48_NAMES = ['maren', 'tobin', 'wren', 'calla', 'captain', 'spearman', 'archer', 'binder', 'warden', 'duelist', 'pilgrim', 'raider', 'slinger', 'chief', 'villager'] as const;
+const HEROES = ['maren', 'tobin', 'wren', 'calla'] as const;
+const OATH_SPRITES = new Set(['maren_warden', 'tobin_warden', 'maren_duelist', 'tobin_duelist', 'wren_duelist', 'calla_pilgrim', 'guest_warden', 'guest_duelist']);
 export function unit48(u: Unit): string {
-  if (u.classId && ['warden', 'duelist', 'pilgrim'].includes(u.classId)) return u.classId;
+  // Named characters with their own sprites (Art, Dec 3): Captain Varek, Warlord Brannoc and Hale the guest Warden.
+  if (['varek', 'brannoc', 'hale'].includes(u.id)) return u.id;
+  if (u.classId && ['warden', 'duelist', 'pilgrim'].includes(u.classId)) {
+    const hero = HEROES.find((h) => u.id.startsWith(h));
+    const key = hero ? `${hero}_${u.classId}` : `guest_${u.classId}`;
+    return OATH_SPRITES.has(key) ? key : u.classId;
+  }
+  // Slice and field-map foes: by stat class (raider, raiderSlinger, raiderChief), whatever their id.
+  const byClass: Record<string, string> = { raider: 'raider', raiderSlinger: 'slinger', raiderChief: 'chief' };
+  if (u.statClass && byClass[u.statClass]) return byClass[u.statClass]!;
   if (u.id.startsWith('spear')) return 'spearman';
   if (u.id.startsWith('archer')) return 'archer';
   return UNIT48_NAMES.find((n) => u.id.startsWith(n)) ?? (u.team === 'enemy' ? 'spearman' : 'maren');

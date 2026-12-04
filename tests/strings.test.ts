@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ABILITIES, RAW_DATA } from '../src/data';
+import { ABILITIES, FIELD_MAPS, RAW_DATA } from '../src/data';
 import { bark, format, lookup, scene, t } from '../src/data/strings';
 
 const unitIds = [...RAW_DATA.playerUnits, ...RAW_DATA.enemyUnits].map((u) => u.id);
+/** Speakers in the field-map scenes: map units, the guest (Hale, until guests carry their own id), and story-only speakers. */
+const fieldSpeakers = [...Object.values(FIELD_MAPS).flatMap((f) => f.enemies.map((e) => e.id)), 'hale', 'assessor', 'edric', 'rafe'];
 
 describe('strings (Writing hand-off)', () => {
   it('ids line up with the data file', () => {
-    for (const sp of Object.keys(lookup('speakers') as object)) if (sp !== 'narrator') expect(unitIds, sp).toContain(sp);
+    for (const sp of Object.keys(lookup('speakers') as object)) if (sp !== 'narrator') expect([...unitIds, ...fieldSpeakers], sp).toContain(sp);
     for (const u of Object.keys(lookup('barks') as object)) expect(unitIds, u).toContain(u);
     for (const id of Object.keys(lookup('ui.abilities') as object)) expect(Object.keys(ABILITIES), id).toContain(id);
     for (const v of Object.keys(lookup('vows') as object)) expect(Object.keys(RAW_DATA.vows), v).toContain(v);

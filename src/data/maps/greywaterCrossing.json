@@ -1,0 +1,415 @@
+{
+ "name": "Greywater Crossing",
+ "_status": "v4 accepted 2026-12-02 on field-squad6 ce06749 (role auto-deploy), 1000 runs: Mill Ford four + guest Warden 76.5%, contact 1, idle 0.30, 7 rounds. With the Duelist in place of Wren: 70.7%.",
+ "squadLevel": 6,
+ "size": [
+  16,
+  16
+ ],
+ "legend": {
+  "W": {
+   "kind": "water",
+   "impassable": true
+  },
+  "X": {
+   "kind": "wall",
+   "impassable": true,
+   "terrain": "millRuin"
+  },
+  "R": {
+   "kind": "road",
+   "terrain": "road",
+   "note": "height = suffix; +1 Move if turn starts and ends on road"
+  },
+  "B": {
+   "kind": "road",
+   "terrain": "bridge",
+   "note": "road rules apply"
+  },
+  "F": {
+   "kind": "ford",
+   "cost": 2,
+   "terrain": "ford"
+  },
+  "Q": {
+   "kind": "ground",
+   "terrain": "weir",
+   "note": "1-wide crossing"
+  },
+  "T": {
+   "kind": "ground",
+   "cost": 2,
+   "terrain": "trees",
+   "note": "+1 move cost, art: tree prop"
+  }
+ },
+ "rows": [
+  "1 1 1 1 1 1 1.5 R1.5 R1.5 1.5 1 1 1 1 1 1",
+  "1 1 2 2 2 2 1.5 R1.5 R1.5 1.5 X 1.5 1.5 1.5 1.5 1",
+  "1 1 2 2.5 2.5 2.5 2 R1 R1 1 X 1.5 2 2 1.5 1",
+  "1 1 2 2.5 2.5 2.5 2 R1 R1 1 1 1.5 1.5 1.5 1.5 1",
+  "1 1 2 2 2 2 2 R1 R1 1 T1 1 1 1 1 1",
+  "T1 1 1 1.5 1 1.5 1 R1 R1 T1 1 1 1 1 1 T1",
+  "1 1 1 1 1 1 1 R1 R1 1 1 1 0.5 0.5 0.5 1",
+  "W W Q1.5 W W W W B1 B1 W W W F0 F0 F0 W",
+  "W W Q1.5 W W W W B1 B1 W W W F0 F0 F0 W",
+  "0 0 1 0 0 0 0 R0.5 R0.5 0 0 0 0 0 0 0",
+  "T0 0 0.5 0 T0 0 0 R0 R0 0 0 0 0 0 0.5 0",
+  "0 0.5 0.5 0 0 0 0 R0 R0 0 0 0.5 0.5 0 0 T0",
+  "0 0.5 0 0 0.5 0 0 R0 R0 0 0 0 1 0.5 0 0",
+  "T0 0 0 T0 0 0 0 R0 R0 0 T0 0 0 0 T0 0",
+  "0 0 0 T0 0 0 0 R0 R0 0 0 0 0 0 0 0",
+  "0 0 0 0 0 0 0 R0 R0 0 0 0 0 0 0 0"
+ ],
+ "deployZones": [
+  {
+   "id": "main",
+   "tiles": [
+    [
+     6,
+     14
+    ],
+    [
+     7,
+     14
+    ],
+    [
+     8,
+     14
+    ],
+    [
+     9,
+     14
+    ],
+    [
+     6,
+     15
+    ],
+    [
+     7,
+     15
+    ],
+    [
+     8,
+     15
+    ],
+    [
+     9,
+     15
+    ]
+   ]
+  },
+  {
+   "id": "flank",
+   "tiles": [
+    [
+     0,
+     14
+    ],
+    [
+     1,
+     14
+    ],
+    [
+     2,
+     14
+    ]
+   ]
+  }
+ ],
+ "deployMax": 5,
+ "groups": [
+  {
+   "id": "bridgeGuard",
+   "wake": {
+    "radius": 6,
+    "onDamage": true
+   }
+  },
+  {
+   "id": "ridgeBows",
+   "wake": {
+    "radius": 5,
+    "onDamage": true,
+    "trigger": [
+     {
+      "groupWiped": "bridgeGuard"
+     }
+    ]
+   }
+  },
+  {
+   "id": "fordWatch",
+   "wake": {
+    "radius": 5,
+    "onDamage": true,
+    "trigger": [
+     {
+      "groupWiped": "ridgeBows"
+     },
+     {
+      "turn": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "fort",
+   "wake": {
+    "radius": 4,
+    "onDamage": true,
+    "trigger": [
+     {
+      "groupWiped": "fordWatch"
+     },
+     {
+      "tile": {
+       "rows": [
+        0,
+        2
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "enemies": [
+  {
+   "id": "raiderA",
+   "name": "Raider",
+   "statClass": "raider",
+   "level": 5,
+   "pos": [
+    6,
+    10
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "yieldBelow": 0.25,
+   "group": "bridgeGuard"
+  },
+  {
+   "id": "raiderB",
+   "name": "Raider",
+   "statClass": "raider",
+   "level": 5,
+   "pos": [
+    9,
+    10
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "yieldBelow": 0.25,
+   "group": "bridgeGuard"
+  },
+  {
+   "id": "slingerB",
+   "name": "Raider Slinger",
+   "statClass": "raiderSlinger",
+   "level": 5,
+   "pos": [
+    4,
+    3
+   ],
+   "facing": "S",
+   "abilities": [
+    "sling"
+   ],
+   "yieldBelow": 0.25,
+   "group": "ridgeBows"
+  },
+  {
+   "id": "slingerC",
+   "name": "Raider Slinger",
+   "statClass": "raiderSlinger",
+   "level": 5,
+   "pos": [
+    5,
+    2
+   ],
+   "facing": "S",
+   "abilities": [
+    "sling"
+   ],
+   "yieldBelow": 0.25,
+   "group": "ridgeBows"
+  },
+  {
+   "id": "raiderD",
+   "name": "Raider",
+   "statClass": "raider",
+   "level": 5,
+   "pos": [
+    13,
+    5
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "yieldBelow": 0.25,
+   "group": "fordWatch"
+  },
+  {
+   "id": "raiderE",
+   "name": "Raider",
+   "statClass": "raider",
+   "level": 6,
+   "pos": [
+    12,
+    4
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "yieldBelow": 0.25,
+   "group": "fordWatch"
+  },
+  {
+   "id": "varek",
+   "name": "Captain Varek",
+   "statClass": "raiderChief",
+   "level": 5,
+   "pos": [
+    7,
+    1
+   ],
+   "facing": "S",
+   "abilities": [
+    "strike",
+    "cleave"
+   ],
+   "leader": true,
+   "group": "fort"
+  },
+  {
+   "id": "raiderF",
+   "name": "Raider",
+   "statClass": "raider",
+   "level": 5,
+   "pos": [
+    6,
+    0
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "yieldBelow": 0.25,
+   "group": "fort"
+  },
+  {
+   "id": "slingerA",
+   "name": "Raider Slinger",
+   "statClass": "raiderSlinger",
+   "level": 7,
+   "pos": [
+    8,
+    5
+   ],
+   "facing": "S",
+   "abilities": [
+    "sling"
+   ],
+   "yieldBelow": 0.25,
+   "group": "bridgeGuard"
+  },
+  {
+   "id": "raiderC",
+   "name": "Raider",
+   "statClass": "raider",
+   "level": 7,
+   "pos": [
+    3,
+    5
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "yieldBelow": 0.25,
+   "group": "ridgeBows"
+  },
+  {
+   "id": "raiderG",
+   "name": "Raider",
+   "statClass": "raider",
+   "level": 5,
+   "pos": [
+    9,
+    0
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "yieldBelow": 0.25,
+   "group": "fort"
+  }
+ ],
+ "props": [
+  {
+   "id": "millWheel",
+   "pos": [
+    10,
+    1
+   ],
+   "blocks": "move",
+   "height": 2
+  },
+  {
+   "id": "weirStones",
+   "pos": [
+    2,
+    7
+   ],
+   "blocks": "none",
+   "height": 1.5
+  }
+ ],
+ "objectives": [
+  {
+   "id": "breakFort",
+   "kind": "defeat",
+   "unit": "varek",
+   "required": true
+  },
+  {
+   "id": "crossLeader",
+   "kind": "reach",
+   "unit": "maren",
+   "tiles": [
+    [
+     7,
+     0
+    ],
+    [
+     8,
+     0
+    ]
+   ],
+   "required": false
+  }
+ ],
+ "_designNotes": {
+  "contact": "bridgeGuard is 5 path tiles from the main zone front (target <= 8).",
+  "routes": "weir (1-wide, slow, flank zone) / bridge road (fast, under ridge slings) / ford (cost 2, low ground, east hill slinger).",
+  "tuneKnobs": "fort wake turn, slinger levels, deployMax",
+  "tuneLog": "v0 4v12 = 10.9%. v1 (4 units) 80.7%. v2 (5 units, 10 enemies) Warden 80.6% / Duelist 52.2%. v3: waves made sequential (fordWatch wakes when ridgeBows wiped or round 5; fort wakes when fordWatch wiped or a player reaches rows 0-2, radius 4) so a fast Duelist squad can't pull the whole map at once. v4: earlier numbers used a casters-front deploy; with melee front v3 was 95%, so raiderG is back (11 enemies). Guest warden added. vowGoals loneBlade 2 tested and rejected (bot chases the vow, Warden squad drops to 48%).",
+  "guest": "Guest is Hale, the ford-keeper (Writer): a Warden. Engine guests take class ids today; needs {id:'hale', class:'warden', name:'Hale'}."
+ },
+ "guests": [{ "id": "hale", "class": "warden", "name": "Hale" }]
+}

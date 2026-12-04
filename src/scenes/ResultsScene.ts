@@ -13,14 +13,15 @@ import { playMusic, sfx } from '../audio';
 export default class ResultsScene extends Phaser.Scene {
   constructor() { super('Results'); }
 
-  create(data: { state: BattleState }): void {
+  create(data: { state: BattleState; battle?: string }): void {
     const s = data.state;
+    const battle = data.battle ?? 'millFord';
     fitScene(this);
     const width = layoutSize().w;
     const won = s.winner === 'player';
     this.add.text(width / 2, 70, (won ? t('ui.banner.victory') : t('ui.banner.defeat')).toUpperCase(), { fontFamily: FONT, fontSize: '52px', color: won ? '#f5c451' : '#f87171' }).setOrigin(0.5);
     this.add.text(width / 2, 122, `${t('ui.reckoning.title')} · ${t('ui.reckoning.subtitle')}`, { fontFamily: FONT, fontSize: '16px', color: '#e5e7eb' }).setOrigin(0.5);
-    this.add.text(width / 2, 146, `Mill Ford · ${s.turnNumber} turns · seed ${s.seed}`, { fontFamily: FONT, fontSize: '13px', color: '#9ca3af' }).setOrigin(0.5);
+    this.add.text(width / 2, 146, `${s.map.name} · ${s.turnNumber} turns · seed ${s.seed}`, { fontFamily: FONT, fontSize: '13px', color: '#9ca3af' }).setOrigin(0.5);
 
     const vows = new Map(reckonVows(s).map((v) => [v.unitId, v]));
     const key = { fulfilled: 'kept', broken: 'broken', lapsed: 'lapsed', intact: 'lapsed' } as const;
@@ -50,12 +51,19 @@ export default class ResultsScene extends Phaser.Scene {
     // The victory/defeat sting (4.5 s) plays out first, then the camp loop.
     this.time.delayedCall(3600, () => playMusic(this, 'mus_camp_loop'));
 
-    const again = () => { sfx(this, 'ui_click'); this.scene.start('Battle'); };
+    let gone = false;
+    const again = () => { if (gone) return; gone = true; sfx(this, 'ui_click'); this.scene.start('Battle', { battle }); };
+    const picker = () => { if (gone) return; gone = true; sfx(this, 'ui_click'); this.scene.start('Menu', { picker: true }); };
     const prompt = () => {
       this.add.text(width / 2, 640, `${t('ui.reckoning.retry')}: click or press SPACE`, { fontFamily: FONT, fontSize: '18px', color: '#9ca3af' }).setOrigin(0.5);
+      // UX big-maps §6: Battles next to Replay.
+      this.add.text(width / 2, 668, 'B: Battles', { fontFamily: FONT, fontSize: '18px', color: '#e5e7eb' }).setOrigin(0.5).setInteractive({ useHandCursor: true })
+        .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); picker(); });
       this.input.keyboard?.once('keydown-SPACE', again);
-      this.time.delayedCall(400, () => this.input.once('pointerdown', again));
+      this.input.keyboard?.once('keydown-B', picker);
+      this.time.delayedCall(400, () => this.input.on('pointerdown', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => { if (!over.length) again(); }));
     };
-    this.time.delayedCall(300, () => playDialogue(this, scene(won ? 'millFord.post.win' : 'millFord.post.loss'), () => this.time.delayedCall(0, prompt)));
+    const post = scene(`${battle}.post.${won ? 'win' : 'loss'}`);
+    this.time.delayedCall(300, () => playDialogue(this, post, () => this.time.delayedCall(0, prompt)));
   }
 }
