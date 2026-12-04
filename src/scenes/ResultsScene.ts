@@ -44,11 +44,18 @@ export default class ResultsScene extends Phaser.Scene {
     // UX slice battles §1-2: villager rows and the spared/routed line come after the vow rows.
     const village = villagerRows(s);
     const foes = foesLine(s);
-    if (village.length || foes) rows.push('', ...village, ...(foes ? [foes] : []));
+    if (village.length || foes) rows.push('', ...village, ...(foes ? [foes.line] : []));
+    const foesRow = foes ? rows.length - 1 : -1;
     const tier = teamMorale(s, 'player').name.toLowerCase();
     const change = s.morale.player - 50;
     rows.push('', t('ui.reckoning.morale', { value: s.morale.player, tier: t(`ui.morale.${tier}.name`), change: change >= 0 ? `+${change}` : String(change) }));
-    this.add.text(width / 2, 170, rows.join('\n'), { fontFamily: FONT, fontSize: '16px', color: '#e5e7eb', lineSpacing: 6 }).setOrigin(0.5, 0);
+    const table = this.add.text(width / 2, 170, rows.join('\n'), { fontFamily: FONT, fontSize: '16px', color: '#e5e7eb', lineSpacing: 6 }).setOrigin(0.5, 0);
+    // UX on #76: the spared count's breakdown on hover ("Fled 2 · Left standing 0").
+    if (foes && foesRow >= 0) {
+      const lh = table.height / rows.length;
+      const tip = this.add.text(width / 2, 170 + lh * (foesRow + 1) + 2, foes.hover, { fontFamily: FONT, fontSize: '14px', color: '#9ca3af', backgroundColor: '#16130f', padding: { x: 6, y: 2 } }).setOrigin(0.5, 0).setVisible(false).setDepth(10);
+      this.add.zone(width / 2, 170 + lh * foesRow, table.width, lh).setOrigin(0.5, 0).setInteractive().on('pointerover', () => tip.setVisible(true)).on('pointerout', () => tip.setVisible(false));
+    }
 
     // Vow sounds for the Reckoning: kept (incl. Bulwark judged at battle end), then lapsed.
     const results = [...vows.values()].map((v) => v.status);

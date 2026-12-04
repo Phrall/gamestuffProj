@@ -110,7 +110,7 @@ const CURSOR = { edge: 0x131549, pulse: [0xf7eddc, 0xf4a13a, 0xf4a13a, 0xf9d42f,
 interface Rect { x: number; y: number; w: number; h: number }
 
 /** Target card content (UX ui-revamp §3): portrait unit, header, sub line, big numbers with reasons, HP bar, lines, warning strip. */
-interface PanelView { unit?: Unit; head: string; sub?: string; line3?: string; big?: string; reasons?: string[]; hp?: { now: number; after: number; max: number; team: 'player' | 'enemy' }; lines: string[]; strip?: string }
+interface PanelView { /** Holds an extra line (Mercy, a yielder, a villager): may grow past 96 lp. */ tall?: boolean; unit?: Unit; head: string; sub?: string; line3?: string; big?: string; reasons?: string[]; hp?: { now: number; after: number; max: number; team: 'player' | 'enemy' }; lines: string[]; strip?: string }
 
 const text = (scene: Phaser.Scene, x: number, y: number, s: string, size = 14, color: string = COLORS.text) => // crisp via view.installCrispText
   scene.add.text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, color });
@@ -229,6 +229,19 @@ export default class BattleScene extends Phaser.Scene {
   private dangerBtn: Phaser.GameObjects.GameObject | null = null;
   /** The camera rail on the right edge: the target card grows up to it, not under it. */
   private railRect: Rect | null = null;
+  private railHome = 0;
+  private railObjs: Phaser.GameObjects.GameObject[] = [];
+
+  /** UX on #76: the rail steps up (never above y 56) only while a tall target card needs the room, then goes home. */
+  private setRailY(y: number): void {
+    const r = this.railRect;
+    if (!r || r.y === y) return;
+    const dy = X(y - r.y);
+    for (const o of this.railObjs) { const g = o as unknown as { y?: number; active?: boolean }; if (g.active !== false && typeof g.y === 'number') g.y += dy; }
+    this.compassAt = { x: this.compassAt.x, y: this.compassAt.y + dy };
+    r.y = y;
+    this.drawCompass();
+  }
   private fastBtn: Phaser.GameObjects.Rectangle | null = null;
   private spaceKey: Phaser.Input.Keyboard.Key | null = null;
   private targetArrows: Phaser.GameObjects.GameObject[] = [];
@@ -1947,10 +1960,11 @@ export default class BattleScene extends Phaser.Scene {
 
     // Camera strip on the right edge (§3): rotate left, compass, rotate right | zoom in, zoom out, centre | Danger.
     // UX big-maps §5: rotate | zoom, centre | map, next group | danger, 22 × 190.
-    // QA on #76: the rail sits high enough that a full target card (136 lp) fits under it, but never above y 56.
-    const c = { x: W - 26, y: Math.max(56, Math.min(Math.round(H / 2 - 95), H - 6 - 136 - 4 - 190)), w: 22, h: 190 };
+    const c = { x: W - 26, y: Math.round(H / 2 - 95), w: 22, h: 190 };
     this.hudRects.push(c);
     this.railRect = c;
+    this.railHome = c.y;
+    const railStart = this.children.list.length;
     this.hudBox(c.x, c.y, c.w, c.h, 'plate');
     const bx = c.x + 2;
     this.hudButton(bx, c.y + 3, 18, { key: 'gui-ico18-rotL', glyph: '⟲', tip: t('ui.camera.rotateLeft'), fn: () => this.rotateView(-1) });
@@ -1966,6 +1980,7 @@ export default class BattleScene extends Phaser.Scene {
     this.hudButton(bx, c.y + 127, 18, { key: 'gui-ico18-map', glyph: '▦', tip: 'Minimap (N)', fn: () => this.toggleMinimap() });
     this.hudButton(bx, c.y + 146, 18, { key: 'gui-ico18-nextGroup', glyph: '»', tip: 'Next awake group (G)', fn: () => this.nextGroup() });
     this.dangerBtn = this.hudButton(bx, c.y + 169, 18, { key: 'gui-ico18-danger', glyph: '◈', h: 20, tip: 'Danger zone: every tile an enemy could hit next turn (T)', fn: () => this.toggleDanger() });
+    this.railObjs = this.children.list.slice(railStart);
     this.drawCompass();
     this.styleDangerChip();
     this.buildMinimap();
@@ -2826,6 +2841,7 @@ export default class BattleScene extends Phaser.Scene {
     const p = this.pv;
     const on = !this.dialogueOn && !!v && !!(v.head || v.lines.length);
     this.cardShown = on;
+    if (!on && this.railRect) this.setRailY(this.railHome);
     for (const o of [p.frame, p.portrait, p.head, p.sub, p.line3, p.rule, p.big, p.reasons, p.hpLabel, p.hpVal, p.bars, p.body, p.strip, p.stripText]) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(on);
     if (!on || !v) return;
     const { h: H } = screenLp();
@@ -2840,13 +2856,13 @@ export default class BattleScene extends Phaser.Scene {
     const lines = v.lines.length ? p.body.getWrappedText().length : 0;
     const stripH = v.strip ? 14 : 0;
     // QA on #76: the card grows (up to 136 lp) so Mercy's line, the yield note and the downs line all fit.
-    const rail = this.railRect;
-    const railRoom = rail ? H - 6 - (rail.y + rail.h) - 3 : 96;
-    const restMax = Math.max(96, Math.min(136, railRoom)) - headH - 5 - bigH - hpH - stripH - 4;
+    // UX on #76: the card grows (to 136 lp) only while it holds an extra line such as Mercy's; the rail makes room.
+    const restMax = (v.tall ? 136 : 96) - headH - 5 - bigH - hpH - stripH - 4;
     const bodyLines = Math.min(lines, Math.max(0, Math.floor(restMax / 9)));
     const h = headH + (bigH || hpH || bodyLines ? 5 : 0) + bigH + hpH + bodyLines * 9 + stripH + 4;
     const y = H - 6 - h;
     this.targetRect = { x, y, w, h };
+    if (this.railRect) this.setRailY(v.tall && y - 3 < this.railHome + this.railRect.h ? Math.max(56, y - 3 - this.railRect.h) : this.railHome);
     if (p.frame instanceof Phaser.GameObjects.NineSlice) p.frame.setPosition(X(x), X(y)).setSize(w, h);
     else (p.frame as Phaser.GameObjects.Rectangle).setPosition(X(x), X(y)).setSize(X(w), X(h));
     const tx = v.unit ? x + 32 : x + 6;
@@ -2976,11 +2992,12 @@ export default class BattleScene extends Phaser.Scene {
     const vowNow = this.state.vows[actor.id];
     if (p.breaksVow && vowNow?.vowId === 'mercy' && p.victims.some((x) => x.damage > 0 && getUnit(this.state, x.unitId).yielding)) {
       // The red strip already says "Breaks vow: Mercy"; the card body keeps only Writing's reason.
+      v.tall = true;
       const w = t('ui.yield.previewWarning', { unit: actor.name });
       v.lines.push(w.startsWith(`${t('ui.preview.breaksVow')}: ${vowName('mercy')}. `) ? w.slice(`${t('ui.preview.breaksVow')}: ${vowName('mercy')}. `.length) : w);
     }
     // §1: attacking a villager is allowed, but the preview warns.
-    if (p.victims.some((x) => x.damage > 0 && getUnit(this.state, x.unitId).civilian)) v.lines.push(`⚠ ${t('ui.villagers.attackWarning')}`);
+    if (p.victims.some((x) => x.damage > 0 && getUnit(this.state, x.unitId).civilian)) { v.tall = true; v.lines.push(`⚠ ${t('ui.villagers.attackWarning')}`); }
     // An area hit lists one line per unit, allies first (QA #43).
     if (p.victims.length > 1) {
       const name = (u: Unit) => (shortName(u) !== u.name ? shortName(u) : u.name);
@@ -3013,9 +3030,10 @@ export default class BattleScene extends Phaser.Scene {
           v.big = `${x.hit}%  ${x.damage} dmg`;
           // §1: a Shove or Shield Bash into a fence says so: "+3 (fence)".
           v.reasons = [...reasons, ...(x.pushedTo ? ['pushed'] : []), ...(x.blocked ? [`+${x.blocked.bonus} (${x.blocked.by})`] : [])];
-          if (u.yielding) v.lines.push(t('ui.yield.targetLine'));
+          if (u.yielding) { v.tall = true; v.lines.push(t('ui.yield.targetLine')); }
           v.hp = { now: u.hp, after: x.hpAfter, max: u.base.hp, team: u.team };
-          if (x.downs) v.lines.push('☠ This hit downs them');
+          // QA on #76: a tall card (Mercy, a yielder) is full; the ☠ beside the HP numbers says it there.
+          if (x.downs && !v.tall) v.lines.push('☠ This hit downs them');
         } else {
           v.lines.push(describeEffect(p.abilityId));
           v.hp = { now: u.hp, after: u.hp, max: u.base.hp, team: u.team };

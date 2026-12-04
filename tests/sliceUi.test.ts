@@ -46,7 +46,7 @@ describe('Battles 2 and 3: HUD and Reckoning words', () => {
     r1!.yielding = true; r1!.status = 'lost'; r1!.fled = true;
     r2!.yielding = true;
     r3!.status = 'lost';
-    expect(foesLine(s)).toBe('Spared 1 · Routed 1 · Defeated 1');
+    expect(foesLine(s)).toEqual({ line: 'Spared 2 · Defeated 1', hover: 'Fled 1 · Left standing 1' });
   });
 
   it('a yielding foe shows the Yielding status, and a flee path to the edge', () => {

@@ -49,14 +49,14 @@ export function villagerRows(state: BattleState): string[] {
     : u.status === 'ok' ? `${villagerName(state, u)} · ${t('ui.reckoning.status.standing')}` : t('ui.villagers.reckoningFell', { name: villagerName(state, u) }));
 }
 
-/** "Spared 2 · Routed 1 · Defeated 5" (§2): spared = yielders still on the map at the end, routed = fled. */
-export function foesLine(state: BattleState): string | null {
+/** "Spared 2 · Defeated 5" (UX on #76): spared = a yielding foe that fled or was left standing, as Mercy counts it. */
+export function foesLine(state: BattleState): { line: string; hover: string } | null {
   const foes = state.units.filter((u) => u.team === 'enemy');
   if (!foes.some((u) => u.yieldBelow !== undefined)) return null;
-  const routed = foes.filter((u) => u.fled).length;
-  const spared = foes.filter((u) => u.yielding && !u.fled && u.status === 'ok').length;
+  const fled = foes.filter((u) => u.fled).length;
+  const standing = foes.filter((u) => u.yielding && !u.fled && u.status === 'ok').length;
   const defeated = foes.filter((u) => !u.fled && u.status !== 'ok').length;
-  return t('ui.reckoning.foes', { spared, routed, defeated });
+  return { line: t('ui.reckoning.foes', { spared: fled + standing, defeated }), hover: t('ui.reckoning.foesHover', { fled, standing }) };
 }
 
 /** A twist's line (warn, fire, hover). Writing keys the Saltmarsh wave as saltmarshWave2; the data calls it secondWave. */

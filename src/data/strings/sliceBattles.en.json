@@ -1,5 +1,5 @@
 {
-  "_source": "Writing, slice-strings.json v0.10: Battles 2 and 3 (scenes, speakers, barks, Mercy, villagers, Yield, objective plate, Reckoning, twist and Smoked lines). Abilities are in sliceAbilities.en.json; camp, shop, save and jobs wait for their screens.",
+  "_source": "Writing, slice-strings.json v0.11: Battles 2 and 3 (scenes, speakers, barks, Mercy, villagers, Yield, objective plate, Reckoning, twist and Smoked lines). Abilities are in sliceAbilities.en.json; camp, shop, save and jobs wait for their screens.",
   "speakers": {
     "narrator": "",
     "maren": "Maren",
@@ -583,7 +583,8 @@
         }
       },
       "spared": "Spared",
-      "foes": "Spared {spared} · Routed {routed} · Defeated {defeated}",
+      "foes": "Spared {spared} · Defeated {defeated}",
+      "foesHover": "Fled {fled} · Left standing {standing}",
       "crownsSources": "Purse {purse} · Escapes {escapes} · Vow bonus {vowBonus}",
       "why": {
         "mercy": {
