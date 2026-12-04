@@ -1,0 +1,13 @@
+{
+  "_source": "Game Design, gear-acquisition-spec.md v1 (2026-12-02) §3 and §7. Purses for battles 1 and 2 from §3.",
+  "currency": "crowns",
+  "sellRate": 0.5,
+  "vowKeptBonus": 10,
+  "battles": {
+    "millFord": { "purse": 30, "loot": [] },
+    "ashfordGreen": { "purse": 40, "loot": [] },
+    "saltmarshChapel": { "purse": 50, "loot": ["herbPoultice", "herbPoultice"] },
+    "greywaterCrossing": { "purse": 70, "loot": ["fineSword", "herbPoultice", "herbPoultice"] },
+    "hollowRoad": { "purse": 90, "loot": ["fineBow", "gritTonic"] }
+  }
+}

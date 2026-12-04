@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ABILITIES, CLASSES, RULES, STAT_CLASSES, battleSetup, isBattleId, type BattleId, type BattleSetup } from '../data';
 import { sheetGear, sheetPouch, sheetStats, sheetStatuses, type SheetStatDelta } from './sheetModel';
 import { saveResult } from '../records';
+import { afterBattle, applyParty, loadParty, saveParty } from '../party';
 import { drawMinimap, minimapIso, type MinimapDot } from './minimap';
 import { objectiveLine } from './battleInfo';
 import { planTurn } from '../core/ai';
@@ -242,7 +243,8 @@ export default class BattleScene extends Phaser.Scene {
     const seed = Number.isInteger(seedParam) && seedParam > 0 ? seedParam : (Date.now() % 1_000_000) + 1;
     const want = data?.battle ?? params.get('battle');
     this.battleId = isBattleId(want) ? want : 'millFord';
-    const setup = battleSetup(this.battleId);
+    // Squad units wear the party's gear and carry its pouches (Party screen, UX ui-revamp §10).
+    const setup = applyParty(battleSetup(this.battleId), loadParty());
     this.setup = setup;
     this.state = createBattle(setup, seed);
     for (const u of this.state.units) u.name = battleUnitName(this.battleId, u);
@@ -357,6 +359,8 @@ export default class BattleScene extends Phaser.Scene {
       add(text(this, 640 + ox, 544 + oy, t('ui.deploy.begin'), 18).setOrigin(0.5).setDepth(3002));
       buttonSounds(this, go);
       go.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); begin(); });
+      const party = add(text(this, 640 + ox, 572 + oy, `P: ${t('ui.party.openParty')}`, 14, INK.dimHex).setOrigin(0.5, 0).setDepth(3002).setInteractive({ useHandCursor: true }));
+      party.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.openParty(); });
     };
     const begin = () => {
       if (this.mode.kind !== 'deploy' || this.overlayKind) return;
@@ -756,6 +760,8 @@ export default class BattleScene extends Phaser.Scene {
     add(text(this, X(col.x + col.w / 2), X(goY + 11), t('ui.deploy.begin'), 18).setOrigin(0.5).setDepth(3002));
     buttonSounds(this, go);
     go.on('pointerdown', (p: Phaser.Input.Pointer, x: number, yy: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, yy, ev); begin(); });
+    const party = add(text(this, X(col.x + col.w / 2), X(goY - 12), `P: ${t('ui.party.openParty')}`, 14, INK.dimHex).setOrigin(0.5, 0).setDepth(3002).setInteractive({ useHandCursor: true }));
+    party.on('pointerdown', (p: Phaser.Input.Pointer, x: number, yy: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, yy, ev); this.openParty(); });
     // Zone labels on the map (UX big-maps §5): a bone label at each zone's centre.
     if (zones.length > 1) for (const z of zones) {
       const c = z.tiles.reduce((a, p) => ({ x: a.x + p.x / z.tiles.length, y: a.y + p.y / z.tiles.length }), { x: 0, y: 0 });
@@ -770,6 +776,33 @@ export default class BattleScene extends Phaser.Scene {
   private zoneView = 0;
   /** The deploy column, so the board ignores clicks under it. */
   private deployRect: Rect | null = null;
+
+  /** Deploy → [P] Party (UX ui-revamp §10): the Party screen over the paused battle; placements are kept. */
+  private openParty(): void {
+    if (this.mode.kind !== 'deploy' || this.overlayKind || this.scene.isActive('Party')) return;
+    sfx(this, 'ui_click');
+    this.events.once(Phaser.Scenes.Events.RESUME, () => this.wearParty());
+    this.scene.launch('Party', { from: 'deploy', battle: this.battleId });
+    this.scene.pause();
+  }
+
+  /** Re-equip the squad from the saved party: stats, HP, gear abilities, pouch and Oathstone. */
+  private wearParty(): void {
+    const fresh = applyParty(battleSetup(this.battleId), loadParty());
+    for (const su of fresh.units) {
+      const u = this.state.units.find((x) => x.id === su.id);
+      if (!u || u.team !== 'player') continue;
+      u.base = { ...su.stats };
+      u.hp = su.stats.hp;
+      u.abilities = [...su.abilities];
+      u.pouch = [...(su.pouch ?? [])];
+      if (su.statClass) u.loadout = { ...su.loadout };
+      if (su.oathstone) u.oathstone = 'ready'; else delete u.oathstone;
+    }
+    this.setup = { ...this.setup, units: this.setup.units.map((x) => fresh.units.find((f) => f.id === x.id) ? { ...fresh.units.find((f) => f.id === x.id)!, pos: x.pos, facing: x.facing } : x) };
+    this.refresh();
+    this.redrawDeploy?.();
+  }
 
   /** Move a squad unit to the next deploy zone with room; everyone is placed again by the role rules. */
   private cycleZone(id: string): void {
@@ -2935,6 +2968,7 @@ export default class BattleScene extends Phaser.Scene {
       else if (e.key === 'n' || e.key === 'N') this.toggleMinimap();
       else if (e.key === 'g' || e.key === 'G') this.nextGroup();
       else if (e.key === 'o' || e.key === 'O') this.jumpObjective();
+      else if ((e.key === 'p' || e.key === 'P') && this.mode.kind === 'deploy') this.openParty();
       else if ((e.key === 'z' || e.key === 'Z') && this.mode.kind === 'deploy' && this.setup.deployZones) {
         const zs = this.setup.deployZones;
         this.zoneView = (this.zoneView + 1) % zs.length;
@@ -3765,7 +3799,10 @@ export default class BattleScene extends Phaser.Scene {
     sting(this, this.state.winner === 'player' ? 'mus_victory_sting' : 'mus_defeat_sting');
     console.info('[oathbound] battle end', JSON.stringify({ battle: this.battleId, winner: this.state.winner, turns: this.state.turnNumber, seed: this.state.seed }));
     saveResult(this.battleId, this.state.winner === 'player', this.state.turnNumber);
-    this.time.delayedCall(1200, () => this.scene.start('Results', { state: this.state, battle: this.battleId }));
+    // Party (gear-acquisition §1-2, §8): a first win pays out and keeps what's left in the pouches.
+    const { party, award } = afterBattle(loadParty(), this.battleId, this.state);
+    saveParty(party);
+    this.time.delayedCall(1200, () => this.scene.start('Results', { state: this.state, battle: this.battleId, award }));
   }
 
   // ---------- animation helpers ----------
