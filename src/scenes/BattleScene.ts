@@ -1531,7 +1531,7 @@ export default class BattleScene extends Phaser.Scene {
     enemyFast = !enemyFast;
     try { localStorage.setItem(FAST_KEY, enemyFast ? 'on' : 'off'); } catch { /* private mode */ }
     this.styleFast();
-    this.setHint(enemyFast ? 'Fast enemy turns: on (×3)' : 'Fast enemy turns: off');
+    this.setHint(enemyFast ? 'Fast enemy turns: on' : 'Fast enemy turns: off');
   }
 
   /** ▶▶ stays lit (bone ring, bright glyph) while fast enemy turns are on. */
@@ -1636,7 +1636,7 @@ export default class BattleScene extends Phaser.Scene {
     // Top left: Menu and Help (18 x 18, UX ui-revamp §3), then the battle log.
     this.hudButton(6, 6, 18, { key: 'gui-ico18-menu', glyph: '≡', tip: 'Menu (Esc): volume, restart, quit', fn: () => this.openOverlay('pause') });
     this.hudButton(27, 6, 18, { key: 'gui-ico18-help', glyph: '?', tip: 'Help (H): every key and control', fn: () => this.openOverlay('help') });
-    this.fastBtn = this.hudButton(48, 6, 18, { glyph: '▶▶', tip: 'Fast enemy turns ×3 (F). Hold Space for ×3 once.', fn: () => this.toggleFast() }) as Phaser.GameObjects.Rectangle;
+    this.fastBtn = this.hudButton(48, 6, 18, { glyph: '▶▶', tip: 'Fast enemy turns (F): about twice as quick. Hold Space for the same while held.', fn: () => this.toggleFast() }) as Phaser.GameObjects.Rectangle;
     this.fastBtn.on('pointerout', () => this.styleFast()).on('pointerup', () => this.styleFast());
     this.styleFast();
     this.hudRects.push({ x: 6, y: 6, w: 39, h: 18 });
