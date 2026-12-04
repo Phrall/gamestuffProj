@@ -69,6 +69,7 @@ function makeUnit(s: UnitSetup, order: number): Unit {
     prefers: s.prefers,
     group: s.group,
     pouch: [...(s.pouch ?? [])],
+    ...(s.statClass ? { statClass: s.statClass, level: s.level, loadout: { ...s.loadout } } : {}),
     ...(s.oathstone ? { oathstone: 'ready' as const } : {}),
   };
 }

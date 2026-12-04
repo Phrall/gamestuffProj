@@ -176,6 +176,10 @@ export interface Unit {
   group?: string;
   /** Consumables left (gear spec C1). */
   pouch: string[];
+  /** Stat class, level and gear, for the unit sheet's stat breakdown (absent on hand-written test units). */
+  statClass?: string;
+  level?: number;
+  loadout?: { weapon?: string; armor?: string; accessory?: string | null };
   /** Oathstone (B4): 'ready' prevents the first vow break, then 'cracked'. */
   oathstone?: 'ready' | 'cracked';
 }

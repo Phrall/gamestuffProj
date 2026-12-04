@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { ABILITIES, CLASSES, RULES, millFordSetup } from '../data';
+import { ABILITIES, CLASSES, RULES, STAT_CLASSES, millFordSetup } from '../data';
+import { sheetGear, sheetPouch, sheetStats, sheetStatuses, type SheetStatDelta } from './sheetModel';
 import { planTurn } from '../core/ai';
 import { activeUnit, createBattle, endTurn, getUnit, moveUnit, startNextTurn, useAbility, type BattleState } from '../core/battle';
 import { abilityReady, areaTiles, inRange, previewAction, targetTiles } from '../core/combat';
@@ -206,6 +207,7 @@ export default class BattleScene extends Phaser.Scene {
   /** Timeline chip rects (lp) for clicks the rebuilt strip misses. */
   private chipHits: (Rect & { id: string })[] = [];
   private cardFrame?: Phaser.GameObjects.Components.Visible;
+  private sheetBtn?: Phaser.GameObjects.GameObject;
   private dialogueOn = false;
   private compassImg: Phaser.GameObjects.Image | null = null;
   private dangerBtn: Phaser.GameObjects.GameObject | null = null;
@@ -1149,6 +1151,8 @@ export default class BattleScene extends Phaser.Scene {
       at: uc,
     };
     this.unitVow = this.add.graphics().setDepth(1000);
+    // [S] opens the active unit's sheet (UX §4).
+    this.sheetBtn = this.hudButton(uc.x + uc.w - 36, uc.y + 6, 14, { glyph: 'S', tip: 'Unit sheet: stats, statuses, gear (S)', fn: () => { const a = activeUnit(this.state); if (a) this.openSheet(a.id); } });
     const vz = this.add.zone(X(uc.x + uc.w - 22), X(uc.y + 4), X(18), X(18)).setOrigin(0).setDepth(1001).setInteractive();
     vz.on('pointerover', () => { const a = activeUnit(this.state); const line = a ? this.vowLine(a) : ''; this.setHint(line || 'No vow sworn'); });
     vz.on('pointerout', () => this.refreshHint());
@@ -1270,15 +1274,23 @@ export default class BattleScene extends Phaser.Scene {
   // ---------- pause and help overlays ----------
 
   private overlay: Phaser.GameObjects.GameObject[] = [];
-  private overlayKind: 'pause' | 'help' | null = null;
+  private overlayKind: 'pause' | 'help' | 'sheet' | null = null;
+  /** Unit sheet (UX §4): whose it is, the focused stat row and the open one. */
+  private sheet: { unitId: string; focus: number; open: number | null } | null = null;
   /** Pause menu rows and the focused one (UX #47 review: bone 2 lp outline, Resume by default). */
   private pauseRows: { focus: () => void; press: () => void }[] = [];
   private pauseFocus = 0;
 
   private closeOverlay(): void {
+    // The sheet hides the bottom HUD, which would otherwise show undimmed under it (UX review of #71).
+    if (this.overlayKind === 'sheet') {
+      this.setBottomHud(!this.dialogueOn);
+      this.time.delayedCall(0, () => { if (this.overlayKind !== 'sheet') { this.rebuildButtons(); this.refresh(); } });
+    }
     for (const o of this.overlay) o.destroy();
     this.overlay = [];
     this.overlayKind = null;
+    this.sheet = null;
     this.pauseRows = [];
     this.pauseFocus = 0;
   }
@@ -1332,6 +1344,209 @@ export default class BattleScene extends Phaser.Scene {
       });
       this.pauseRows[0]!.focus();
     }
+    this.overlay = this.children.list.filter((o) => !before.has(o));
+  }
+
+  /** S: the hovered unit's sheet, else the active unit's. */
+  private openSheetFor(): void {
+    const hu = this.hover ? occupant(this.state, this.hover) : this.hoverUnitId ? getUnit(this.state, this.hoverUnitId) : undefined;
+    const u = hu ?? activeUnit(this.state);
+    if (u) this.openSheet(u.id);
+  }
+
+  /** Units in timeline order for the sheet's ◀ ▶ (living first, then the downed). */
+  private sheetOrder(): string[] {
+    const ids = forecast(this.state.units, 40, this.state.activeId ?? undefined).map((e) => e.unitId);
+    const seen = [...new Set(ids)];
+    for (const u of this.state.units) if (u.status === 'downed' && !seen.includes(u.id)) seen.push(u.id);
+    return seen;
+  }
+
+  private stepSheet(dir: number): void {
+    if (!this.sheet) return;
+    const order = this.sheetOrder();
+    const i = order.indexOf(this.sheet.unitId);
+    const next = order[(i + dir + order.length) % order.length];
+    if (next) { sfx(this, 'ui_hover'); this.openSheet(next); }
+  }
+
+  /** Stat rows: Up/Down focus, Enter opens or closes the focused breakdown (one open at a time). */
+  private sheetKey(e: KeyboardEvent): boolean {
+    const sh = this.sheet;
+    if (!sh) return false;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { this.stepSheet(e.key === 'ArrowLeft' ? -1 : 1); return true; }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { sh.focus = (sh.focus + (e.key === 'ArrowUp' ? 8 : 1)) % 9; this.openSheet(sh.unitId); return true; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sh.open = sh.open === sh.focus ? null : sh.focus; this.openSheet(sh.unitId); return true; }
+    if (e.key === 's' || e.key === 'S' || e.key === 'Escape') { this.closeOverlay(); return true; }
+    return false;
+  }
+
+  /**
+   * The unit sheet (gear spec E1, UX ui-revamp §4): read-only in battle, 448 x 312 centred over a dimmed board.
+   * Stats come from sheetModel, which builds the breakdown on the same path as deriveStats.
+   */
+  private openSheet(unitId: string): void {
+    const keep = this.sheet?.unitId === unitId ? this.sheet : null;
+    this.closeOverlay();
+    const u = getUnit(this.state, unitId);
+    this.overlayKind = 'sheet';
+    this.setBottomHud(false);
+    for (const b of this.buttons) for (const o of [b.bg, b.skin, ...b.objs]) (o as unknown as Phaser.GameObjects.Components.Visible | null)?.setVisible(false);
+    this.sheet = keep ?? { unitId, focus: 0, open: null };
+    const sh = this.sheet;
+    const before = new Set(this.children.list);
+    const { w: W, h: H } = screenLp();
+    const stop = (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => ev.stopPropagation();
+    const D = 2900;
+    const shade = this.add.rectangle(0, 0, X(W), X(H), 0x000000, 0.55).setOrigin(0).setDepth(D).setInteractive();
+    shade.on('pointerdown', (p: Phaser.Input.Pointer, x: number, y: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, y, ev); this.closeOverlay(); });
+    const pw = 448, ph = 312;
+    const px = Math.round(W / 2 - pw / 2), py = Math.round(H / 2 - ph / 2);
+    const back = this.add.rectangle(X(px), X(py), X(pw), X(ph), COLORS.panel, 0.98).setOrigin(0).setStrokeStyle(X(1), COLORS.panelEdge).setDepth(D + 1).setInteractive();
+    back.on('pointerdown', stop);
+    const frame = hudPanel(this, X(px), X(py), pw, ph);
+    if (frame) { frame.setDepth(D + 1.5); back.setStrokeStyle(); }
+    const T = (x: number, y: number, str: string, size = 14, color: string = BONE) => text(this, X(px + x), X(py + y), str, size, color).setDepth(D + 3);
+    const icon = (x: number, y: number, f: string | null) => (f && this.textures.exists(UI16) && this.textures.get(UI16).has(f) ? this.add.image(X(px + x), X(py + y), UI16, f).setOrigin(0).setScale(LP).setDepth(D + 3) : null);
+    const g = this.add.graphics().setDepth(D + 2);
+    const player = u.team === 'player' && !u.civilian;
+
+    // Header: portrait, name, class (rank and level wait until the engine tracks them, UX).
+    const pc = this.add.container(0, 0).setDepth(D + 3);
+    this.portrait(pc, u, px + 10, py + 10, 44);
+    T(62, 10, u.name, 32);
+    T(62, 29, u.team === 'player' ? this.className(u) : `Enemy · ${this.className(u)}`, 14, INK.dimHex);
+    T(pw - 10, 10, 'read-only in battle', 14, INK.muteHex).setOrigin(1, 0);
+    const nav = T(pw - 10, 22, '[Esc] close   [◀] [▶] unit', 14, INK.dimHex).setOrigin(1, 0);
+    for (const [dx, dir] of [[-34, -1], [-10, 1]] as const) {
+      const hit = this.add.rectangle(X(px + pw + dx - 10), X(py + 21), X(20), X(11), 0, 0.001).setOrigin(0).setDepth(D + 4).setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', (p: Phaser.Input.Pointer, x: number, y: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, y, ev); this.stepSheet(dir); });
+    }
+    void nav;
+
+    // HP and CT.
+    T(10, 62, 'HP');
+    g.fillStyle(INK.ink2, 1).fillRect(X(px + 26), X(py + 64), X(170), X(5));
+    g.fillStyle(u.team === 'player' ? FACTION.squadHp : FACTION.court, 1).fillRect(X(px + 26), X(py + 64), X(Math.round(170 * Math.max(0, u.hp / u.base.hp))), X(5));
+    T(202, 62, `${u.hp}/${u.base.hp}`);
+    const acts = this.actsIn(u);
+    T(250, 62, `${acts.charAt(0).toUpperCase()}${acts.slice(1)} · CT ${Math.round(u.ct)}`, 14, INK.dimHex);
+    g.fillStyle(INK.line, 0.6).fillRect(X(px + 10), X(py + 76), X(428), X(1));
+
+    // Left column: stats, one breakdown open.
+    T(10, 82, 'STATS · [Enter] breakdown', 14, INK.muteHex);
+    const rows = sheetStats(this.state, u);
+    let ry = 94;
+    const deltaText = (d: SheetStatDelta) => `${d.amount > 0 ? '+' : '−'}${Math.abs(d.amount)} ${d.cause}`;
+    rows.forEach((r, i) => {
+      const open = sh.open === i;
+      // Open: the full equation first (UX review of #71), then any extra notes and each status, trait or vow delta.
+      const eq = `${r.label} ${r.text} = ${r.parts[0] ?? r.text}${r.deltas.map((d) => ` ${d.amount > 0 ? '+' : '−'} ${Math.abs(d.amount)}`).join('')}`;
+      const notes = r.parts.slice(1);
+      const lines = open ? [eq, ...notes, ...r.deltas.map((d) => `${deltaText(d)} (${d.left})`)] : [];
+      const h = open ? 11 * lines.length : 11;
+      if (open) g.fillStyle(INK.ink3, 1).fillRect(X(px + 4), X(py + ry), X(214), X(h)).fillStyle(INK.line, 1).fillRect(X(px + 4), X(py + ry), X(214), X(1)).fillRect(X(px + 4), X(py + ry + h - 1), X(214), X(1));
+      if (sh.focus === i) g.lineStyle(X(1), MARK.bone, 0.7).strokeRect(X(px + 4.5), X(py + ry + 0.5), X(213), X(h - 1));
+      const sum = r.deltas.reduce((n, d) => n + d.amount, 0);
+      const col = sum > 0 ? INK.upHex : sum < 0 ? INK.downHex : BONE;
+      T(10, ry + 1, `${open ? '▾ ' : ''}${r.label}`, 14, open ? BONE : INK.dimHex);
+      T(62, ry + 1, r.text, 14, col).setOrigin(1, 0);
+      if (open) {
+        lines.forEach((ln, k) => {
+          const d = r.deltas[k - 1 - notes.length];
+          T(70, ry + 1 + k * 11, ln, 14, d ? (d.amount > 0 ? INK.upHex : INK.downHex) : k === 0 ? BONE : INK.dimHex);
+        });
+      } else if (r.deltas.length) {
+        T(70, ry + 1, r.deltas.map(deltaText).join(', '), 14, col);
+      } else if (r.short) T(70, ry + 1, r.short, 14, INK.muteHex);
+      const hit = this.add.rectangle(X(px + 4), X(py + ry), X(214), X(h), 0, 0.001).setOrigin(0).setDepth(D + 4).setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', (p: Phaser.Input.Pointer, x: number, y: number, ev: Phaser.Types.Input.EventData) => {
+        stop(p, x, y, ev);
+        sh.focus = i;
+        sh.open = sh.open === i ? null : i;
+        sfx(this, 'ui_click');
+        this.openSheet(u.id);
+      });
+      ry += h;
+    });
+
+    // Equipment and pouch.
+    ry += 6;
+    g.fillStyle(INK.line, 0.6).fillRect(X(px + 10), X(py + ry), X(200), X(1));
+    ry += 6;
+    T(10, ry, 'EQUIPMENT', 14, INK.muteHex);
+    const defaults = u.statClass ? { weapon: STAT_CLASSES[u.statClass]!.weapon, armor: STAT_CLASSES[u.statClass]!.armor } : null;
+    sheetGear(u, defaults).forEach((gr, k) => {
+      const y = ry + 12 + k * 18;
+      const im = icon(10, y, gr.icon);
+      T(im ? 30 : 10, y + 3, gr.name);
+      T((im ? 30 : 10) + Math.ceil(text(this, 0, 0, gr.name, 14).setVisible(false).width / LP) + 6, y + 3, gr.note, 14, INK.muteHex);
+    });
+    if (player) {
+      T(114, ry + 12, 'POUCH', 14, INK.muteHex);
+      const items = sheetPouch(u);
+      for (let k = 0; k < 3; k++) {
+        const x = 114 + k * 25, y = ry + 24;
+        const it = items[k];
+        if (it) {
+          g.fillStyle(INK.ink2, 1).fillRect(X(px + x), X(py + y), X(22), X(22)).lineStyle(X(1), INK.line, 1).strokeRect(X(px + x), X(py + y), X(22), X(22));
+          icon(x + 3, y + 3, it.icon);
+          T(x + 21, y + 11, String(it.count), 14, BONE).setOrigin(1, 0);
+          const hit = this.add.rectangle(X(px + x), X(py + y), X(22), X(22), 0, 0.001).setOrigin(0).setDepth(D + 4).setInteractive();
+          hit.on('pointerover', () => this.setHint(`${it.name} ×${it.count}: use it from the action bar`));
+        } else {
+          g.lineStyle(X(1), INK.line, 0.8);
+          for (let q = 0; q < 22; q += 4) {
+            g.lineBetween(X(px + x + q), X(py + y), X(px + x + Math.min(q + 2, 22)), X(py + y)).lineBetween(X(px + x + q), X(py + y + 22), X(px + x + Math.min(q + 2, 22)), X(py + y + 22));
+            g.lineBetween(X(px + x), X(py + y + q), X(px + x), X(py + y + Math.min(q + 2, 22))).lineBetween(X(px + x + 22), X(py + y + q), X(px + x + 22), X(py + y + Math.min(q + 2, 22)));
+          }
+        }
+      }
+    }
+
+    // Divider, then the right column: statuses, vow, trait, abilities.
+    g.fillStyle(INK.line, 0.6).fillRect(X(px + 224), X(py + 82), X(1), X(218));
+    T(234, 82, 'STATUS', 14, INK.muteHex);
+    const sts = sheetStatuses(this.state, u);
+    let sy = 94;
+    if (!sts.length) { T(234, sy, 'None', 14, INK.muteHex); sy += 14; }
+    for (const st of sts.slice(0, 4)) {
+      const col = st.kind === 'buff' ? INK.good : FACTION.court;
+      g.fillStyle(col, 0.1).fillRect(X(px + 230), X(py + sy), X(208), X(20)).fillStyle(col, 1).fillRect(X(px + 230), X(py + sy), X(2), X(20));
+      icon(236, sy + 2, st.icon);
+      T(256, sy + 1, st.name);
+      T(256, sy + 10, st.effect, 14, INK.muteHex);
+      T(434, sy + 6, st.left, 14, BONE).setOrigin(1, 0);
+      sy += 22;
+    }
+    sy += 2;
+    g.fillStyle(INK.line, 0.6).fillRect(X(px + 234), X(py + sy), X(204), X(1));
+    T(234, sy + 6, 'VOW', 14, INK.muteHex);
+    const v = this.state.vows[u.id];
+    const vy = sy + 18;
+    let vBox = 48;
+    if (v) {
+      const held = v.status === 'intact' && v.progress >= v.goal;
+      const col = v.status === 'broken' ? COLORS.violet : v.status === 'lapsed' ? COLORS.downed : v.status === 'fulfilled' ? INK.good : 0xb7791f;
+      // The break rule wraps; the box grows to fit it.
+      const rule = T(272, vy + 34, t(`ui.vows.${v.vowId}.breaks`, vowParams(v.vowId)), 14, INK.muteHex).setWordWrapWidth(X(162));
+      const vh = Math.max(48, 38 + Math.ceil(rule.height / LP));
+      g.fillStyle(col, 0.1).fillRect(X(px + 234), X(py + vy), X(204), X(vh)).lineStyle(X(1), col, 1).strokeRect(X(px + 234), X(py + vy), X(204), X(vh));
+      vBox = vh;
+      g.fillStyle(held ? 0xf3e3b5 : col, 1).fillCircle(X(px + 253), X(py + vy + 19), X(10)).fillStyle(INK.ink, 1).fillCircle(X(px + 253), X(py + vy + 19), X(6));
+      g.fillStyle(held ? 0xf3e3b5 : col, 1).fillCircle(X(px + 253), X(py + vy + 19), X(3));
+      T(272, vy + 4, vowName(v.vowId), 32, '#f3e3b5');
+      const parts = this.vowLine(u).split(' · ');
+      T(272, vy + 23, parts.slice(1).join(' · '), 14, INK.dimHex).setWordWrapWidth(X(160)).setMaxLines(1);
+    } else T(234, vy, u.team === 'player' ? 'No vow sworn' : 'Enemies swear no vows', 14, INK.muteHex);
+    let ay = v ? vy + vBox + 8 : vy + 16;
+    if (player) {
+      T(234, ay, 'TRAIT', 14, INK.muteHex);
+      T(234, ay + 12, u.traits.length ? u.traits.map((id) => abilityLabel(id)).join(' · ') : '— Empty', 14, u.traits.length ? BONE : INK.muteHex);
+      ay += 30;
+    }
+    T(234, ay, 'ABILITIES', 14, INK.muteHex);
+    T(234, ay + 12, u.abilities.map((id) => abilityLabel(id)).join(' · ') || '—', 14, INK.dimHex).setWordWrapWidth(X(204));
     this.overlay = this.children.list.filter((o) => !before.has(o));
   }
 
@@ -1440,6 +1655,7 @@ export default class BattleScene extends Phaser.Scene {
   private chipClick(id: string): void {
     const u = getUnit(this.state, id);
     if (u.status === 'lost') return;
+    if (this.shiftKey?.isDown) { this.openSheet(id); return; }
     if (this.mode.kind === 'target') {
       const au = activeUnit(this.state);
       if (au && targetTiles(this.state, au, this.mode.abilityId).some((p) => samePoint(p, u.pos))) this.selectTarget(u.pos, true);
@@ -1636,6 +1852,7 @@ export default class BattleScene extends Phaser.Scene {
     c.hpLabel.setVisible(!!a && !this.dialogueOn);
     // No active unit (deploy): no empty card either.
     this.cardFrame?.setVisible(!!a && !this.dialogueOn);
+    if (this.sheetBtn) for (const o of [this.sheetBtn, this.sheetBtn.getData('glyph') as Phaser.GameObjects.GameObject | undefined]) (o as unknown as Phaser.GameObjects.Components.Visible | undefined)?.setVisible(!!a && !this.dialogueOn);
     if (!a) { for (const o of [c.name, c.cls, c.hpVal, c.stats, c.foot]) o.setText(''); c.portrait.removeAll(true); return; }
     const { x, y, w } = c.at;
     this.portrait(c.portrait, a, x + 6, y + 4, 30);
@@ -2112,7 +2329,14 @@ export default class BattleScene extends Phaser.Scene {
       this.drag = null;
       if (!d || d.moved) return;
       // Right-click without dragging cancels; right/middle drag pans (UX §2).
-      if (d.button === 2) { this.cancel(); return; }
+      if (d.button === 2) {
+        // Right-click on a unit opens its sheet (UX §4), except while aiming, where it backs out.
+        const p2 = this.input.activePointer;
+        const tile = this.mode.kind === 'target' ? null : this.pick(this.cameras.main.getWorldPoint(p2.x, p2.y));
+        const who = tile ? occupant(this.state, tile) : undefined;
+        if (who) this.openSheet(who.id); else this.cancel();
+        return;
+      }
       if (d.button !== 0) return;
       const p = this.input.activePointer;
       const t = this.pick(this.cameras.main.getWorldPoint(p.x, p.y));
@@ -2126,6 +2350,7 @@ export default class BattleScene extends Phaser.Scene {
     this.shiftKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT, false);
     kb.on('keyup-SHIFT', () => { if (this.mode.kind === 'target') this.refresh(); });
     kb.on('keydown', (e: KeyboardEvent) => {
+      if (this.overlayKind === 'sheet') { this.sheetKey(e); return; }
       if (this.overlayKind) {
         if (this.overlayKind === 'pause' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
           const n = this.pauseRows.length;
@@ -2138,6 +2363,7 @@ export default class BattleScene extends Phaser.Scene {
         return;
       }
       if (e.key === 'h' || e.key === 'H' || e.key === '?') { this.openOverlay('help'); return; }
+      if (e.key === 's' || e.key === 'S') { this.openSheetFor(); return; }
       if (e.key >= '1' && e.key <= '9') this.pressAction(Number(e.key) - 1);
       else if (e.key === 'w' || e.key === 'W') this.pressAction(this.buttons.findIndex((b) => b.id === 'wait'));
       else if (e.key === 'Escape') { if (!this.cancel() && ['move', 'facing', 'deploy'].includes(this.mode.kind)) this.openOverlay('pause'); }

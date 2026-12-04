@@ -196,6 +196,12 @@ const argv = process.argv.slice(2);
 const arg = (name: string, def: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1]! : def; };
 if (argv.length || process.env.SIM_MAIN) {
   if (!argv.includes('--map') && ['--units', '--deploy', '--runnerLeavesWards'].some((f) => argv.includes(f))) console.error('warning: --units, --deploy and --runnerLeavesWards only apply with --map; ignored');
+  if (argv.includes('--map') && argv.includes('--units')) {
+    const m = JSON.parse((readFileSync as (p: string, e: string) => string)(arg('map', ''), 'utf8')) as FieldMap;
+    const room = (m.deployMax ?? Infinity) - (m.guests?.length ?? 0);
+    const n = arg('units', '').split(',').filter(Boolean).length;
+    if (n > room) console.error(`warning: ${n} units listed but ${m.name} fields only ${room} besides its guests; the rest stay home`);
+  }
   console.log(JSON.stringify(simulate(Number(arg('runs', '100')), arg('squad', 'scripted') as 'scripted' | 'enemy', { traits: parseTraits(arg('traits', '')), battle: arg('battle', 'millFord') as SimBattle, squadLevel: argv.includes('--squadLevel') ? Number(arg('squadLevel', '0')) : undefined, map: argv.includes('--map') ? (JSON.parse((readFileSync as (p: string, e: string) => string)(arg('map', ''), 'utf8')) as FieldMap) : undefined,
     squad: argv.includes('--units') ? arg('units', '').split(',').filter(Boolean) : undefined,
     runnerLeavesWards: argv.includes('--runnerLeavesWards'),
