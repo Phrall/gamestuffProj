@@ -354,6 +354,8 @@ export default class BattleScene extends Phaser.Scene {
     playMusic(this, 'mus_battle_loop');
     const u = activeUnit(this.state);
     if (!u) { this.nextTurn(); return; }
+    // Saves are only written on a squad turn; anything else (an older or hand-made save) ends that turn and moves on.
+    if (u.team !== 'player' || u.civilian) { endTurn(this.state, u.facing); this.nextTurn(); return; }
     this.rebuildButtons();
     this.centerOnActive(true);
     this.mode = this.state.acted ? { kind: 'facing', facing: u.facing } : { kind: 'move' };
@@ -2224,6 +2226,12 @@ export default class BattleScene extends Phaser.Scene {
     this.overlay = this.children.list.filter((c) => !before.has(c));
   }
 
+  /** A squad unit's turn, waiting on the player (the only time a suspend can be written). */
+  private playerTurn(): boolean {
+    const u = activeUnit(this.state);
+    return !!u && u.team === 'player' && !u.civilian && ['move', 'facing', 'target'].includes(this.mode.kind) && !this.state.winner;
+  }
+
   /** Pause → Quit to title (UX §6.3): confirm, write the suspend save with the RNG state, go to the title. */
   private confirmQuit(): void {
     const stay = () => this.closeOverlay();
@@ -2234,6 +2242,7 @@ export default class BattleScene extends Phaser.Scene {
       esc: stay,
       rows: [
         { label: `[Enter] ${t('ui.save.quit')}`, fn: () => {
+          if (!this.playerTurn()) { this.closeOverlay(); return; }
           const ok = writeSuspend(this.battleId, this.state);
           console.info('[oathbound] battle suspended', JSON.stringify({ battle: this.battleId, turn: this.state.turnNumber, ok }));
           this.closeOverlay();
@@ -2299,7 +2308,10 @@ export default class BattleScene extends Phaser.Scene {
         // UX §6.3: mid-battle the row is Quit to title, which suspends; before Begin nothing has started.
         this.mode.kind === 'deploy'
           ? [() => 'Back to title', () => { this.closeOverlay(); this.scene.start('Menu'); }]
-          : [() => 'Quit to title', () => this.confirmQuit()],
+          // QA on #77: the ≡ button opens Pause in any mode; a half-done enemy turn can't be suspended or replayed.
+          : this.playerTurn()
+            ? [() => 'Quit to title', () => this.confirmQuit()]
+            : [() => 'Quit: wait for your turn', () => sfx(this, 'ui_back')],
       ];
       const ring = this.add.graphics().setDepth(2904);
       this.pauseRows = items.map(([label, fn], i) => {
