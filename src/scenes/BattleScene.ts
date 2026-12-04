@@ -271,6 +271,7 @@ export default class BattleScene extends Phaser.Scene {
     this.objPlate = [];
     this.lastTurnTeam = null;
     this.liveGfx = null;
+    this.wallLevels = null;
     this.horns = [];
     this.eventBanners = [];
     this.bannerBusy = false;
@@ -1060,6 +1061,7 @@ export default class BattleScene extends Phaser.Scene {
     // Height v2 (Art height64 README, preview_v2.py): pick the shape from the heights and the view.
     const tile = tileAt(this.state.map, { x, y });
     if (tile && this.setup.deployZones && this.textures.exists(FIELD)) { this.drawFieldTile(x, y, tile, depth); return; }
+    if (tile && this.battleId in SLICE_BATTLES && this.textures.exists(FIELD) && this.textures.get(FIELD).has('wall_cottage') && this.drawSliceTile(x, y, tile, depth)) return;
     const frac = h % 1 !== 0;
     const low = kind === 'boulder' ? 0 : this.sideBits(x, y, (n) => isLowSide(h, n));
     let km = 0;
@@ -1098,7 +1100,111 @@ export default class BattleScene extends Phaser.Scene {
     if (prop) this.props.push(this.terrain(prop, c.x, c.y + 12, depth + 0.5, true).setData('tile', { x, y }).setData('dy', 12));
     const tile2 = tileAt(this.state.map, { x, y });
     const terr = tile2?.terrain ?? tile2?.kind;
-    if (tile2 && terr && ['cottageWall', 'chapelWall', 'fence', 'marsh', 'wellRim'].includes(terr)) this.drawSliceStandIn(x, y, tile2, terr, depth);
+    if (tile2 && terr && ['cottageWall', 'chapelWall', 'fence', 'marsh', 'wellRim'].includes(terr) && !this.textures.get(FIELD)?.has('wall_cottage')) this.drawSliceStandIn(x, y, tile2, terr, depth);
+  }
+
+  /** Each connected group of wall tiles stands at one level: the highest walkable height around it (Art, Dec 4). */
+  private wallLevels: Map<string, number> | null = null;
+
+  private wallLevel(p: Point): number {
+    if (!this.wallLevels || this.wallLevels.get('map') !== this.state.map.width * 1000 + this.state.map.height) {
+      const m = new Map<string, number>([['map', this.state.map.width * 1000 + this.state.map.height]]);
+      const isX = (q: Point) => tileAt(this.state.map, q)?.kind === 'wall';
+      for (const t0 of this.state.map.tiles.map((_, i) => ({ x: i % this.state.map.width, y: Math.floor(i / this.state.map.width) }))) {
+        if (!isX(t0) || m.has(key(t0))) continue;
+        const grp: Point[] = [], st = [t0], hs: number[] = [];
+        m.set(key(t0), 0);
+        while (st.length) {
+          const a = st.pop()!;
+          grp.push(a);
+          for (const d of Object.values(LOGICAL)) {
+            const n = { x: a.x + d.x, y: a.y + d.y };
+            const nt = tileAt(this.state.map, n);
+            if (!nt) continue;
+            if (isX(n)) { if (!m.has(key(n))) { m.set(key(n), 0); st.push(n); } } else hs.push(Math.floor(nt.height));
+          }
+        }
+        const lv = hs.length ? Math.max(...hs) : 0;
+        for (const q of grp) m.set(key(q), lv);
+      }
+      this.wallLevels = m;
+    }
+    return this.wallLevels.get(key(p)) ?? 0;
+  }
+
+  /** A field64 frame placed at a level, lifted by its drawDy (Art's JSON). */
+  private fieldPiece(name: string, x: number, y: number, lv: number, depth: number): Phaser.GameObjects.Image | null {
+    if (!this.textures.get(FIELD).has(name)) return null;
+    const c = this.tc(x, y, lv);
+    const f = this.textures.get(FIELD).get(name) as Phaser.Textures.Frame & { customData?: { drawDy?: number } };
+    return this.terrain(name, c.x, c.y - this.iso.tileH / 2 + (f.customData?.drawDy ?? 0), depth, false, FIELD);
+  }
+
+  /**
+   * Battles 2 and 3 in Art's field64 pieces (height64 README, "field64 additions for battles 2 and 3", preview_slice23.py):
+   * cottage and chapel wall blocks, fences, the well rim, marsh, the chapel floor and doors. Returns false for plain tiles.
+   */
+  private drawSliceTile(x: number, y: number, t: Tile, depth: number): boolean {
+    const terr = t.terrain ?? t.kind;
+    const slabs = (to: number, plainTop = true) => {
+      for (let lv = -1; lv <= to; lv++) {
+        const c = this.tc(x, y, lv);
+        this.terrain(lv < to || plainTop ? 'ground_plain' : `ground_${String(this.variant(x, y, 19)).padStart(2, '0')}`, c.x, c.y - this.iso.tileH / 2, depth);
+      }
+    };
+    // The screen axis of a run along logical y ('v' or 'u'), per view, as for the bridge deck.
+    const axisY = [2, 8].includes(this.screenBit(LOGICAL.N)) ? 'v' : 'u';
+    const axisX = axisY === 'v' ? 'u' : 'v';
+    const at = (dx: number, dy: number) => tileAt(this.state.map, { x: x + dx, y: y + dy });
+    if (t.kind === 'wall') {
+      const L = this.wallLevel({ x, y });
+      slabs(L);
+      this.fieldPiece(terr === 'chapelWall' ? 'wall_chapel' : 'wall_cottage', x, y, L, depth + 0.3);
+      this.feet.set(`${x},${y}`, 0);
+      return true;
+    }
+    if (t.kind === 'fence') {
+      slabs(0, false);
+      const alongX = at(-1, 0)?.kind === 'fence' || at(1, 0)?.kind === 'fence';
+      const f = this.fieldPiece(`fence_${alongX ? axisX : axisY}`, x, y, 0, depth + 0.3);
+      if (f) this.props.push(f.setData('tile', { x, y }).setData('dy', 0));
+      this.feet.set(`${x},${y}`, 0);
+      return true;
+    }
+    if (terr === 'wellRim') {
+      slabs(1);
+      let cc = 0;
+      for (const d of Object.values(LOGICAL)) if (tileAt(this.state.map, { x: x + d.x, y: y + d.y })?.terrain === 'wellRim') cc |= this.screenBit(d);
+      const name = `well_lo_c${String(cc).padStart(2, '0')}`;
+      this.fieldPiece(name, x, y, 2, depth);
+      this.feet.set(`${x},${y}`, this.frameFeet(name, FIELD));
+      return true;
+    }
+    if (t.kind === 'marsh') {
+      for (let lv = -1; lv < t.height; lv++) this.fieldPiece('marsh_slab', x, y, lv, depth);
+      const m = this.sideBits(x, y, (n) => !!n && n.kind !== 'wall' && n.height < t.height);
+      const name = m && this.textures.get(FIELD).has(`marsh_hi_${String(m).padStart(2, '0')}`) ? `marsh_hi_${String(m).padStart(2, '0')}` : 'marsh_hi_00';
+      this.fieldPiece(name, x, y, t.height, depth);
+      this.feet.set(`${x},${y}`, 0);
+      return true;
+    }
+    if (terr === 'chapelDoor') {
+      slabs(0);
+      this.fieldPiece('floor_hi', x, y, 1, depth);
+      const wallsNS = at(0, -1)?.kind === 'wall' || at(0, 1)?.kind === 'wall';
+      this.fieldPiece(`door_arch_${wallsNS ? axisY : axisX}`, x, y, 1, depth + 0.3);
+      this.feet.set(`${x},${y}`, this.frameFeet('floor_hi', FIELD));
+      return true;
+    }
+    // Saltmarsh's chapel floor: the whole-height-1 tiles inside the walls.
+    const f = CHAPEL_FLOOR[this.state.map.id];
+    if (f && t.height === 1 && x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1 && !STEPS[this.state.map.id]?.[`${x},${y}`]) {
+      slabs(0);
+      this.fieldPiece('floor_hi', x, y, 1, depth);
+      this.feet.set(`${x},${y}`, this.frameFeet('floor_hi', FIELD));
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -4387,6 +4493,8 @@ export default class BattleScene extends Phaser.Scene {
 
 /** Battles 2 and 3: Writing's terrain names apply on these maps. */
 const SLICE_BATTLES = { ashfordGreen: true, saltmarshChapel: true } as const;
+/** Saltmarsh's chapel floor (Art's preview_slice23.py): whole-height-1 tiles in this box. */
+const CHAPEL_FLOOR: Record<string, { x0: number; x1: number; y0: number; y1: number }> = { saltmarshChapel: { x0: 3, x1: 6, y0: 2, y1: 6 } };
 
 /** Move preview palette (UX §1). */
 const PV = { bone: 0xede6d3, ring: 0xc0533f };
