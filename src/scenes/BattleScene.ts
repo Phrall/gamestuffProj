@@ -29,7 +29,7 @@ import { mulberry32 } from '../core/rng';
 import { dangerZone, engagedUnits, type Reach } from '../core/threat';
 import { SwingLayer, type SwingHost } from './swing';
 import { isLowSide, swingDepth, swingPoint, type SwingView } from '../render/swing';
-import { FIELD, HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, hasArt, hudBoxSkin, hudImage, hudPanel, hudPlate, setBoxFrame, setButtonState, UI16, type BoxFrame, type ButtonState } from '../art';
+import { ANIME, skyKey, type Sky, FIELD, HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, hasArt, hudBoxSkin, hudImage, hudPanel, hudPlate, setBoxFrame, setButtonState, UI16, type BoxFrame, type ButtonState } from '../art';
 import { abilitySound, buttonSounds, cycleVolume, initVolume, isAttack, playMusic, sfx, sting, toggleMute, volumeLabel } from '../audio';
 
 type Mode =
@@ -314,6 +314,7 @@ export default class BattleScene extends Phaser.Scene {
 
     this.art = hasArt(this);
     this.setupCameras();
+    this.addSky();
     this.drawMap();
     for (const u of this.state.units) this.views.set(u.id, this.makeUnitView(u));
     // Camera C test: ?fps=1 shows the frame rate and the slowest frame of the last second (for checking on a real GPU).
@@ -3717,6 +3718,7 @@ export default class BattleScene extends Phaser.Scene {
   private lastCamSize = { w: canvasSize().width, h: canvasSize().height };
 
   private sortCameras(): void {
+    this.fitSky();
     for (const o of this.children.list) {
       if (this.sorted.has(o)) continue;
       this.sorted.add(o);
@@ -3725,6 +3727,22 @@ export default class BattleScene extends Phaser.Scene {
       else this.uiCam.ignore(o);
     }
   }
+
+  /** Anime look (?anime=1): Art's sky gradient behind the board instead of the void. */
+  private sky: Phaser.GameObjects.Image | null = null;
+  private addSky(): void {
+    this.sky = null;
+    const key = skyKey(BattleScene.SKY[this.battleId] ?? 'day');
+    if (!ANIME || !this.textures.exists(key)) return;
+    this.sky = this.add.image(0, 0, key).setScrollFactor(0).setDepth(-100000);
+  }
+  /** Cover the main camera at any zoom: a scroll-factor-0 image is still scaled by the zoom about the centre. */
+  private fitSky(): void {
+    if (!this.sky) return;
+    const cam = this.cameras.main;
+    this.sky.setPosition(cam.width / 2, cam.height / 2).setScale(Math.max(cam.width / this.sky.width, cam.height / this.sky.height) / cam.zoom);
+  }
+  private static readonly SKY: Partial<Record<string, Sky>> = { saltmarshChapel: 'dusk', hollowRoad: 'dusk' };
 
   /** True when the pointer is over the board area, not the timeline strip or the bottom panels. */
   private onBoard(p: Phaser.Input.Pointer): boolean {
