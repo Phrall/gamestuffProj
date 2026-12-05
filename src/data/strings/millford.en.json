@@ -637,7 +637,9 @@
     },
     "turn": {
       "wait": "Wait",
-      "endTurn": "End turn"
+      "endTurn": "End turn",
+      "undoHint": "U or Esc: undo move",
+      "undone": "{unit} steps back"
     },
     "timeline": {
       "title": "Turn order",

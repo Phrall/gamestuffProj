@@ -13,7 +13,7 @@ import { drawMinimap, minimapIso, type MinimapDot } from './minimap';
 import { objectiveLine } from './battleInfo';
 import { slicePlate, sliceRule, twistLine, villagerName } from './sliceUi';
 import { escapeRoute, planTurn } from '../core/ai';
-import { activeUnit, createBattle, endTurn, getUnit, isAsleep, moveUnit, startNextTurn, twistTiles, useAbility, type BattleState } from '../core/battle';
+import { activeUnit, createBattle, endTurn, getUnit, isAsleep, moveUnit, canUndoMove, undoMove, startNextTurn, twistTiles, useAbility, type BattleState } from '../core/battle';
 import { abilityReady, weaponOk, areaTiles, inRange, previewAction, targetTiles } from '../core/combat';
 import { DIRS, FACINGS, facingToward, heightAt, key, samePoint, tileAt } from '../core/grid';
 import { moveTree, occupant, pathTo, reachableTiles } from '../core/pathfinding';
@@ -2323,7 +2323,7 @@ export default class BattleScene extends Phaser.Scene {
     shade.on('pointerdown', (p: Phaser.Input.Pointer, x: number, y: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, y, ev); this.closeOverlay(); });
     const pw = kind === 'help' ? 300 : 150;
     // Help fits its key list (UX review of #65); pause fits its four rows.
-    const left = ['Click: move, select, confirm', 'Right-click / Esc: back', '1-6: actions   W: wait', 'Tab / Shift+Tab: next target', 'Enter / Space: confirm', 'Arrows: facing after acting', 'S: unit sheet   Z: zones', 'F or hold Space: fast enemy turns'];
+    const left = ['Click: move, select, confirm', 'Right-click / Esc: back', 'U: undo move', '1-6: actions   W: wait', 'Tab / Shift+Tab: next target', 'Enter / Space: confirm', 'Arrows: facing after acting', 'S: unit sheet   Z: zones', 'F or hold Space: fast enemy turns'];
     const right = ['Drag, arrows: pan', 'Wheel, + / -: zoom', 'Q / E: rotate', 'C: centre on unit', 'R / Home: reset view', 'M: mute   T: danger   H: help', 'N: map   G: group   O: goal'];
     const probe = kind === 'help' ? text(this, 0, 0, left.join('\n'), 14).setLineSpacing(X(3)) : null;
     const listH = probe ? Math.ceil(probe.height / LP) : 0;
@@ -3428,6 +3428,7 @@ export default class BattleScene extends Phaser.Scene {
     else if (!u) h = '';
     else if (u.team === 'enemy' || u.civilian) h = `${u.name} is acting…`;
     // UX ui-revamp §3: the move hint hides once the player has moved once this session.
+    else if (this.mode.kind === 'move' && canUndoMove(this.state)) h = t('ui.turn.undoHint');
     else if (this.mode.kind === 'move') h = movedOnce ? '' : this.state.moved ? 'Choose an action, or End turn' : 'Click a blue tile to move, or choose an action';
     else if (this.mode.kind === 'target') h = this.mode.selected ? 'Click again or Enter to confirm · Tab next · Esc back' : 'Click a target, or Tab to cycle · Esc back';
     else if (this.mode.kind === 'facing') h = 'Choose facing: click a gold tile or use arrow keys, Enter to confirm';
@@ -3517,6 +3518,7 @@ export default class BattleScene extends Phaser.Scene {
       if (e.key >= '1' && e.key <= '9') this.pressAction(Number(e.key) - 1);
       else if (e.key === 'w' || e.key === 'W') this.pressAction(this.buttons.findIndex((b) => b.id === 'wait'));
       else if (e.key === 'Escape') { if (!this.cancel() && ['move', 'facing', 'deploy'].includes(this.mode.kind)) this.openOverlay('pause'); }
+      else if (e.key === 'u' || e.key === 'U') this.takeBackMove();
       else if (e.key === 'm' || e.key === 'M') toggleMute(this);
       else if (e.key === 'd' || e.key === 'D') this.toggleDebug();
       else if (e.key === 'q' || e.key === 'Q') this.rotateView(-1);
@@ -4218,8 +4220,23 @@ export default class BattleScene extends Phaser.Scene {
     if (this.mode.kind === 'target' && this.mode.selected) this.mode = { kind: 'target', abilityId: this.mode.abilityId }; // back one step
     else if (this.mode.kind === 'target') this.mode = { kind: 'move' };
     else if (this.mode.kind === 'facing' && !this.state.acted) this.mode = { kind: 'move' };
+    else if (this.mode.kind === 'move' && this.takeBackMove()) return true;
     this.refresh();
     return this.mode !== was;
+  }
+
+  /** Move undo (Producer, Dec 18 #6): U, or Esc in move mode, puts the unit back where it started the turn. */
+  private takeBackMove(): boolean {
+    const u = activeUnit(this.state);
+    if (!u || u.team !== 'player' || this.mode.kind !== 'move' || !canUndoMove(this.state)) return false;
+    undoMove(this.state);
+    this.eventCursor = Math.min(this.eventCursor, this.state.events.length);
+    this.placeUnit(u, u.pos);
+    this.log.push(t('ui.turn.undone', { unit: u.name }));
+    this.logTimes.push(this.time.now);
+    sfx(this, 'ui_back');
+    this.refresh();
+    return true;
   }
 
   private async clickTile(p: Point): Promise<void> {
