@@ -1,0 +1,733 @@
+{
+ "_status": "DRAFT v1 (2026-12-05), tuned. Same terrain, two routes chosen before the battle. Breach 77.0% (300 runs), defend 77.6% (500 runs) at par. Names per Writer (gear-battles-strings.json v0.9, battles.greywall).",
+ "_for": "Build each route as a field map: shared terrain + that route's block (deployZones, deployMax, guests, groups, enemies, objectives).",
+ "name": "Greywall",
+ "squadLevel": 10,
+ "size": [
+  20,
+  20
+ ],
+ "legend": {
+  "X": {
+   "kind": "wall",
+   "impassable": true,
+   "terrain": "townWall"
+  },
+  "R": {
+   "kind": "road",
+   "terrain": "road"
+  },
+  "T": {
+   "kind": "ground",
+   "cost": 2,
+   "terrain": "trees"
+  }
+ },
+ "rows": [
+  "2 2 2 2 2 2 2 2 3 3 3 3 2 2 2 2 2 2 2 2",
+  "2 2 2 2 2 2 2 2 3 3 3 3 2 2 2 2 2 2 2 2",
+  "2 2 X X 2 2 2 2 3 3 3 3 2 2 2 X X 2 2 2",
+  "2 2 2 2 2 2 2 2 2 2.5 2.5 2 2 2 2 2 2 2 2 2",
+  "2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2",
+  "2 2 2 2 X X 2 2 2 2 2 2 2 2 X X 2 2 2 2",
+  "2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2",
+  "2.5 2.5 2.5 2.5 2.5 2.5 2.5 2.5 2.5 R2 R2 2.5 2.5 2.5 2.5 2.5 2.5 2.5 2.5 2.5",
+  "X X 2 2 2 X X X X R1.5 R1.5 X X X X X 2 2 X X",
+  "1 1 1.5 1.5 1.5 1 1 1 1 R1 R1 1 1 1 1 1 1.5 1.5 1 1",
+  "0.5 0.5 1 1 1 0.5 0.5 0.5 0.5 R0.5 R0.5 0.5 0.5 0.5 0.5 0.5 1 1 0.5 0.5",
+  "0 0 0.5 0.5 0.5 0 0 0 0 R0 R0 0 T0 0 0 0 0.5 0.5 0 0",
+  "0 0 0 0 0 0 T0 0 0 R0 R0 0 0 0 0 0 0 0 T0 0",
+  "0 T0 0 0 0 0 0 0 0 R0 R0 0 0 T0 0 0 0 0 0 0",
+  "0 0 0 0 0 0.5 1 1 0.5 R0 R0 0 0 0 0 0 0 0 0 0",
+  "0 0 0 0 0 0 0 T0 0 R0 R0 0.5 1 1 0.5 0 0 0 0 0",
+  "0 0 0 0 0 0 0 0 0 R0 R0 0 0 0 T0 0 0 0 0 0",
+  "0 0 0 0 T0 0 0 0 0 R0 R0 0 0 0 0 0 0 0 0 0",
+  "0 T0 0 0 0 0 0 0 0 R0 R0 0 0 0 0 0 T0 0 0 0",
+  "0 0 0 0 0 0 0 0 0 R0 R0 0 0 0 0 0 0 0 0 0"
+ ],
+ "routes": {
+  "breach": {
+   "deployZones": [
+    {
+     "id": "main",
+     "tiles": [
+      [
+       6,
+       18
+      ],
+      [
+       7,
+       18
+      ],
+      [
+       8,
+       18
+      ],
+      [
+       9,
+       18
+      ],
+      [
+       10,
+       18
+      ],
+      [
+       11,
+       18
+      ],
+      [
+       12,
+       18
+      ],
+      [
+       13,
+       18
+      ],
+      [
+       6,
+       19
+      ],
+      [
+       7,
+       19
+      ],
+      [
+       8,
+       19
+      ],
+      [
+       9,
+       19
+      ],
+      [
+       10,
+       19
+      ],
+      [
+       11,
+       19
+      ],
+      [
+       12,
+       19
+      ],
+      [
+       13,
+       19
+      ]
+     ]
+    }
+   ],
+   "deployMax": 6,
+   "guests": [
+    {
+     "id": "orrin",
+     "class": "duelist",
+     "name": "Orrin"
+    }
+   ],
+   "groups": [
+    {
+     "id": "wallWest",
+     "wake": {
+      "radius": 6,
+      "onDamage": true
+     }
+    },
+    {
+     "id": "wallEast",
+     "wake": {
+      "radius": 3,
+      "onDamage": true,
+      "trigger": [
+       {
+        "groupWiped": "wallWest"
+       },
+       {
+        "turn": 5
+       }
+      ]
+     }
+    },
+    {
+     "id": "gate",
+     "wake": {
+      "radius": 3,
+      "onDamage": true,
+      "trigger": [
+       {
+        "groupWiped": "wallEast"
+       },
+       {
+        "turn": 8
+       }
+      ]
+     }
+    },
+    {
+     "id": "keep",
+     "wake": {
+      "radius": 4,
+      "onDamage": true,
+      "trigger": [
+       {
+        "groupWiped": "gate"
+       },
+       {
+        "tile": {
+         "rows": [
+          0,
+          4
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "enemies": [
+    {
+     "id": "a2",
+     "name": "Court Levy",
+     "statClass": "raider",
+     "level": 10,
+     "pos": [
+      6,
+      7
+     ],
+     "facing": "S",
+     "abilities": [
+      "hack",
+      "torch"
+     ],
+     "group": "wallWest",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "s1",
+     "name": "Sealbearer Spear",
+     "statClass": "courtSpearman",
+     "level": 10,
+     "pos": [
+      3,
+      7
+     ],
+     "facing": "S",
+     "abilities": [
+      "thrust"
+     ],
+     "group": "wallWest",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "a3",
+     "name": "Court Levy",
+     "statClass": "raider",
+     "level": 10,
+     "pos": [
+      13,
+      7
+     ],
+     "facing": "S",
+     "abilities": [
+      "hack",
+      "torch"
+     ],
+     "group": "wallEast",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "s2",
+     "name": "Sealbearer Spear",
+     "statClass": "courtSpearman",
+     "level": 10,
+     "pos": [
+      16,
+      7
+     ],
+     "facing": "S",
+     "abilities": [
+      "thrust"
+     ],
+     "group": "wallEast",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "s3",
+     "name": "Sealbearer Spear",
+     "statClass": "courtSpearman",
+     "level": 10,
+     "pos": [
+      9,
+      7
+     ],
+     "facing": "S",
+     "abilities": [
+      "thrust"
+     ],
+     "group": "gate",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "s4",
+     "name": "Sealbearer Spear",
+     "statClass": "courtSpearman",
+     "level": 10,
+     "pos": [
+      10,
+      7
+     ],
+     "facing": "S",
+     "abilities": [
+      "thrust"
+     ],
+     "group": "gate",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "edric",
+     "name": "Edric Pell",
+     "statClass": "courtCaptain",
+     "level": 10,
+     "pos": [
+      9,
+      1
+     ],
+     "facing": "S",
+     "abilities": [
+      "strike",
+      "cleave"
+     ],
+     "group": "keep",
+     "yieldBelow": 0.5
+    },
+    {
+     "id": "captain",
+     "name": "Wall Captain",
+     "statClass": "courtCaptain",
+     "level": 10,
+     "pos": [
+      10,
+      1
+     ],
+     "facing": "S",
+     "abilities": [
+      "strike",
+      "cleave"
+     ],
+     "group": "keep",
+     "yieldBelow": 0.25,
+     "leader": true
+    },
+    {
+     "id": "binder",
+     "name": "Oath-Binder",
+     "statClass": "oathBinder",
+     "level": 10,
+     "pos": [
+      10,
+      0
+     ],
+     "facing": "S",
+     "abilities": [
+      "binderSpark",
+      "binderMend"
+     ],
+     "group": "keep",
+     "yieldBelow": 0.25
+    }
+   ],
+   "objectives": [
+    {
+     "id": "takeTheKeep",
+     "kind": "reach",
+     "tiles": [
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ],
+      [
+       8,
+       2
+      ],
+      [
+       9,
+       2
+      ],
+      [
+       10,
+       2
+      ],
+      [
+       11,
+       2
+      ]
+     ],
+     "required": true
+    }
+   ]
+  },
+  "defend": {
+   "deployZones": [
+    {
+     "id": "main",
+     "tiles": [
+      [
+       6,
+       3
+      ],
+      [
+       7,
+       3
+      ],
+      [
+       8,
+       3
+      ],
+      [
+       9,
+       3
+      ],
+      [
+       10,
+       3
+      ],
+      [
+       11,
+       3
+      ],
+      [
+       12,
+       3
+      ],
+      [
+       13,
+       3
+      ],
+      [
+       6,
+       4
+      ],
+      [
+       7,
+       4
+      ],
+      [
+       8,
+       4
+      ],
+      [
+       9,
+       4
+      ],
+      [
+       10,
+       4
+      ],
+      [
+       11,
+       4
+      ],
+      [
+       12,
+       4
+      ],
+      [
+       13,
+       4
+      ]
+     ]
+    }
+   ],
+   "deployMax": 6,
+   "guests": [
+    {
+     "id": "edric",
+     "class": "warden",
+     "name": "Edric Pell"
+    }
+   ],
+   "groups": [
+    {
+     "id": "west",
+     "wake": {
+      "radius": 6,
+      "onDamage": true,
+      "trigger": [
+       {
+        "turn": 1
+       }
+      ]
+     }
+    },
+    {
+     "id": "east",
+     "wake": {
+      "radius": 6,
+      "onDamage": true,
+      "trigger": [
+       {
+        "groupWiped": "west"
+       },
+       {
+        "turn": 4
+       }
+      ]
+     }
+    },
+    {
+     "id": "gate",
+     "wake": {
+      "radius": 6,
+      "onDamage": true,
+      "trigger": [
+       {
+        "groupWiped": "east"
+       },
+       {
+        "turn": 7
+       }
+      ]
+     }
+    },
+    {
+     "id": "captain",
+     "wake": {
+      "radius": 6,
+      "onDamage": true,
+      "trigger": [
+       {
+        "groupWiped": "gate"
+       },
+       {
+        "turn": 10
+       }
+      ]
+     }
+    }
+   ],
+   "enemies": [
+    {
+     "id": "w1",
+     "name": "Open Hand Rebel",
+     "statClass": "raider",
+     "level": 11,
+     "pos": [
+      2,
+      15
+     ],
+     "facing": "N",
+     "abilities": [
+      "hack",
+      "torch"
+     ],
+     "group": "west",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "w2",
+     "name": "Open Hand Rebel",
+     "statClass": "raider",
+     "level": 11,
+     "pos": [
+      4,
+      15
+     ],
+     "facing": "N",
+     "abilities": [
+      "hack",
+      "torch"
+     ],
+     "group": "west",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "w3",
+     "name": "Hand Slinger",
+     "statClass": "raiderSlinger",
+     "level": 11,
+     "pos": [
+      3,
+      17
+     ],
+     "facing": "N",
+     "abilities": [
+      "sling"
+     ],
+     "group": "west",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "e1",
+     "name": "Open Hand Rebel",
+     "statClass": "raider",
+     "level": 11,
+     "pos": [
+      16,
+      15
+     ],
+     "facing": "N",
+     "abilities": [
+      "hack",
+      "torch"
+     ],
+     "group": "east",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "e2",
+     "name": "Open Hand Rebel",
+     "statClass": "raider",
+     "level": 11,
+     "pos": [
+      18,
+      15
+     ],
+     "facing": "N",
+     "abilities": [
+      "hack",
+      "torch"
+     ],
+     "group": "east",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "e3",
+     "name": "Hand Slinger",
+     "statClass": "raiderSlinger",
+     "level": 11,
+     "pos": [
+      17,
+      17
+     ],
+     "facing": "N",
+     "abilities": [
+      "sling"
+     ],
+     "group": "east",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "g1",
+     "name": "Bloodcoat",
+     "statClass": "reaver",
+     "level": 11,
+     "pos": [
+      9,
+      14
+     ],
+     "facing": "N",
+     "abilities": [
+      "strike",
+      "lunge"
+     ],
+     "group": "gate",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "g2",
+     "name": "Open Hand Rebel",
+     "statClass": "raider",
+     "level": 11,
+     "pos": [
+      10,
+      14
+     ],
+     "facing": "N",
+     "abilities": [
+      "hack",
+      "torch"
+     ],
+     "group": "gate",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "g3",
+     "name": "Hand Slinger",
+     "statClass": "raiderSlinger",
+     "level": 11,
+     "pos": [
+      9,
+      16
+     ],
+     "facing": "N",
+     "abilities": [
+      "sling"
+     ],
+     "group": "gate",
+     "yieldBelow": 0.25
+    },
+    {
+     "id": "teague",
+     "name": "Captain Teague",
+     "statClass": "raiderChief",
+     "level": 12,
+     "pos": [
+      10,
+      18
+     ],
+     "facing": "N",
+     "abilities": [
+      "strike",
+      "cleave"
+     ],
+     "group": "captain",
+     "leader": true
+    },
+    {
+     "id": "c1",
+     "name": "Shield-Breaker",
+     "statClass": "forsworn",
+     "level": 11,
+     "pos": [
+      9,
+      18
+     ],
+     "facing": "N",
+     "abilities": [
+      "strike",
+      "cleave"
+     ],
+     "group": "captain",
+     "yieldBelow": 0.25
+    }
+   ],
+   "objectives": [
+    {
+     "id": "breakAssault",
+     "kind": "defeat",
+     "unit": "teague",
+     "required": true
+    }
+   ]
+  }
+ }
+}

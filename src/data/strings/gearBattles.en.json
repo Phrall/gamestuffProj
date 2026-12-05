@@ -1,6 +1,6 @@
 {
-  "_version": "0.2",
-  "_notes": "Keys follow data ids: items.<itemId>, statuses.<statusId>, battles.<battleId>.groups.<groupId>. Gear has name, effect (list rows and slot rows), tooltip (full rule, detail box and hover) and flavour (detail box, under the rule). Consumables add shortName for the 40x40 pouch slots. statuses.wardedSalt shows the name Warded with its own numbers. Ids confirmed by Design (Dec 3): brannoc, hale (guest Warden), rafe (non-combat, shop face), crackedOathstone (junk), status holdTheLine. items.sealRod is enemy-only (ui16 atlas). Party flavour: show one roster line under the selected unit (random), and one camp line in the Party footer per visit; add campAfterHollowRoad to the pool once Rafe has joined.",
+  "_version": "0.11",
+  "_notes": "Keys follow data ids: items.<itemId>, statuses.<statusId>, battles.<battleId>.groups.<groupId>. Gear has name, effect (list rows and slot rows), tooltip (full rule, detail box and hover) and flavour (detail box, under the rule). Consumables add shortName for the 40x40 pouch slots. statuses.wardedSalt shows the name Warded with its own numbers. Ids confirmed by Design (Dec 3): brannoc, hale (guest Warden), rafe (non-combat, shop face), crackedOathstone (junk), status holdTheLine. items.sealRod is enemy-only (ui16 atlas). Party flavour: show one roster line (random) as a dim line under the class line in the Units tab header, and one camp line in the footer after the key hints, per visit. ui.party.nextBattle is the stopgap until camp exists; then use ui.party.back; add campAfterHollowRoad to the pool once Rafe has joined.",
   "_params": {
     "items.*": "From equipment-items.json, by item id: {atk},{mag},{def},{res},{weight} from gear; {hit} from perk; {vit},{dex},{agi},{str},{int},{wil} from attrs; {heal},{revivePct} from use; {rangeMin},{rangeMax} = use.range[0],[1]; {price}; {sell} = floor(price * economy.sellRate).",
     "items.emberFlask": "{burn} = -statuses.burning.tick.hp (3), {burnTicks} = statuses.burning.duration.ticks (2).",
@@ -21,7 +21,11 @@
     "assessor": "The Assessor",
     "edric": "Edric",
     "brannoc": "Brannoc",
-    "rafe": "Rafe"
+    "rafe": "Rafe",
+    "corran": "Corran",
+    "hask": "Hask",
+    "orrin": "Orrin",
+    "teague": "Teague"
   },
   "scenes": {
     "greywaterCrossing.pre": [
@@ -270,7 +274,93 @@
         "speaker": "maren",
         "text": "We go again. Slower this time."
       }
+    ],
+    "ashfordBurns.recognise": [
+      {
+        "id": "A2_B07_REC_001",
+        "speaker": "calla",
+        "text": "I know that face. Three years ago you burned Ashford's barns, and we all blamed bandits. You're Hask."
+      },
+      {
+        "id": "A2_B07_REC_002",
+        "speaker": "hask",
+        "text": "And you're the Sister who patched us up after. Small world, small village."
+      }
+    ],
+    "ashfordBurns.haskYields": [
+      {
+        "id": "A2_B07_YLD_001",
+        "speaker": "hask",
+        "text": "Sister! You keep a door open for anyone, don't you? Keep it open now."
+      }
     ]
+  },
+  "barks": {
+    "hale": {
+      "attack": [
+        "Off my bridge!",
+        "Thirty years I've kept this ford.",
+        "Mind the current, lad."
+      ],
+      "hit": [
+        "I've had worse from the river.",
+        "Ha! Old, not dead."
+      ],
+      "downed": [
+        "Leave me... get them across...",
+        "Not in this water... not again..."
+      ],
+      "revived": [
+        "Up. The ford's still mine.",
+        "Thank you. Now, where was I?"
+      ],
+      "kill": [
+        "That's one less toll.",
+        "Into the Greywater with you."
+      ],
+      "shaken": [
+        "I've buried enough here.",
+        "Captain, don't leave us this time."
+      ]
+    },
+    "varek": {
+      "attack": [
+        "A Crown a head!",
+        "Pay or swim!",
+        "Toll's due!"
+      ],
+      "hit": [
+        "That'll cost you extra.",
+        "Bridge rates just went up."
+      ],
+      "downed": [
+        "Keep... the change...",
+        "Should've charged... more..."
+      ],
+      "kill": [
+        "Paid in full.",
+        "One less to ferry."
+      ]
+    },
+    "brannoc": {
+      "attack": [
+        "Every step costs you!",
+        "My road, my rules!",
+        "Back down the hill!"
+      ],
+      "hit": [
+        "You climbed for that?",
+        "Stone's harder than you."
+      ],
+      "downed": [
+        "The quarry... was mine...",
+        "Court paid... in advance..."
+      ],
+      "kill": [
+        "More hands for the quarry.",
+        "Roll them back down."
+      ]
+    }
   },
   "battles": {
     "greywaterCrossing": {
@@ -321,6 +411,146 @@
         "plate": "Defeat Brannoc in the hill fort",
         "picker": "Defeat Warlord Brannoc at the top of the road.",
         "breakFort": "Defeat Warlord Brannoc in the quarry fort at the top of the Hollow Road."
+      }
+    },
+    "desertersWood": {
+      "name": "The Deserter's Wood",
+      "hunted": {
+        "corran": {
+          "name": "Corran Vey",
+          "shortName": "Corran",
+          "note": "A Sealbearer who broke his oath and ran."
+        }
+      },
+      "units": {
+        "raider": {
+          "name": "Deserter",
+          "shortName": "Deserter"
+        },
+        "raiderSlinger": {
+          "name": "Deserter Slinger",
+          "shortName": "Slinger"
+        },
+        "forsworn": {
+          "name": "Shield-Breaker",
+          "shortName": "Breaker"
+        },
+        "reaver": {
+          "name": "Bloodcoat",
+          "shortName": "Bloodcoat"
+        }
+      },
+      "groups": {
+        "pickets": "Wood pickets",
+        "west": "West camp",
+        "east": "East camp",
+        "stockade": "Stockade"
+      },
+      "objective": {
+        "plate": "Corner Corran in his tent · or rout all",
+        "picker": "Corner Corran Vey in the stockade.",
+        "cornerHim": "Reach Corran's tent on top of the stockade, or rout every deserter."
+      }
+    },
+    "ashfordBurns": {
+      "name": "Ashford Burns",
+      "leader": {
+        "hask": {
+          "name": "Hask",
+          "shortName": "Hask"
+        }
+      },
+      "units": {
+        "raider": {
+          "name": "Greycloak",
+          "shortName": "Greycloak",
+          "note": "Court grey, worn by people who aren't Court."
+        },
+        "raiderSlinger": {
+          "name": "Grey Slinger",
+          "shortName": "Slinger"
+        },
+        "guard": {
+          "name": "Open Hand Blade",
+          "shortName": "Hand Blade"
+        }
+      },
+      "twist": {
+        "groupName": "East road torches",
+        "warn": "Torches on the east road",
+        "fire": "More Greycloaks from the east",
+        "chipLabel": "East torches",
+        "hover": "3 more Greycloaks arrive from the east."
+      },
+      "objective": {
+        "plate": "Defeat or rout Hask · Escaped {n} / {max}",
+        "picker": "Stop Hask. Get Ashford's people out west.",
+        "full": "Defeat Hask or drive him off. Villagers who escape west: +{morale} morale, +{crowns} Crowns."
+      }
+    },
+    "greywall": {
+      "name": "Greywall",
+      "units": {
+        "levy": {
+          "name": "Court Levy",
+          "shortName": "Levy"
+        },
+        "sealbearerSpear": {
+          "name": "Sealbearer Spear",
+          "shortName": "Sealbearer"
+        },
+        "binder": {
+          "name": "Oath-Binder",
+          "shortName": "Binder"
+        },
+        "wallCaptain": {
+          "name": "Wall Captain",
+          "shortName": "Captain"
+        },
+        "rebel": {
+          "name": "Open Hand Rebel",
+          "shortName": "Rebel"
+        },
+        "rebelSlinger": {
+          "name": "Hand Slinger",
+          "shortName": "Slinger"
+        },
+        "teague": {
+          "name": "Captain Teague",
+          "shortName": "Teague"
+        }
+      },
+      "guest": {
+        "orrin": {
+          "name": "Orrin",
+          "title": "Open Hand Sergeant",
+          "route": "breach"
+        },
+        "edric": {
+          "name": "Edric",
+          "title": "The Assessor",
+          "route": "defend"
+        }
+      },
+      "route": {
+        "title": "Greywall: choose a side",
+        "prompt": "Both sides want the company at Greywall. Only one gets it.",
+        "defend": {
+          "label": "Defend: Court",
+          "detail": "Hold the town for the Court. Defeat Captain Teague's assault. Edric fights beside you."
+        },
+        "breach": {
+          "label": "Breach: Rebels",
+          "detail": "Storm the keep from the south with the Open Hand. Edric holds the wall against you."
+        },
+        "final": "This choice is final for this playthrough.",
+        "confirm": "Choose"
+      },
+      "objective": {
+        "breachPlate": "Take the keep · or rout the defenders",
+        "defendPlate": "Defeat Captain Teague",
+        "breachFull": "Reach the keep and hold its gate, or rout every defender on the wall.",
+        "defendFull": "Defeat Captain Teague, who leads the Open Hand assault on the town."
       }
     }
   },
@@ -450,6 +680,24 @@
       "effect": "+{def} Def · +{res} Res",
       "tooltip": "Armor (coat). +{def} Def, +{res} Res. No weight, so Eva is unchanged.",
       "flavour": "Cut close for footwork, padded where it counts."
+    },
+    "greatsword": {
+      "name": "Greatsword",
+      "effect": "+{atk} Atk",
+      "tooltip": "Weapon (greatsword). +{atk} Atk. Forsworn only.",
+      "flavour": "Too heavy to carry for long. The Forsworn don't plan on long."
+    },
+    "twinAxes": {
+      "name": "Twin Axes",
+      "effect": "+{atk} Atk",
+      "tooltip": "Weapon (axes). +{atk} Atk. Reaver only.",
+      "flavour": "One for the foe in front. One for whoever's next."
+    },
+    "reapingRod": {
+      "name": "Reaping Rod",
+      "effect": "+{mag} Mag",
+      "tooltip": "Weapon (rod). +{mag} Mag. Executioner only.",
+      "flavour": "A Court seal rod, ground down to a hook."
     },
     "oakCharm": {
       "name": "Oak Charm",
@@ -593,6 +841,26 @@
       "effect": "Morale +{morale}",
       "tooltip": "Rallied: +{morale} morale for the rest of the battle. Doesn't stack."
     },
+    "bleeding": {
+      "name": "Bleeding",
+      "effect": "Takes {bleed} damage a turn",
+      "tooltip": "Bleeding: takes {bleed} damage at the start of each of its next {ticks} turns. Grit Tonic stops it."
+    },
+    "marked": {
+      "name": "Marked",
+      "effect": "Takes +{vuln} damage",
+      "tooltip": "Marked: takes +{vuln} damage from every source until the end of its next turn."
+    },
+    "frenzied": {
+      "name": "Frenzied",
+      "effect": "Atk +{atk} · Eva −{eva}",
+      "tooltip": "Frenzied: +{atk} Atk and −{eva} Eva until its next turn."
+    },
+    "spite": {
+      "name": "Spite",
+      "effect": "Melee hits on it cost {thorns} HP",
+      "tooltip": "Spite: melee attackers that hit it take {thorns} damage until its next turn."
+    },
     "sanctuary": {
       "name": "Sanctuary",
       "effect": "Takes half damage",
@@ -704,6 +972,18 @@
         "duelCoat": {
           "one": "Duel coat",
           "many": "Duel coats"
+        },
+        "greatsword": {
+          "one": "Greatsword",
+          "many": "Greatswords"
+        },
+        "twinAxes": {
+          "one": "Twin axes",
+          "many": "Twin axes"
+        },
+        "reapingRod": {
+          "one": "Reaping rod",
+          "many": "Reaping rods"
         }
       },
       "anyAccessory": "Any accessory",
@@ -739,6 +1019,7 @@
       "progressShadow": "{vow} · Shadow {n} / {min}",
       "progressRank": "{className} rank {rank}",
       "nextBattle": "Next battle ▸",
+      "back": "< Camp",
       "openParty": "Party",
       "removeHint": "Enter or right-click to remove.",
       "fillPouchesTip": "Fills each empty pouch slot with a Herb Poultice while stock lasts, then a Grit Tonic.",
@@ -800,8 +1081,8 @@
       "wakes": "{group} wakes",
       "nextGroup": "Next awake group (G): {group}, {n} left",
       "asleep": "{group}, asleep",
-      "asleepCount": "{group} · {n} asleep",
-      "asleepChip": "+{n} asleep"
+      "asleepChip": "+{n} asleep",
+      "asleepCount": "{group} · {n} asleep"
     }
   }
 }

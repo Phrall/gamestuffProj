@@ -10,7 +10,7 @@ Prototype art is from free packs, downloaded 2026-11-26. Each license was checke
 | Pixel Bow Pack | Bows for the Bowhand and Court Archer | https://stealthix.itch.io/pixel-bow-pack | Stealthix | CC0 1.0 |
 
 Notes
-- **Required credit (CC BY 3.0)**, shown on the title screen next to the license link: Terrain tiles: "Isometric 64x64 Outside Tileset" by Yar (opengameart.org), CC BY 3.0. Modified: water recoloured, foam and edge pieces added. License: https://creativecommons.org/licenses/by/3.0/
+- **Required credit (CC BY 3.0)**, shown on the title screen next to the license link: Terrain tiles: "Isometric 64x64 Outside Tileset" by Yar (opengameart.org), CC BY 3.0. Modified: water recoloured, foam, edge pieces, slopes and banks added, colour-graded, and textures for the 3D camera turn derived. License: https://creativecommons.org/licenses/by/3.0/
 - We don't use Yar's "Medieval Building" set.
 - CC0 needs no attribution and no on-screen credit. We credit anyway, here and in the game's credits screen.
 - tiopalada asks (outside the license) that the assets not be used to train AI models or in crypto projects. We honour this: the assets are used only in the game.
@@ -43,3 +43,5 @@ Audio notes
 - **Tiny5** by Stefan Schmidt, SIL Open Font License 1.1 (via `@fontsource/tiny5`). Body and stat text at 8 px.
 - **Pixelify Sans** by Stefie Justprince, SIL Open Font License 1.1 (via `@fontsource/pixelify-sans`). Headers and banners at 16 px.
 - **OathGlyphs** (`assets/fonts/OathGlyphs.woff2`): our own 17 pixel symbols on Tiny5's grid, built by `tools/fonts/build_glyphs.py`.
+
+`assets/art/anime/` holds Art's subtle-anime look, option A (behind `?anime=1`, off by default). It has graded copies of the `bc` atlases (the same licenses apply: Yar's tiles are still CC BY 3.0, modified), our own re-ramped units48, re-cut portraits, the 96 px hero busts, and the sky gradients.

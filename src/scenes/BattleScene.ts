@@ -2,8 +2,10 @@ import Phaser from 'phaser';
 import { ABILITIES, CLASSES, RULES, STAT_CLASSES, battleSetup, isBattleId, type BattleId, type BattleSetup } from '../data';
 import { sheetGear, sheetPouch, sheetStats, sheetStatuses, type SheetStatDelta } from './sheetModel';
 import { saveResult } from '../records';
-import { afterBattle, applyParty, loadParty, saveParty } from '../party';
+import { afterBattle, applyParty, classRank, jobClassName, loadParty, saveParty } from '../party';
 import { snapshot, takeSuspend, writeAutosave, writeSuspend } from '../save';
+import { onSettings, setSetting, settings } from '../settings';
+import { SettingsPanel } from './settingsPanel';
 import { autosaveChip } from './slotsPanel';
 import { lastWon, vowOrder } from '../campaign';
 import { pixelFont } from '../fonts';
@@ -11,8 +13,8 @@ import { drawMinimap, minimapIso, type MinimapDot } from './minimap';
 import { objectiveLine } from './battleInfo';
 import { slicePlate, sliceRule, twistLine, villagerName } from './sliceUi';
 import { escapeRoute, planTurn } from '../core/ai';
-import { activeUnit, createBattle, endTurn, getUnit, isAsleep, moveUnit, startNextTurn, twistTiles, useAbility, type BattleState } from '../core/battle';
-import { abilityReady, areaTiles, inRange, previewAction, targetTiles } from '../core/combat';
+import { activeUnit, createBattle, endTurn, getUnit, isAsleep, moveUnit, canUndoMove, undoMove, startNextTurn, twistTiles, useAbility, type BattleState } from '../core/battle';
+import { abilityReady, weaponOk, areaTiles, inRange, previewAction, targetTiles } from '../core/combat';
 import { DIRS, FACINGS, facingToward, heightAt, key, samePoint, tileAt } from '../core/grid';
 import { moveTree, occupant, pathTo, reachableTiles } from '../core/pathfinding';
 import { effectiveStats, teamMorale } from '../core/stats';
@@ -29,8 +31,8 @@ import { mulberry32 } from '../core/rng';
 import { dangerZone, engagedUnits, type Reach } from '../core/threat';
 import { SwingLayer, type SwingHost } from './swing';
 import { isLowSide, swingDepth, swingPoint, type SwingView } from '../render/swing';
-import { FIELD, HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, hasArt, hudBoxSkin, hudImage, hudPanel, hudPlate, setBoxFrame, setButtonState, UI16, type BoxFrame, type ButtonState } from '../art';
-import { abilitySound, buttonSounds, cycleVolume, initVolume, isAttack, playMusic, sfx, sting, toggleMute, volumeLabel } from '../audio';
+import { ANIME, skyKey, type Sky, FIELD, HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, hasArt, hudBoxSkin, hudImage, hudPanel, hudPlate, setBoxFrame, setButtonState, UI16, type BoxFrame, type ButtonState } from '../art';
+import { abilitySound, buttonSounds, initVolume, isAttack, playMusic, sfx, sting, toggleMute } from '../audio';
 
 type Mode =
   | { kind: 'busy' }
@@ -121,16 +123,14 @@ const text = (scene: Phaser.Scene, x: number, y: number, s: string, size = 14, c
 /** Bone edge on rings and the move range boundary (UX v2.2). */
 const BONE_EDGE = 0xede6d3;
 /** Danger zone toggle (UX slice §1): off at launch, then kept for the session, across battles. */
-let dangerOn = false;
+let dangerOn = settings().dangerDefault;
+// Changing the Settings default applies at once; the T toggle still holds for the session.
+let dangerDefault = dangerOn;
+onSettings((st) => { if (st.dangerDefault !== dangerDefault) { dangerDefault = st.dangerDefault; dangerOn = dangerDefault; } });
 /** UX big-maps §3: minimap shown (null: by board size, on for 16×16 and up). Kept for the session. */
 let miniOn: boolean | null = null;
 /** UX big-maps §1: edge-scroll, on by default, kept in local settings. */
-const EDGE_KEY = 'oathbound.edgeScroll';
-const FAST_KEY = 'oathbound.fastEnemy';
-const AUTOFACE_KEY = 'oathbound.autoFace';
-let autoFaceOn = (() => { try { return localStorage.getItem(AUTOFACE_KEY) !== 'off'; } catch { return true; } })();
-let enemyFast = (() => { try { return localStorage.getItem(FAST_KEY) === 'on'; } catch { return false; } })();
-let edgeScrollOn = (() => { try { return localStorage.getItem(EDGE_KEY) !== 'off'; } catch { return true; } })();
+// Edge scroll, fast enemy turns and auto-face live in Settings (UX jobs-camp-save §7).
 const EDGE_LP = 12, EDGE_DELAY = 250, EDGE_RAMP = 200, EDGE_SPEED = 360;
 /** The player has moved a unit this session; the move hint stops showing (UX ui-revamp §3). */
 let movedOnce = false;
@@ -305,6 +305,7 @@ export default class BattleScene extends Phaser.Scene {
     this.faceRot = null;
     this.overlays = [];
     this.buttons = [];
+    this.secDivider = [];
     this.log = [];
     this.eventCursor = 0;
     this.mode = { kind: 'busy' };
@@ -314,6 +315,7 @@ export default class BattleScene extends Phaser.Scene {
 
     this.art = hasArt(this);
     this.setupCameras();
+    this.addSky();
     this.drawMap();
     for (const u of this.state.units) this.views.set(u.id, this.makeUnitView(u));
     // Camera C test: ?fps=1 shows the frame rate and the slowest frame of the last second (for checking on a real GPU).
@@ -443,7 +445,7 @@ export default class BattleScene extends Phaser.Scene {
   private panToTile(p: Point, ms = 250): Promise<void> {
     this.manualCam = true;
     const to = this.scrollToSafe(this.tc(p.x, p.y, this.drawH(p)));
-    return new Promise((r) => this.tweens.add({ targets: this.cameras.main, scrollX: to.x, scrollY: to.y, duration: ms, ease: 'Sine.easeOut', onComplete: () => { this.clampCamera(); r(); } }));
+    return new Promise((r) => this.tweens.add({ targets: this.cameras.main, scrollX: to.x, scrollY: to.y, duration: this.camMs(ms), ease: 'Sine.easeOut', onComplete: () => { this.clampCamera(); r(); } }));
   }
 
   /** True when a tile is outside the safe area at the current scroll. */
@@ -764,7 +766,7 @@ export default class BattleScene extends Phaser.Scene {
     const k = this.ff();
     await this.panToTile(u.pos, 300 / k);
     await this.wait(600 / k);
-    await new Promise<void>((r) => this.tweens.add({ targets: c, scrollX: back.x, scrollY: back.y, duration: 300 / k, ease: 'Sine.easeInOut', onComplete: () => r() }));
+    await new Promise<void>((r) => this.tweens.add({ targets: c, scrollX: back.x, scrollY: back.y, duration: this.camMs(300 / k), ease: 'Sine.easeInOut', onComplete: () => r() }));
     this.manualCam = keep;
   }
 
@@ -837,8 +839,9 @@ export default class BattleScene extends Phaser.Scene {
     const zones = this.setup.deployZones ?? [];
     for (const u of this.state.units.filter((x) => x.team === 'player' && !x.civilian)) {
       const guest = guests.has(u.id);
-      const cls = CLASSES[u.classId!]?.name ?? '';
-      add(text(this, X(col.x + 8), X(y), `${u.name}  ${cls}${guest ? ' (guest)' : ''}`, 14, BONE).setDepth(3001));
+      // A squad unit's class is on its class line below; a guest keeps it beside the name.
+      const cls = guest || !loadParty().jobs[u.id] ? `  ${CLASSES[u.classId!]?.name ?? ''}` : '';
+      add(text(this, X(col.x + 8), X(y), `${u.name}${cls}${guest ? ' (guest)' : ''}`, 14, BONE).setDepth(3001));
       // Zone chip (UX big-maps §5): click to move the unit to the next zone that has room.
       const zone = this.setup.zoneOf?.[u.id] ?? zones[0]?.id ?? '';
       if (zones.length > 1) {
@@ -849,6 +852,17 @@ export default class BattleScene extends Phaser.Scene {
       }
       y += 12;
       if (!guest) {
+        // UX jobs-camp-save §4: class line and [C] Change class.
+        const job = loadParty().jobs[u.id];
+        if (job) {
+          const params = { className: jobClassName(job.primary), rank: classRank(job, job.primary), secondary: job.secondary ? `${jobClassName(job.secondary)} R${classRank(job, job.secondary)}` : '' };
+          add(text(this, X(col.x + 8), X(y), t(job.secondary ? 'ui.jobs.screen.deployClassLine' : 'ui.jobs.screen.deployNoSecondary', params), 13, INK.dimHex).setDepth(3001));
+          const cc = add(text(this, X(col.x + col.w - 8), X(y), `C: ${t('ui.jobs.screen.changeClass')}`, 13, INK.dimHex).setOrigin(1, 0).setDepth(3002).setInteractive({ useHandCursor: true }));
+          cc.on('pointerover', () => cc.setColor(BONE));
+          cc.on('pointerout', () => cc.setColor(INK.dimHex));
+          cc.on('pointerdown', (p: Phaser.Input.Pointer, x: number, yy: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, yy, ev); this.openParty('classes', u.id); });
+          y += 12;
+        }
         const choice = this.vowChoice[u.id] ?? null;
         const btn = add(this.add.rectangle(X(col.x + 8), X(y), X(col.w - 16), X(16), choice ? 0x3b2f12 : INK.ink2).setOrigin(0).setStrokeStyle(X(1), choice ? COLORS.gold : INK.line).setDepth(3001).setInteractive({ useHandCursor: true }));
         const skin = this.skinButton(btn, choice ? 'selected' : 'rest');
@@ -895,11 +909,11 @@ export default class BattleScene extends Phaser.Scene {
   private deployRect: Rect | null = null;
 
   /** Deploy → [P] Party (UX ui-revamp §10): the Party screen over the paused battle; placements are kept. */
-  private openParty(): void {
+  private openParty(tab?: 'classes', unit?: string): void {
     if (this.mode.kind !== 'deploy' || this.overlayKind || this.scene.isActive('Party')) return;
     sfx(this, 'ui_click');
     this.events.once(Phaser.Scenes.Events.RESUME, () => this.wearParty());
-    this.scene.launch('Party', { from: 'deploy', battle: this.battleId });
+    this.scene.launch('Party', { from: 'deploy', battle: this.battleId, tab, unit: unit ?? this.state.units.find((x) => x.team === 'player' && !x.civilian)?.id });
     this.scene.pause();
   }
 
@@ -912,6 +926,11 @@ export default class BattleScene extends Phaser.Scene {
       u.base = { ...su.stats };
       u.hp = su.stats.hp;
       u.abilities = [...su.abilities];
+      // Change class at deploy (UX jobs-camp-save §4): the class, its traits and the secondary's actives come with it.
+      u.classId = su.classId;
+      u.statClass = su.statClass;
+      u.traits = [...(su.traits ?? [])];
+      if (su.secondary) u.secondary = { ...su.secondary }; else delete u.secondary;
       u.pouch = [...(su.pouch ?? [])];
       if (su.statClass) u.loadout = { ...su.loadout };
       if (su.oathstone) u.oathstone = 'ready'; else delete u.oathstone;
@@ -953,7 +972,7 @@ export default class BattleScene extends Phaser.Scene {
     const { w: W, h: H } = screenLp();
     const left = BattleScene.DEPLOY_COL.x + BattleScene.DEPLOY_COL.w;
     const to = this.scrollToScreen(w, X((left + W - SAFE_RIGHT) / 2), X((SAFE_TOP + H - 6) / 2));
-    this.tweens.add({ targets: this.cameras.main, scrollX: to.x, scrollY: to.y, duration: 250, ease: 'Sine.easeOut' });
+    this.tweens.add({ targets: this.cameras.main, scrollX: to.x, scrollY: to.y, duration: this.camMs(250), ease: 'Sine.easeOut' });
   }
 
   // ---------- map and units ----------
@@ -1514,7 +1533,7 @@ export default class BattleScene extends Phaser.Scene {
     this.updateOffMarks();
     const draw = this.targetMark?.getData('draw') as ((c: number) => void) | null;
     if (draw) {
-      const f = Math.floor(time / 125) % CURSOR.pulse.length; // ~8 fps
+      const f = settings().reduceMotion ? 1 : Math.floor(time / 125) % CURSOR.pulse.length; // ~8 fps; Reduce motion holds one colour
       if (this.targetMark.getData('frame') !== f) { this.targetMark.setData('frame', f); draw(CURSOR.pulse[f]!); }
     }
     const bob = Math.floor(time / 400) % 2 ? -2 : 0; // active ▼: 2 frames, 400 ms (UX §4)
@@ -1847,8 +1866,7 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   private toggleFast(): void {
-    enemyFast = !enemyFast;
-    try { localStorage.setItem(FAST_KEY, enemyFast ? 'on' : 'off'); } catch { /* private mode */ }
+    const enemyFast = setSetting('enemyFast', !settings().enemyFast).enemyFast;
     this.styleFast();
     this.setHint(enemyFast ? 'Fast enemy turns: on' : 'Fast enemy turns: off');
   }
@@ -1857,6 +1875,7 @@ export default class BattleScene extends Phaser.Scene {
   private styleFast(): void {
     const b = this.fastBtn;
     if (!b?.active) return;
+    const enemyFast = settings().enemyFast;
     b.setFillStyle(enemyFast ? INK.ink3 : INK.ink2).setStrokeStyle(X(1), enemyFast ? INK.bone : INK.line);
     (b.getData('glyph') as Phaser.GameObjects.Text | undefined)?.setColor(enemyFast ? BONE : INK.muteHex);
   }
@@ -1948,6 +1967,8 @@ export default class BattleScene extends Phaser.Scene {
     this.hudObjs = [];
     for (const b of this.buttons) b.destroy();
     this.buttons = [];
+    for (const o of this.secDivider) o.destroy();
+    this.secDivider = [];
     const before = new Set(this.children.list);
     const { w: W, h: H } = screenLp();
     this.hudRects = [];
@@ -2154,7 +2175,7 @@ export default class BattleScene extends Phaser.Scene {
   // ---------- pause and help overlays ----------
 
   private overlay: Phaser.GameObjects.GameObject[] = [];
-  private overlayKind: 'pause' | 'help' | 'sheet' | 'choice' | null = null;
+  private overlayKind: 'pause' | 'help' | 'sheet' | 'choice' | 'settings' | null = null;
   /** Esc on a choice panel (Quit: stay). Unset means Esc does nothing (Defeat must be answered). */
   private choiceEsc: (() => void) | null = null;
   /** Unit sheet (UX §4): whose it is, the focused stat row and the open one. */
@@ -2263,6 +2284,8 @@ export default class BattleScene extends Phaser.Scene {
     // Nobody acts any more: no action bar or unit card under the panel.
     for (const b of this.buttons) b.destroy();
     this.buttons = [];
+    for (const o of this.secDivider) o.destroy();
+    this.secDivider = [];
     this.setBottomHud(false);
     this.openChoice({
       title: t('ui.defeat.title'),
@@ -2272,6 +2295,21 @@ export default class BattleScene extends Phaser.Scene {
         // Design A1: there is no camp before the first win, so that case goes back to the title.
         { label: t('ui.defeat.toCamp'), sub: t('ui.defeat.toCampSub'), tip: t('ui.defeat.toCampTip'), fn: () => { this.closeOverlay(); this.scene.start(lastWon(loadParty()) ? 'Camp' : 'Menu'); } },
       ],
+    });
+  }
+
+  /** Settings → Reduce motion: camera moves land at once. */
+  private camMs(ms: number): number { return settings().reduceMotion ? 0 : ms; }
+
+  /** Pause → Settings (UX jobs-camp-save §7); Esc goes back to Pause. */
+  private openSettings(): void {
+    this.closeOverlay();
+    this.overlayKind = 'settings';
+    for (const o of this.deployUi) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible?.(false);
+    new SettingsPanel(this, {
+      depth: 3200,
+      onChange: () => { this.styleFast(); this.styleDangerChip(); this.refresh(); },
+      onClose: () => { if (this.overlayKind === 'settings') { this.overlayKind = null; this.openOverlay('pause'); } },
     });
   }
 
@@ -2286,7 +2324,7 @@ export default class BattleScene extends Phaser.Scene {
     shade.on('pointerdown', (p: Phaser.Input.Pointer, x: number, y: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, y, ev); this.closeOverlay(); });
     const pw = kind === 'help' ? 300 : 150;
     // Help fits its key list (UX review of #65); pause fits its four rows.
-    const left = ['Click: move, select, confirm', 'Right-click / Esc: back', '1-6: actions   W: wait', 'Tab / Shift+Tab: next target', 'Enter / Space: confirm', 'Arrows: facing after acting', 'S: unit sheet   Z: zones', 'F or hold Space: fast enemy turns'];
+    const left = ['Click: move, select, confirm', 'Right-click / Esc: back', 'U: undo move', '1-6: actions   W: wait', 'Tab / Shift+Tab: next target', 'Enter / Space: confirm', 'Arrows: facing after acting', 'S: unit sheet   Z: zones', 'F or hold Space: fast enemy turns'];
     const right = ['Drag, arrows: pan', 'Wheel, + / -: zoom', 'Q / E: rotate', 'C: centre on unit', 'R / Home: reset view', 'M: mute   T: danger   H: help', 'N: map   G: group   O: goal'];
     const probe = kind === 'help' ? text(this, 0, 0, left.join('\n'), 14).setLineSpacing(X(3)) : null;
     const listH = probe ? Math.ceil(probe.height / LP) : 0;
@@ -2305,9 +2343,7 @@ export default class BattleScene extends Phaser.Scene {
     } else {
       const items: [() => string, () => void][] = [
         [() => 'Resume', () => this.closeOverlay()],
-        [() => volumeLabel().replace('♪', 'Music'), () => { cycleVolume(this); }],
-        [() => `Edge scroll: ${edgeScrollOn ? 'On' : 'Off'}`, () => { this.setEdgeScroll(!edgeScrollOn); }],
-        [() => `Auto-face after acting: ${autoFaceOn ? 'On' : 'Off'}`, () => { autoFaceOn = !autoFaceOn; try { localStorage.setItem(AUTOFACE_KEY, autoFaceOn ? 'on' : 'off'); } catch { /* private mode */ } }],
+        [() => t('ui.settings.title'), () => this.openSettings()],
         [() => 'Restart battle', () => { this.closeOverlay(); this.scene.restart({ battle: this.battleId }); }],
         // UX §6.3: mid-battle the row is Quit to title, which suspends; before Begin nothing has started.
         this.mode.kind === 'deploy'
@@ -2543,6 +2579,8 @@ export default class BattleScene extends Phaser.Scene {
   private rebuildButtons(): void {
     for (const b of this.buttons) b.destroy();
     this.buttons = [];
+    for (const o of this.secDivider) o.destroy();
+    this.secDivider = [];
     const u = activeUnit(this.state);
     if (!u || u.team !== 'player') return;
     const { w: W, h: H } = screenLp();
@@ -2565,7 +2603,8 @@ export default class BattleScene extends Phaser.Scene {
       cap?.setTexture('gui-cap').setDepth(1001);
       const cd = text(this, X(x + bw - 4), X(y + 3), '', 14, INK.dimHex).setOrigin(1, 0).setDepth(1001);
       const frame = id === 'wait' ? 'wait' : id;
-      const icon = this.textures.exists(UI16) && this.textures.get(UI16).has(frame) ? this.add.image(X(x + bw / 2), X(y + 19), UI16, frame).setScale(LP).setDepth(1001) : null;
+      const icon = this.textures.exists(UI16) && this.textures.get(UI16).has(frame) ? this.add.image(X(x + bw / 2), X(y + 19), UI16, frame).setScale(LP).setDepth(1001)
+        : text(this, X(x + bw / 2), X(y + 19), iconStandIn(id), 24, INK.dimHex).setOrigin(0.5).setDepth(1001);
       const label = text(this, X(x + bw / 2), X(y + 34), '', 14, BONE).setOrigin(0.5).setDepth(1001);
       objs.push(bg, cap!, capText, cd, label);
       if (skin) objs.push(skin);
@@ -2581,8 +2620,20 @@ export default class BattleScene extends Phaser.Scene {
       const destroy = () => { for (const o of objs) o?.destroy(); };
       this.buttons.push({ id, bg, label, cd, skin, objs: objs.filter((o) => o !== bg && o !== skin), x, y, destroy });
     });
+    // UX jobs-camp-save §5: a 1 lp divider before the secondary class's actives, its name above in mute.
+    if (u.secondary) {
+      const k = u.abilities.slice(0, u.secondary.from).filter((id) => ABILITIES[id]?.type !== 'passive').length;
+      if (k > 0 && k < ids.length - 1) {
+        const dx = x0 + k * pitch - 1, y = H - 48;
+        const g = this.add.graphics().setDepth(1003);
+        g.fillStyle(INK.mute, 1).fillRect(X(dx - 0.5), X(y), X(1), X(42));
+        this.secDivider.push(g, text(this, X(dx + 1), X(y - 2), t('ui.jobs.screen.actionDivider', { className: jobClassName(u.secondary.classId) }), 13, INK.muteHex).setOrigin(0, 1).setDepth(1003));
+      }
+    }
     this.refreshButtons();
   }
+  /** The divider and label between primary and secondary actives on the action bar. */
+  private secDivider: Phaser.GameObjects.GameObject[] = [];
 
   private refreshButtons(): void {
     const u = activeUnit(this.state);
@@ -2625,6 +2676,7 @@ export default class BattleScene extends Phaser.Scene {
     if (u.usedOnce.includes(id)) return 'Once per battle: used';
     const cd = u.cooldowns[id] ?? 0;
     if (cd > 0) return `Cooldown: ${cd} turn${cd === 1 ? '' : 's'}`;
+    if (!weaponOk(u, id)) return t('ui.jobs.screen.needsBow');
     if (!abilityReady(u, id)) return 'Not ready';
     if (!targetTiles(this.state, u, id).length) {
       const type = ABILITIES[id]?.type;
@@ -3377,6 +3429,7 @@ export default class BattleScene extends Phaser.Scene {
     else if (!u) h = '';
     else if (u.team === 'enemy' || u.civilian) h = `${u.name} is acting…`;
     // UX ui-revamp §3: the move hint hides once the player has moved once this session.
+    else if (this.mode.kind === 'move' && canUndoMove(this.state)) h = t('ui.turn.undoHint');
     else if (this.mode.kind === 'move') h = movedOnce ? '' : this.state.moved ? 'Choose an action, or End turn' : 'Click a blue tile to move, or choose an action';
     else if (this.mode.kind === 'target') h = this.mode.selected ? 'Click again or Enter to confirm · Tab next · Esc back' : 'Click a target, or Tab to cycle · Esc back';
     else if (this.mode.kind === 'facing') h = 'Choose facing: click a gold tile or use arrow keys, Enter to confirm';
@@ -3447,6 +3500,7 @@ export default class BattleScene extends Phaser.Scene {
     kb.on('keyup-SHIFT', () => { if (this.mode.kind === 'target') this.refresh(); });
     kb.on('keydown', (e: KeyboardEvent) => {
       if (this.overlayKind === 'sheet') { this.sheetKey(e); return; }
+      if (this.overlayKind === 'settings') return; // the Settings panel has its own keys
       if (this.overlayKind) {
         const rows = this.overlayKind === 'pause' || this.overlayKind === 'choice';
         if (this.overlayKind === 'choice' && e.key === 'Escape') { this.choiceEsc?.(); return; }
@@ -3465,6 +3519,7 @@ export default class BattleScene extends Phaser.Scene {
       if (e.key >= '1' && e.key <= '9') this.pressAction(Number(e.key) - 1);
       else if (e.key === 'w' || e.key === 'W') this.pressAction(this.buttons.findIndex((b) => b.id === 'wait'));
       else if (e.key === 'Escape') { if (!this.cancel() && ['move', 'facing', 'deploy'].includes(this.mode.kind)) this.openOverlay('pause'); }
+      else if (e.key === 'u' || e.key === 'U') this.takeBackMove();
       else if (e.key === 'm' || e.key === 'M') toggleMute(this);
       else if (e.key === 'd' || e.key === 'D') this.toggleDebug();
       else if (e.key === 'q' || e.key === 'Q') this.rotateView(-1);
@@ -3472,6 +3527,7 @@ export default class BattleScene extends Phaser.Scene {
       else if (e.key === 'r' || e.key === 'R' || e.key === 'Home') this.resetCamera();
       else if (e.key === '+' || e.key === '=') { this.manualCam = true; this.zoomStep(1); }
       else if (e.key === '-' || e.key === '_') { this.manualCam = true; this.zoomStep(-1); }
+      else if ((e.key === 'c' || e.key === 'C') && this.mode.kind === 'deploy') this.openParty('classes');
       else if (e.key === 'c' || e.key === 'C') this.centerOnActive();
       else if (e.key === 't' || e.key === 'T') this.toggleDanger();
       else if (e.key === 'n' || e.key === 'N') this.toggleMinimap();
@@ -3522,7 +3578,7 @@ export default class BattleScene extends Phaser.Scene {
   private edgeScroll(time: number, delta: number): void {
     const p = this.input.activePointer;
     const u = activeUnit(this.state);
-    const off = !edgeScrollOn || !!this.drag || !!this.overlayKind || this.dialogueOn || !!this.swingView
+    const off = !settings().edgeScroll || !!this.drag || !!this.overlayKind || this.dialogueOn || !!this.swingView
       || (u?.team === 'enemy' && this.mode.kind !== 'deploy') || !this.input.isOver || this.blurred;
     const s = layoutScale() * LP, lx = p.x / s, ly = p.y / s;
     const { w: W, h: H } = screenLp();
@@ -3538,11 +3594,6 @@ export default class BattleScene extends Phaser.Scene {
     cam.scrollY += (dy / n) * v;
     this.manualCam = true;
     this.clampCamera();
-  }
-
-  private setEdgeScroll(on: boolean): void {
-    edgeScrollOn = on;
-    try { localStorage.setItem(EDGE_KEY, on ? 'on' : 'off'); } catch { /* not kept */ }
   }
 
   /**
@@ -3717,6 +3768,7 @@ export default class BattleScene extends Phaser.Scene {
   private lastCamSize = { w: canvasSize().width, h: canvasSize().height };
 
   private sortCameras(): void {
+    this.fitSky();
     for (const o of this.children.list) {
       if (this.sorted.has(o)) continue;
       this.sorted.add(o);
@@ -3725,6 +3777,22 @@ export default class BattleScene extends Phaser.Scene {
       else this.uiCam.ignore(o);
     }
   }
+
+  /** Anime look (?anime=1): Art's sky gradient behind the board instead of the void. */
+  private sky: Phaser.GameObjects.Image | null = null;
+  private addSky(): void {
+    this.sky = null;
+    const key = skyKey(BattleScene.SKY[this.battleId] ?? 'day');
+    if (!ANIME || !this.textures.exists(key)) return;
+    this.sky = this.add.image(0, 0, key).setScrollFactor(0).setDepth(-100000);
+  }
+  /** Cover the main camera at any zoom: a scroll-factor-0 image is still scaled by the zoom about the centre. */
+  private fitSky(): void {
+    if (!this.sky) return;
+    const cam = this.cameras.main;
+    this.sky.setPosition(cam.width / 2, cam.height / 2).setScale(Math.max(cam.width / this.sky.width, cam.height / this.sky.height) / cam.zoom);
+  }
+  private static readonly SKY: Partial<Record<string, Sky>> = { saltmarshChapel: 'dusk', hollowRoad: 'dusk' };
 
   /** True when the pointer is over the board area, not the timeline strip or the bottom panels. */
   private onBoard(p: Phaser.Input.Pointer): boolean {
@@ -3810,7 +3878,7 @@ export default class BattleScene extends Phaser.Scene {
     const mid = { x: ws.reduce((a, w) => a + w.x, 0) / ws.length, y: ws.reduce((a, w) => a + w.y, 0) / ws.length - 20 };
     // QA on #59: the pan must not push other units back under the timeline, so it goes through frameUnits too.
     const to = this.scrollToSafe(this.frameUnits(this.clampToMap(mid)));
-    this.tweens.add({ targets: this.cameras.main, scrollX: to.x, scrollY: to.y, duration: 200, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: this.cameras.main, scrollX: to.x, scrollY: to.y, duration: this.camMs(200), ease: 'Sine.easeInOut' });
   }
 
   private centerOnActive(animate = false): void {
@@ -3821,7 +3889,7 @@ export default class BattleScene extends Phaser.Scene {
     // Centre on the map safe area (UX §8), not the whole canvas.
     const { x: sx, y: sy } = this.scrollToSafe(this.frameUnits(this.clampToMap({ x: w.x, y: w.y - 20 })));
     const ms = u.team === 'enemy' || u.civilian ? 200 / this.ff() : 300;
-    if (animate) this.tweens.add({ targets: c, scrollX: sx, scrollY: sy, duration: ms, ease: 'Sine.easeInOut' });
+    if (animate) this.tweens.add({ targets: c, scrollX: sx, scrollY: sy, duration: this.camMs(ms), ease: 'Sine.easeInOut' });
     else c.setScroll(sx, sy);
   }
 
@@ -3878,7 +3946,7 @@ export default class BattleScene extends Phaser.Scene {
       const c = this.cameras.main;
       const cur = this.safeWorldCentre();
       const to = this.scrollToSafe(this.frameUnits(cur));
-      this.tweens.add({ targets: c, scrollX: to.x, scrollY: to.y, duration: 200, ease: 'Sine.easeInOut', onComplete: () => this.keepClear() });
+      this.tweens.add({ targets: c, scrollX: to.x, scrollY: to.y, duration: this.camMs(200), ease: 'Sine.easeInOut', onComplete: () => this.keepClear() });
     } else this.keepClear();
     // Camera C: the framing above is worked out for the new rest view; the board then swings into it.
     if (this.art && swingOn) this.startSwing(phi0, phi0 + dir * (Math.PI / 2));
@@ -4144,7 +4212,7 @@ export default class BattleScene extends Phaser.Scene {
     if (sx > 80 && sx < X(W - SAFE_RIGHT) - 80 && sy > X(this.safeTop()) + 60 && sy < X(H - SAFE_BOTTOM) - 20) return;
     const c = this.cameras.main;
     const to = this.scrollToSafe(this.tc(p.x, p.y, this.drawH(p)));
-    this.tweens.add({ targets: c, scrollX: to.x, scrollY: to.y, duration: 150, ease: 'Sine.easeOut' });
+    this.tweens.add({ targets: c, scrollX: to.x, scrollY: to.y, duration: this.camMs(150), ease: 'Sine.easeOut' });
   }
 
   private pressAction(i: number): void {
@@ -4170,8 +4238,23 @@ export default class BattleScene extends Phaser.Scene {
     if (this.mode.kind === 'target' && this.mode.selected) this.mode = { kind: 'target', abilityId: this.mode.abilityId }; // back one step
     else if (this.mode.kind === 'target') this.mode = { kind: 'move' };
     else if (this.mode.kind === 'facing' && !this.state.acted) this.mode = { kind: 'move' };
+    else if (this.mode.kind === 'move' && this.takeBackMove()) return true;
     this.refresh();
     return this.mode !== was;
+  }
+
+  /** Move undo (Producer, Dec 18 #6): U, or Esc in move mode, puts the unit back where it started the turn. */
+  private takeBackMove(): boolean {
+    const u = activeUnit(this.state);
+    if (!u || u.team !== 'player' || this.mode.kind !== 'move' || !canUndoMove(this.state)) return false;
+    undoMove(this.state);
+    this.eventCursor = Math.min(this.eventCursor, this.state.events.length);
+    this.placeUnit(u, u.pos);
+    this.log.push(t('ui.turn.undone', { unit: u.name }));
+    this.logTimes.push(this.time.now);
+    sfx(this, 'ui_back');
+    this.refresh();
+    return true;
   }
 
   private async clickTile(p: Point): Promise<void> {
@@ -4211,7 +4294,7 @@ export default class BattleScene extends Phaser.Scene {
     u.facing = f;
     this.mode = { kind: 'facing', facing: f };
     this.refresh();
-    if (!autoFaceOn) return;
+    if (!settings().autoFace) return;
     const token = ++this.autoFaceToken;
     this.autoFacing = true;
     this.time.delayedCall(600, () => {
@@ -4272,7 +4355,7 @@ export default class BattleScene extends Phaser.Scene {
    * Enemy phase pacing (UX feel pass §1): ≤ 110 ms a tile, ≤ 350 ms attack hold, the damage number still up while
    * the next actor starts. Holding Space or the ▶▶ toggle runs it at ×3. Target: ≤ 4 s for 5 enemies.
    */
-  private ff(): number { return enemyFast || this.spaceKey?.isDown ? 3 : 1; }
+  private ff(): number { return settings().enemyFast || this.spaceKey?.isDown ? 3 : 1; }
   private enemyWait(ms: number): Promise<void> { return this.wait(ms / this.ff()); }
 
   private async runEnemy(u: Unit): Promise<void> {
@@ -4381,6 +4464,7 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   private floatText(u: Unit, s: string, color: string): void {
+    if (!settings().damageNumbers) return;
     const c = this.tc(u.pos.x, u.pos.y, this.drawH(u.pos));
     // UX feel pass: full strength with an ink outline for 800 ms, rising, then a 300 ms fade (no early ghost grey).
     const t = text(this, c.x, c.y - 60, s, 20, color).setOrigin(0.5).setDepth(900).setStroke('#16130f', 4);
@@ -4685,7 +4769,12 @@ const CHAPEL_FLOOR: Record<string, { x0: number; x1: number; y0: number; y1: num
 /** Move preview palette (UX §1). */
 const PV = { bone: 0xede6d3, ring: 0xc0533f };
 
-/** Two-letter stand-in for the ability icon until Art's icons land. */
+/** Two-letter stand-in for an ability with no ui16 icon yet (QA on #83): "Point Blank" → "PB", "Ember" → "Em". */
+function iconStandIn(id: string): string {
+  const words = abilityShort(id).replace(/[^A-Za-z ]/g, '').split(/\s+/).filter(Boolean);
+  return words.length > 1 ? `${words[0]![0]}${words[1]![0]}`.toUpperCase() : (words[0] ?? id).slice(0, 2).replace(/^./, (c) => c.toUpperCase());
+}
+
 /** Terrain name, base Move cost to enter (null: can't enter) and its rule line, for the tile card. */
 function terrainInfo(t: Tile): [string, number | null, string] {
   if (t.bridge) return ['Bridge', 1, ''];

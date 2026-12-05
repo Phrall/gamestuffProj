@@ -13,7 +13,7 @@ describe('battle picker', () => {
       const s = createBattle(battleSetup(b.id), 1);
       expect(s.units.length, b.id).toBeGreaterThan(4);
     }
-    expect(BATTLES.filter((b) => b.playable).map((b) => b.id)).toEqual(['millFord', 'ashfordGreen', 'saltmarshChapel', 'greywaterCrossing', 'hollowRoad']);
+    expect(BATTLES.filter((b) => b.playable).map((b) => b.id)).toEqual(['millFord', 'ashfordGreen', 'saltmarshChapel', 'greywaterCrossing', 'hollowRoad', 'desertersWood']);
     expect(BATTLES.find((b) => b.id === 'hollowRoad')!.tier).toBe('Set piece 20×20');
     const gw = createBattle(battleSetup('greywaterCrossing'), 1);
     expect(gw.units.filter((u) => u.team === 'enemy' && isAsleep(gw, u)).length).toBeGreaterThan(0);

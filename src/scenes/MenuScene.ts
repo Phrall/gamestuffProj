@@ -1,7 +1,10 @@
 import Phaser from 'phaser';
 import { BATTLES, battleSetup, type BattleId, type BattleInfo } from '../data';
 import { FONT, INK } from './theme';
-import { fitScene, layoutSize, LP } from '../view';
+import { fitScene, layoutSize, LP, screenLp } from '../view';
+import { CAMP_BACKDROP } from '../art';
+import { CREDITS } from '../credits';
+import { SettingsPanel } from './settingsPanel';
 import { playMusic, sfx, toggleMute, volumeLabel } from '../audio';
 import { loadRecords } from '../records';
 import { battleText, battleUnitName, t } from '../data/strings';
@@ -19,53 +22,133 @@ export default class MenuScene extends Phaser.Scene {
   private picker: Phaser.GameObjects.GameObject[] = [];
   private pickFocus = 0;
 
+  private rows: { id: string; label: string; sub?: string; run: () => void }[] = [];
+  private focus = 0;
+  private rowObjs: Phaser.GameObjects.GameObject[] = [];
+  private credits: Phaser.GameObjects.GameObject[] = [];
+  private vol: Phaser.GameObjects.Text | null = null;
+
+  /** UX ui-revamp §7 title: an ink fade on the left with the logo, gold rule, tagline and menu list; art on the right. */
   create(data?: { picker?: boolean }): void {
     fitScene(this);
     this.picker = [];
-    const { w: width, h: height } = layoutSize();
-    this.add.text(width / 2, height / 2 - 60, 'OATHBOUND', { fontFamily: FONT, fontSize: '56px', color: '#f5c451' }).setOrigin(0.5);
-    this.add.text(width / 2, height / 2, 'Prototype: Mill Ford', { fontFamily: FONT, fontSize: '22px', color: '#e5e7eb' }).setOrigin(0.5);
-    this.add.text(width / 2, height / 2 + 60, 'Click or press SPACE to start', { fontFamily: FONT, fontSize: '18px', color: '#9ca3af' }).setOrigin(0.5);
-    const battles = this.add.text(width / 2, height / 2 + 92, 'B: Battles', { fontFamily: FONT, fontSize: '18px', color: '#e5e7eb' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    battles.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.openPicker(); });
-
-    // UX jobs-camp-save §6.2: Continue is the newest of the suspend save and the autosave (C: or click). L opens Load.
+    this.credits = [];
     this.panel = null;
+    const { w: W, h: H } = screenLp();
+    this.add.rectangle(0, 0, X(W), X(H), 0x0e0c0a, 1).setOrigin(0);
+    // Right side: Art's backdrop at 1 art px per lp (the live chapter map render is a follow-up).
+    if (this.textures.exists(CAMP_BACKDROP)) this.add.image(X(W - 640), X(Math.round((H - 360) / 2)), CAMP_BACKDROP).setOrigin(0).setScale(LP);
+    const fade = this.add.graphics();
+    const solid = Math.round(W * 0.4) - 60;
+    for (let i = 0; i < 40; i++) fade.fillStyle(INK.ink, 0.85 * (1 - i / 40)).fillRect(X(solid + i * 2), 0, X(2), X(H));
+    fade.fillStyle(INK.ink, 0.85).fillRect(0, 0, X(solid), X(H));
+
+    const top = Math.round(H * 0.2);
+    this.add.text(X(40), X(top), 'OATHBOUND', { fontFamily: FONT, fontSize: '48px', color: INK.boneHex });
+    this.add.rectangle(X(40), X(top + 40), X(120), X(1), 0xc99a3c, 1).setOrigin(0);
+    this.add.text(X(40), X(top + 46), t('ui.title.tagline'), { fontFamily: FONT, fontSize: '14px', color: INK.dimHex });
+
+    // UX jobs-camp-save §1 and §6.2: Continue is the newest of the suspend save and the autosave.
     const c = continueTarget();
     const sus = readSuspend();
     const nameOf = (id: string | null) => BATTLES.find((b) => b.id === id)?.name ?? id ?? '';
-    if (c) {
-      const tag = c.kind === 'suspend'
-        ? `${t('ui.save.suspend')} · ${t('ui.save.continueSub', { battle: nameOf(c.save.battleId), where: t('ui.save.whereBattle', { n: c.save.state.turnNumber }) })}`
-        : `${t('ui.save.autosave')} · ${c.save.where === 'deploy' ? t('ui.save.continueSub', { battle: nameOf(c.save.nextBattle), where: t('ui.save.whereDeploy') }) : c.save.lastWon ? `${t('ui.save.whereCamp')} after ${nameOf(c.save.lastWon)}` : t('ui.save.whereCamp')}`;
-      const cont = () => { if (this.busy()) return; this.loadPick(c.kind === 'suspend' ? { kind: 'suspend', save: c.save } : { kind: 'campaign', save: c.save }); };
-      this.add.text(width / 2, height / 2 + 30, `C: ${t('ui.save.continue')} · ${tag}`, { fontFamily: FONT, fontSize: '18px', color: '#f5c451' }).setOrigin(0.5)
-        .setInteractive({ useHandCursor: true }).on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); cont(); });
-      this.input.keyboard?.on('keydown-C', cont);
-    } else if (!sus.ok && sus.reason === 'tooNew') {
-      this.add.text(width / 2, height / 2 + 30, `${t('ui.save.suspend')}: ${t('ui.save.tooNew')}`, { fontFamily: FONT, fontSize: '14px', color: '#6b7280' }).setOrigin(0.5);
-    }
+    const newGame = () => { if (this.busy()) return; sfx(this, 'ui_click'); this.scene.start('Battle', { battle: 'millFord' }); };
     const openLoad = () => { if (this.busy()) return; sfx(this, 'ui_click'); this.panel = new SlotsPanel(this, 'load', { onClose: () => { this.panel = null; }, onLoad: (p) => this.loadPick(p) }); };
-    this.add.text(width / 2, height / 2 + 108, 'L: Load', { fontFamily: FONT, fontSize: '18px', color: '#e5e7eb' }).setOrigin(0.5).setInteractive({ useHandCursor: true })
-      .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); openLoad(); });
-    this.input.keyboard?.on('keydown-L', openLoad);
-    const vol = this.add.text(width / 2, height / 2 + 136, `M: sound ${volumeLabel()}`, { fontFamily: FONT, fontSize: '14px', color: '#6b7280' }).setOrigin(0.5);
-    this.input.keyboard?.on('keydown-M', () => { toggleMute(this); vol.setText(`M: sound ${volumeLabel()}`); });
-    // CC-BY 3.0 needs the credit on screen with the license link (Art, assets/CREDITS.md).
-    this.add.text(width / 2, height - 30, 'Terrain tiles: "Isometric 64x64 Outside Tileset" by Yar (opengameart.org), CC BY 3.0. Modified: water recoloured, foam and edge pieces added. Music: "Battle" by Peter Eastman (opengameart.org), CC BY 3.0. Modified: trimmed to a loop.', { fontFamily: FONT, fontSize: '11px', color: '#9ca3af', align: 'center', wordWrap: { width: width - 32 } }).setOrigin(0.5, 1);
-    this.add.text(width / 2, height - 14, 'https://creativecommons.org/licenses/by/3.0/', { fontFamily: FONT, fontSize: '11px', color: '#9ca3af' }).setOrigin(0.5, 1);
-    // Browsers keep audio locked until the first click or key; Phaser unlocks on it and the music starts then.
+    const openSettings = () => { if (this.busy()) return; sfx(this, 'ui_click'); this.panel = new SettingsPanel(this, { onClose: () => { this.panel = null; } }); };
+    this.rows = [];
+    if (c) {
+      const sub = c.kind === 'suspend'
+        ? t('ui.save.continueSub', { battle: nameOf(c.save.battleId), where: t('ui.save.whereBattle', { n: c.save.state.turnNumber }) })
+        : c.save.where === 'deploy' ? nameOf(c.save.nextBattle) : c.save.lastWon ? `${t('ui.save.whereCamp')} after ${nameOf(c.save.lastWon)}` : t('ui.save.whereCamp');
+      const cont = () => { if (this.busy()) return; this.loadPick(c.kind === 'suspend' ? { kind: 'suspend', save: c.save } : { kind: 'campaign', save: c.save }); };
+      this.rows.push({ id: 'continue', label: t('ui.save.continue'), sub, run: cont });
+      this.input.keyboard?.on('keydown-C', cont);
+    }
+    this.rows.push(
+      { id: 'new', label: t('ui.title.newGame'), run: newGame },
+      { id: 'battles', label: t('ui.title.battles'), run: () => { if (!this.busy()) this.openPicker(); } },
+      { id: 'load', label: t('ui.title.load'), run: openLoad },
+      { id: 'options', label: t('ui.settings.title'), run: openSettings },
+      { id: 'credits', label: t('ui.title.credits'), run: () => { if (!this.busy()) this.openCredits(); } },
+    );
+    this.focus = 0;
+    this.drawRows(top + 80);
+    if (!c && !sus.ok && sus.reason === 'tooNew') this.add.text(X(40), X(top + 64), `${t('ui.save.suspend')}: ${t('ui.save.tooNew')}`, { fontFamily: FONT, fontSize: '14px', color: INK.muteHex });
+    const footY = top + 80 + this.rows.length * 18 + 10;
+    this.vol = this.add.text(X(40), X(footY), '', { fontFamily: FONT, fontSize: '14px', color: INK.muteHex });
+    this.setVolText();
+    // CC BY 3.0: the short credit stays on screen; the full line and link are on Credits (Art, assets/CREDITS.md).
+    this.add.text(X(40), X(H - 18), t('ui.title.creditShort'), { fontFamily: FONT, fontSize: '14px', color: INK.muteHex });
+
     playMusic(this, 'mus_camp_loop');
-    const start = () => { if (this.busy()) return; sfx(this, 'ui_click'); this.scene.start('Battle', { battle: 'millFord' }); };
-    this.input.keyboard?.on('keydown-SPACE', start);
-    this.input.on('pointerdown', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => { if (!over.length && !this.panel) start(); });
+    this.input.keyboard?.on('keydown-SPACE', newGame);
+    this.input.keyboard?.on('keydown-L', openLoad);
+    this.input.keyboard?.on('keydown-O', openSettings);
+    this.input.keyboard?.on('keydown-M', () => { toggleMute(this); this.setVolText(); });
     this.input.keyboard?.on('keydown-B', () => { if (!this.busy()) this.openPicker(); });
-    this.input.keyboard?.on('keydown', (e: KeyboardEvent) => this.pickerKey(e));
+    this.input.keyboard?.on('keydown', (e: KeyboardEvent) => { if (this.credits.length) this.creditsKey(e); else if (this.picker.length) this.pickerKey(e); else this.titleKey(e); });
     if (data?.picker) this.openPicker();
   }
 
-  private panel: SlotsPanel | null = null;
-  private busy(): boolean { return this.picker.length > 0 || !!this.panel; }
+  private setVolText(): void { this.vol?.setText(t('ui.title.foot', { volume: volumeLabel() })); }
+
+  private drawRows(y0: number): void {
+    for (const o of this.rowObjs) o.destroy();
+    this.rowObjs = [];
+    const keep = <T extends Phaser.GameObjects.GameObject>(o: T) => { this.rowObjs.push(o); return o; };
+    this.rows.forEach((r, i) => {
+      const y = y0 + i * 18, on = i === this.focus;
+      const bg = keep(this.add.rectangle(X(36), X(y), X(220), X(16), on ? INK.ink3 : INK.ink, on ? 1 : 0).setOrigin(0).setInteractive({ useHandCursor: true }));
+      if (on) keep(this.add.rectangle(X(36), X(y), X(2), X(16), INK.bone, 1).setOrigin(0));
+      const label = keep(this.add.text(X(44), X(y + 3), r.label, { fontFamily: FONT, fontSize: '14px', color: on ? INK.boneHex : INK.dimHex }));
+      if (r.sub) keep(this.add.text(label.x + label.width + X(4), X(y + 3), `· ${r.sub}`, { fontFamily: FONT, fontSize: '14px', color: INK.muteHex }));
+      bg.on('pointerover', () => { if (this.focus !== i && !this.busy()) { this.focus = i; sfx(this, 'ui_hover'); this.drawRows(y0); } });
+      bg.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); if (!this.busy()) { this.focus = i; r.run(); } });
+    });
+    this.rowsY = y0;
+  }
+
+  private rowsY = 0;
+
+  private titleKey(e: KeyboardEvent): void {
+    if (this.panel) return;
+    const n = this.rows.length;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      this.focus = (this.focus + (e.key === 'ArrowUp' ? n - 1 : 1)) % n;
+      sfx(this, 'ui_hover');
+      this.drawRows(this.rowsY);
+    } else if (e.key === 'Enter') this.rows[this.focus]?.run();
+  }
+
+  /** Credits: every pack in assets/CREDITS.md, with the CC BY licence link (Producer, Act 1 build gate). */
+  private openCredits(): void {
+    sfx(this, 'ui_click');
+    const { w: W, h: H } = screenLp();
+    const add = <T extends Phaser.GameObjects.GameObject>(o: T) => { this.credits.push(o); return o; };
+    add(this.add.rectangle(0, 0, X(W), X(H), 0x000000, 0.5).setOrigin(0).setDepth(3000).setInteractive()).on('pointerdown', () => this.closeCredits());
+    const pw = Math.min(W - 32, 440), px = Math.round(W / 2 - pw / 2);
+    const body: Phaser.GameObjects.Text[] = [];
+    let y = 36;
+    for (const c of CREDITS) {
+      body.push(this.add.text(X(px + 12), X(y), c.what, { fontFamily: FONT, fontSize: '14px', color: INK.boneHex, wordWrap: { width: X(pw - 24) } }).setDepth(3002));
+      y += Math.ceil(body[body.length - 1]!.height / LP) + 1;
+      body.push(this.add.text(X(px + 12), X(y), `${c.who} · ${c.license}${c.url ? ` · ${c.url}` : ''}`, { fontFamily: FONT, fontSize: '14px', color: INK.dimHex, wordWrap: { width: X(pw - 24) } }).setDepth(3002));
+      y += Math.ceil(body[body.length - 1]!.height / LP) + 6;
+    }
+    body.push(this.add.text(X(px + 12), X(y), t('ui.title.creditsOwn'), { fontFamily: FONT, fontSize: '14px', color: INK.muteHex, wordWrap: { width: X(pw - 24) } }).setDepth(3002));
+    y += Math.ceil(body[body.length - 1]!.height / LP) + 8;
+    const ph = y + 16, py = Math.max(8, Math.round(H / 2 - ph / 2));
+    add(this.add.rectangle(X(px), X(py), X(pw), X(ph), INK.ink, 0.98).setOrigin(0).setStrokeStyle(X(1), INK.line).setDepth(3001).setInteractive());
+    add(this.add.text(X(px + 12), X(py + 8), t('ui.title.credits'), { fontFamily: FONT, fontSize: '24px', color: INK.boneHex }).setDepth(3002));
+    for (const b of body) add(b.setY(b.y + X(py)));
+    add(this.add.text(X(px + 12), X(py + ph - 16), t('ui.title.creditsFoot'), { fontFamily: FONT, fontSize: '14px', color: INK.muteHex }).setDepth(3002));
+  }
+
+  private closeCredits(): void { for (const o of this.credits) o.destroy(); this.credits = []; sfx(this, 'ui_back'); }
+  private creditsKey(e: KeyboardEvent): void { if (e.key === 'Escape' || e.key === 'Enter' || e.key === 'Backspace') this.closeCredits(); }
+
+  private panel: SlotsPanel | SettingsPanel | null = null;
+  private busy(): boolean { return this.picker.length > 0 || !!this.panel || this.credits.length > 0; }
 
   /** Load a pick from Continue or the Load list: the bookmark resumes its battle; a campaign save becomes the live game. */
   private loadPick(p: LoadPick): void {

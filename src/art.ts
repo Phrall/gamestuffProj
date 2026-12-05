@@ -27,6 +27,21 @@ const bcUrl = (file: string): string => {
   if (!hit) throw new Error(`missing art ${file}`);
   return hit[1];
 };
+// Art's subtle-anime look, option A (art/anime/README.md): drop-in units, graded tiles, re-cut portraits,
+// 96 px busts and sky gradients. Off by default; ?anime=1 turns it on while Jen picks a direction.
+export const ANIME = ((): boolean => { try { return new URLSearchParams(globalThis.location?.search ?? '').get('anime') === '1'; } catch { return false; } })();
+const animeFiles = import.meta.glob('../assets/art/anime/*.{png,json}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const animeUrl = (file: string): string => {
+  const hit = Object.entries(animeFiles).find(([p]) => p.endsWith(`/${file}`));
+  if (!hit) throw new Error(`missing art ${file}`);
+  return hit[1];
+};
+/** The anime copy of a B+C file when the flag is on and Art made one. */
+const lookUrl = (file: string): string => (ANIME && Object.keys(animeFiles).some((p) => p.endsWith(`/${file}`)) ? animeUrl(file) : bcUrl(file));
+/** Anime only: 96 px dialogue busts (por96_<hero>) and the sky behind the board. */
+export const BUSTS = 'portraits96';
+export type Sky = 'day' | 'dusk' | 'night';
+export const skyKey = (s: Sky): string => `sky_${s}`;
 export const TERRAIN = 'millford64';
 /** Art's height v2 tiles (half steps, ramps, banks, stairs, bridge ramps), placed like millford64 slabs. */
 export const HEIGHTS = 'height64';
@@ -54,14 +69,18 @@ export function preloadArt(scene: Phaser.Scene): void {
   }
   for (const w of WEAPONS) for (const f of FACES) scene.load.spritesheet(`weapon-${w}${f}`, url(`weapon-${w}${f}`), { frameWidth: 48, frameHeight: 48 });
   scene.load.spritesheet('tileset', url('tileset'), { frameWidth: 32, frameHeight: 32 });
-  scene.load.atlas(TERRAIN, bcUrl('millford64.png'), bcUrl('millford64.json'));
-  scene.load.atlas(HEIGHTS, bcUrl('height64.png'), bcUrl('height64.json'));
-  scene.load.atlas(FIELD, bcUrl('field64.png'), bcUrl('field64.json'));
-  scene.load.atlas(UNITS48, bcUrl('units48.png'), bcUrl('units48.json'));
+  scene.load.atlas(TERRAIN, lookUrl('millford64.png'), lookUrl('millford64.json'));
+  scene.load.atlas(HEIGHTS, lookUrl('height64.png'), lookUrl('height64.json'));
+  scene.load.atlas(FIELD, lookUrl('field64.png'), lookUrl('field64.json'));
+  scene.load.atlas(UNITS48, lookUrl('units48.png'), lookUrl('units48.json'));
   scene.load.atlas(SIGILS, bcUrl('sigils26.png'), bcUrl('sigils26.json'));
   scene.load.atlas(UI16, bcUrl('ui16.png'), bcUrl('ui16.json'));
-  scene.load.atlas(PORTRAITS, bcUrl('portraits.png'), bcUrl('portraits.json'));
+  scene.load.atlas(PORTRAITS, lookUrl('portraits.png'), lookUrl('portraits.json'));
   scene.load.image(CAMP_BACKDROP, bcUrl('camp_backdrop_640x360.png'));
+  if (ANIME) {
+    scene.load.atlas(BUSTS, animeUrl('portraits96.png'), animeUrl('portraits96.json'));
+    for (const k of ['day', 'dusk', 'night'] as const) scene.load.image(skyKey(k), animeUrl(`sky_${k}_2560x1440.png`));
+  }
   for (let i = 0; i < 4; i++) scene.load.image(`gui-btn-${i}`, inkUrl(`gui-btn-${i}`));
   scene.load.image('gui-cap', inkUrl('gui-cap'));
   for (const k of ['menu', 'help', 'rotL', 'rotR', 'zoomIn', 'zoomOut', 'centre', 'map', 'nextGroup', 'undo']) scene.load.spritesheet(`gui-ico18-${k}`, inkUrl(`gui-ico18-${k}`), { frameWidth: 18, frameHeight: 18 });

@@ -637,7 +637,9 @@
     },
     "turn": {
       "wait": "Wait",
-      "endTurn": "End turn"
+      "endTurn": "End turn",
+      "undoHint": "U or Esc: undo move",
+      "undone": "{unit} steps back"
     },
     "timeline": {
       "title": "Turn order",
@@ -679,12 +681,14 @@
         "bulwark": {
           "kept": "Guarded {n} attack · no ally within {breakRadius} tiles fell",
           "broken": "An ally within {breakRadius} tiles fell",
-          "lapsed": "Battle ended at {n} / {goal} · no attack guarded"
+          "lapsed": "Battle ended at {n} / {goal} · no attack guarded",
+          "keptMany": "Guarded {n} attacks · no ally within {breakRadius} tiles fell"
         },
         "loneBlade": {
           "kept": "Defeated {n} foe alone",
           "broken": "Defeated a foe with an ally beside",
-          "lapsed": "Battle ended at {n} / {goal} · no solo defeat"
+          "lapsed": "Battle ended at {n} / {goal} · no solo defeat",
+          "keptMany": "Defeated {n} foes alone"
         }
       },
       "classProgress": {
@@ -695,6 +699,17 @@
       "continue": "Continue",
       "retry": "Retry battle",
       "title_screen": "Back to title"
+    },
+    "title": {
+      "tagline": "Every oath is a chain, or a choice.",
+      "newGame": "New game",
+      "battles": "Battles (playtest)",
+      "load": "Load",
+      "credits": "Credits",
+      "foot": "Arrows choose · Enter start · M sound {volume}",
+      "creditShort": "Terrain tiles: \"Isometric 64x64 Outside Tileset\" by Yar; music: \"Battle\" by Peter Eastman. CC BY 3.0 (see Credits)",
+      "creditsFoot": "Esc back",
+      "creditsOwn": "Unit sprites, vow sigils, UI and the other music and sounds are original to Oathbound."
     }
   }
 }
