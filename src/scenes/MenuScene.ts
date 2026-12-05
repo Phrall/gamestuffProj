@@ -126,16 +126,29 @@ export default class MenuScene extends Phaser.Scene {
     const { w: W, h: H } = screenLp();
     const add = <T extends Phaser.GameObjects.GameObject>(o: T) => { this.credits.push(o); return o; };
     add(this.add.rectangle(0, 0, X(W), X(H), 0x000000, 0.5).setOrigin(0).setDepth(3000).setInteractive()).on('pointerdown', () => this.closeCredits());
-    const pw = Math.min(W - 32, 440), px = Math.round(W / 2 - pw / 2);
+    // Two columns, balanced by height, so the list keeps room on a 360-lp-tall screen as credits grow (QA, Dec 5).
+    const pw = Math.min(W - 32, 600), px = Math.round(W / 2 - pw / 2), cw = Math.floor((pw - 36) / 2);
     const body: Phaser.GameObjects.Text[] = [];
-    let y = 36;
-    for (const c of CREDITS) {
-      body.push(this.add.text(X(px + 12), X(y), c.what, { fontFamily: FONT, fontSize: '14px', color: INK.boneHex, wordWrap: { width: X(pw - 24) } }).setDepth(3002));
-      y += Math.ceil(body[body.length - 1]!.height / LP) + 1;
-      body.push(this.add.text(X(px + 12), X(y), `${c.who} · ${c.license}${c.url ? ` · ${c.url}` : ''}`, { fontFamily: FONT, fontSize: '14px', color: INK.dimHex, wordWrap: { width: X(pw - 24) } }).setDepth(3002));
-      y += Math.ceil(body[body.length - 1]!.height / LP) + 6;
+    const style = (color: string, width: number) => ({ fontFamily: FONT, fontSize: '14px', color, wordWrap: { width: X(width) } });
+    const blocks = CREDITS.map((c) => {
+      const what = this.add.text(0, 0, c.what, style(INK.boneHex, cw)).setDepth(3002);
+      const who = this.add.text(0, 0, `${c.who} · ${c.license}${c.url ? ` · ${c.url}` : ''}`, style(INK.dimHex, cw)).setDepth(3002);
+      body.push(what, who);
+      const hw = Math.ceil(what.height / LP) + 1;
+      return { what, who, hw, h: hw + Math.ceil(who.height / LP) + 6 };
+    });
+    const total = blocks.reduce((n, k) => n + k.h, 0);
+    const top = 36, colY = [top, top];
+    let col = 0;
+    for (const k of blocks) {
+      if (col === 0 && colY[0]! - top + k.h / 2 > total / 2) col = 1;
+      const x = px + 12 + col * (cw + 12);
+      k.what.setPosition(X(x), X(colY[col]!));
+      k.who.setPosition(X(x), X(colY[col]! + k.hw));
+      colY[col] = colY[col]! + k.h;
     }
-    body.push(this.add.text(X(px + 12), X(y), t('ui.title.creditsOwn'), { fontFamily: FONT, fontSize: '14px', color: INK.muteHex, wordWrap: { width: X(pw - 24) } }).setDepth(3002));
+    let y = Math.max(colY[0]!, colY[1]!);
+    body.push(this.add.text(X(px + 12), X(y), t('ui.title.creditsOwn'), style(INK.muteHex, pw - 24)).setDepth(3002));
     y += Math.ceil(body[body.length - 1]!.height / LP) + 8;
     const ph = y + 16, py = Math.max(8, Math.round(H / 2 - ph / 2));
     add(this.add.rectangle(X(px), X(py), X(pw), X(ph), INK.ink, 0.98).setOrigin(0).setStrokeStyle(X(1), INK.line).setDepth(3001).setInteractive());
