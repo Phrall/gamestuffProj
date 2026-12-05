@@ -3,13 +3,14 @@
 //        [--battle millFord|ashfordGreen|saltmarshChapel|greywaterCrossing|hollowRoad] [--squadLevel n] [--map path/to/field-map.json]
 //        [--units maren,tobin,calla,wren,warden] [--deploy wren:flank,warden:main]   (field maps only)
 //        [--runnerLeavesWards]   (a Bulwark unit with its own reach objective leaves its wards to run for it)
+//        [--route breach|defend]   (Greywall's route block; default breach)
 //        [--gear maren:fineSword+oakCharm,wren:fineBow]   (items go to their own slot; any battle)
 //        [--pouch all:herbPoultice+herbPoultice,calla:smellingSalts]   (≤ 3 consumables per unit; all = every squad unit)
 declare const process: { argv: string[]; env: Record<string, string | undefined> };
 import { vowOrder } from '../src/campaign';
 // @ts-ignore: the project has no Node types; vite-node resolves this at run time.
 import { readFileSync } from 'node:fs';
-import { equipUnit, FIELD_MAPS, FIELD_SQUAD, fieldSetup, ITEMS, millFordSetup, sliceSetup, type FieldMap, type Loadout, type SliceBattleId, type UnitSetup } from '../src/data';
+import { equipUnit, FIELD_MAPS, greywallMap, GREYWALL_ROUTES, type GreywallRoute, FIELD_SQUAD, fieldSetup, ITEMS, millFordSetup, sliceSetup, type FieldMap, type Loadout, type SliceBattleId, type UnitSetup } from '../src/data';
 import { planTurn } from '../src/core/ai';
 import { createBattle, endTurn, moveUnit, startNextTurn, useAbility, type BattleState } from '../src/core/battle';
 import { newSquadMemory, planSquadTurn } from '../src/core/squadAi';
@@ -67,7 +68,7 @@ export function fieldStats(s: BattleState): FieldStats {
 const median = (xs: number[]) => { if (!xs.length) return 0; const a = [...xs].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2; };
 
 export type SimBattle = 'millFord' | SliceBattleId | keyof typeof FIELD_MAPS;
-export interface SimOptions { traits?: SimTraits; battle?: SimBattle; squadLevel?: number; map?: FieldMap; squad?: string[]; deploy?: Record<string, string>; runnerLeavesWards?: boolean; gear?: Record<string, string[]>; pouch?: Record<string, string[]> }
+export interface SimOptions { traits?: SimTraits; battle?: SimBattle; squadLevel?: number; map?: FieldMap; squad?: string[]; deploy?: Record<string, string>; runnerLeavesWards?: boolean; route?: GreywallRoute; gear?: Record<string, string[]>; pouch?: Record<string, string[]> }
 
 /** "maren:a+b,wren:c" → { maren: ['a', 'b'], wren: ['c'] }. */
 export function parseKit(arg: string, flag: string): Record<string, string[]> {
@@ -120,8 +121,10 @@ export function runOne(seed: number, squad: 'scripted' | 'enemy', opts: SimOptio
   const battle = opts.battle ?? 'millFord';
   // A field battle id (greywaterCrossing, hollowRoad) runs its map with the squad the game gives it.
   const fieldId = !opts.map && battle in FIELD_MAPS ? battle as keyof typeof FIELD_MAPS : null;
-  const map = opts.map ?? (fieldId ? FIELD_MAPS[fieldId] : undefined);
-  const squadIds = opts.squad ?? (fieldId ? FIELD_SQUAD[fieldId] : undefined);
+  const map = opts.map ?? (fieldId === 'greywall' ? greywallMap(opts.route ?? 'breach') : fieldId ? FIELD_MAPS[fieldId] : undefined);
+  // Design: where the game's fifth slot is the player's own recruit, the sim stands in a Warden.
+  const SIM_RECRUIT: Partial<Record<string, string[]>> = { desertersWood: [...(FIELD_SQUAD.desertersWood ?? []), 'warden'] };
+  const squadIds = opts.squad ?? (fieldId ? SIM_RECRUIT[fieldId] ?? FIELD_SQUAD[fieldId] : undefined);
   const setup = map ? fieldSetup(map, { squadLevel: opts.squadLevel, squad: squadIds, deploy: opts.deploy }) : battle === 'millFord' ? millFordSetup() : sliceSetup(battle as SliceBattleId, { squadLevel: opts.squadLevel });
   if (opts.gear || opts.pouch) setup.units = kitUnits(setup.units, opts.gear, opts.pouch);
   for (const u of setup.units) if (opts.traits?.[u.id]) u.traits = [...opts.traits[u.id]!];
@@ -132,7 +135,8 @@ export function runOne(seed: number, squad: 'scripted' | 'enemy', opts: SimOptio
     swearVow(s, 'tobin', 'loneBlade');
     // Slice §8: Calla swears Mercy in battle 3.
     // Design A6: Mercy is on offer from battle 3 on, so the scripted squad swears it wherever Calla deploys.
-    if (vowOrder(battle).includes('mercy') && s.units.some((u) => u.id === 'calla' && u.team === 'player')) swearVow(s, 'calla', 'mercy');
+    // A --map run is a big-map draft (battle 4 on), so Calla swears it there too (Design, battle 6).
+    if ((opts.map || vowOrder(battle).includes('mercy')) && s.units.some((u) => u.id === 'calla' && u.team === 'player')) swearVow(s, 'calla', 'mercy');
   }
   for (let guard = 0; !s.winner && guard < 1000; guard++) {
     const u = startNextTurn(s);
@@ -199,6 +203,10 @@ export function simulate(runs: number, squad: 'scripted' | 'enemy', opts: SimOpt
 }
 
 const argv = process.argv.slice(2);
+function parseRoute(r: string): GreywallRoute {
+  if (!(GREYWALL_ROUTES as string[]).includes(r)) throw new Error(`--route: unknown route "${r}" (want ${GREYWALL_ROUTES.join(' or ')})`);
+  return r as GreywallRoute;
+}
 const arg = (name: string, def: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1]! : def; };
 if (argv.length || process.env.SIM_MAIN) {
   if (!argv.includes('--map') && ['--units', '--deploy', '--runnerLeavesWards'].some((f) => argv.includes(f))) console.error('warning: --units, --deploy and --runnerLeavesWards only apply with --map; ignored');
@@ -211,6 +219,7 @@ if (argv.length || process.env.SIM_MAIN) {
   console.log(JSON.stringify(simulate(Number(arg('runs', '100')), arg('squad', 'scripted') as 'scripted' | 'enemy', { traits: parseTraits(arg('traits', '')), battle: arg('battle', 'millFord') as SimBattle, squadLevel: argv.includes('--squadLevel') ? Number(arg('squadLevel', '0')) : undefined, map: argv.includes('--map') ? (JSON.parse((readFileSync as (p: string, e: string) => string)(arg('map', ''), 'utf8')) as FieldMap) : undefined,
     squad: argv.includes('--units') ? arg('units', '').split(',').filter(Boolean) : undefined,
     runnerLeavesWards: argv.includes('--runnerLeavesWards'),
+    route: argv.includes('--route') ? parseRoute(arg('route', 'breach')) : undefined,
     gear: argv.includes('--gear') ? parseKit(arg('gear', ''), 'gear') : undefined,
     pouch: argv.includes('--pouch') ? parseKit(arg('pouch', ''), 'pouch') : undefined,
     deploy: argv.includes('--deploy') ? Object.fromEntries(arg('deploy', '').split(',').filter(Boolean).map((kv) => kv.split(':') as [string, string])) : undefined }), null, 2));

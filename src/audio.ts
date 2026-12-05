@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import manifest from '../assets/audio/audio_manifest.json';
 import { ABILITIES } from './data';
+import { onSettings, settings } from './settings';
 
 // Audio (Audio's PR #11). Vite fingerprints every file under assets/audio; Phaser picks .ogg, else .mp3.
 const files = import.meta.glob('../assets/audio/**/*.{ogg,mp3}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -28,7 +29,9 @@ export function preloadAudio(scene: Phaser.Scene): void {
 
 let music: Phaser.Sound.BaseSound | null = null;
 let musicKey: string | null = null;
-const musicVol = (key: string) => BUS.music * (MUSIC[key]?.volume ?? 1);
+const musicVol = (key: string) => BUS.music * settings().music * (MUSIC[key]?.volume ?? 1);
+// Settings (UX jobs-camp-save §7): a music volume change applies to the track that is playing.
+onSettings(() => { if (music && musicKey && !music.pendingRemove) (music as Phaser.Sound.WebAudioSound).setVolume?.(musicVol(musicKey)); });
 const has = (scene: Phaser.Scene, key: string) => scene.cache.audio.exists(key);
 
 /** Start a music track (no-op if it is already playing). Waits for the browser's audio unlock. */
@@ -69,7 +72,7 @@ export function sfx(scene: Phaser.Scene, key: string, volumeScale = 1): void {
   const file = e.variants ? e.variants[Math.floor(Math.random() * e.variants.length)]! : key;
   if (!has(scene, file)) return;
   const detune = e.random_pitch ? (Math.random() * 2 - 1) * e.random_pitch * 1200 : 0;
-  scene.sound.play(file, { volume: BUS.sfx * e.volume * volumeScale, detune });
+  if (settings().sfx > 0) scene.sound.play(file, { volume: BUS.sfx * settings().sfx * e.volume * volumeScale, detune });
   if (e.duck_music) duck(scene);
 }
 

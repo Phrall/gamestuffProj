@@ -580,7 +580,8 @@
         "mercy": {
           "kept": "Spared {n} yielding foe",
           "broken": "Damaged a yielding foe",
-          "lapsed": "Battle ended at {n} / {goal} · no foe spared"
+          "lapsed": "Battle ended at {n} / {goal} · no foe spared",
+          "keptMany": "Spared {n} yielding foes"
         }
       },
       "spared": "Spared",
@@ -707,7 +708,8 @@
         "kept": "Because {unit} kept {vow}",
         "broken": "Because {unit} broke {vow}",
         "lapsed": "Because {unit}'s {vow} lapsed",
-        "none": "Because {unit} swore no vow"
+        "none": "Because {unit} swore no vow",
+        "otherVow": "Because {unit} didn't swear {vow}"
       },
       "squad": "Squad",
       "shop": "Shop",
@@ -970,6 +972,261 @@
         "name": "Grim Toll",
         "shortName": "Grim Toll",
         "tooltip": "Passive. Heal {heal} HP whenever a foe within {radius} tiles is defeated."
+      }
+    },
+    "settings": {
+      "title": "Settings",
+      "music": "Music volume",
+      "sfx": "Sound effects",
+      "edgeScroll": "Edge scroll",
+      "dangerDefault": "Danger zone at start",
+      "reduceMotion": "Reduce motion",
+      "damageNumbers": "Show damage numbers",
+      "autoFace": "Auto-face after acting",
+      "enemySpeed": "Enemy turns",
+      "on": "On",
+      "off": "Off",
+      "normal": "Normal",
+      "fast": "Fast",
+      "foot": "Arrows change · Esc back · Saved for all games in this browser"
+    },
+    "shop": {
+      "title": "Shop",
+      "buy": "Buy",
+      "sell": "Sell",
+      "price": "{price} Crowns",
+      "owned": "Owned {n}",
+      "cantAfford": "Not enough Crowns.",
+      "cantSell": "Masterwork items can't be sold.",
+      "confirmBuy": "Buy {item} for {price}?",
+      "confirmSell": "Sell {item} for {price}?",
+      "bought": "Bought {item}.",
+      "sold": "Sold {item} for {price} Crowns.",
+      "newStock": "New stock",
+      "empty": "Nothing to sell.",
+      "keeper": {
+        "sutler": {
+          "name": "Sutler",
+          "greet": [
+            "Fresh poultices, honest prices. Well. Fresh poultices.",
+            "Coin first, questions never. That's the Sutler's oath.",
+            "You lot again. Still alive? Good for business."
+          ]
+        },
+        "rafe": {
+          "name": "Rafe",
+          "greet": [
+            "Counted twice. Priced fair. Don't tell Tobin about the honey.",
+            "Eleven years of stone. Crates are easier.",
+            "Buy what keeps you standing, Captain. I'll mind the rest."
+          ]
+        }
+      },
+      "keeperNote": "Use the sutler before The Hollow Road is won, then Rafe.",
+      "spentNote": "Spent. It sells, but it holds no more vows."
+    }
+  },
+  "camp": {
+    "ashfordGreen": {
+      "participants": [
+        "tobin",
+        "maren"
+      ],
+      "focus": {
+        "unit": "tobin",
+        "vow": "any"
+      },
+      "title": "Tobin can't sleep",
+      "variants": {
+        "kept": [
+          {
+            "id": "A1_C02_KEPT_001",
+            "speaker": "tobin",
+            "text": "Can I ask you something? Out on the green, the vow held me up. Like a hand on my back."
+          },
+          {
+            "id": "A1_C02_KEPT_002",
+            "speaker": "maren",
+            "text": "That's what a kept one feels like."
+          },
+          {
+            "id": "A1_C02_KEPT_003",
+            "speaker": "tobin",
+            "text": "Then why don't you ever swear to anything? Off the field, I mean."
+          },
+          {
+            "id": "A1_C02_KEPT_004",
+            "speaker": "maren",
+            "text": "Because the last time, other people paid for it. Go to sleep, Tobin."
+          }
+        ],
+        "broken": [
+          {
+            "id": "A1_C02_BROKEN_001",
+            "speaker": "tobin",
+            "text": "I can still hear it crack. Like ice on the millpond."
+          },
+          {
+            "id": "A1_C02_BROKEN_002",
+            "speaker": "maren",
+            "text": "You'll hear it a while. Then less."
+          },
+          {
+            "id": "A1_C02_BROKEN_003",
+            "speaker": "tobin",
+            "text": "I felt stronger after. Is that wrong?"
+          },
+          {
+            "id": "A1_C02_BROKEN_004",
+            "speaker": "maren",
+            "text": "It's true. That's not the same as wrong. Go to sleep, Tobin."
+          }
+        ],
+        "lapsed": [
+          {
+            "id": "A1_C02_LAPSED_001",
+            "speaker": "tobin",
+            "text": "My vow just ran out. Nothing happened. Is that worse than breaking it?"
+          },
+          {
+            "id": "A1_C02_LAPSED_002",
+            "speaker": "maren",
+            "text": "It's a day you didn't get to finish. That's all."
+          },
+          {
+            "id": "A1_C02_LAPSED_003",
+            "speaker": "tobin",
+            "text": "Feels like getting dressed up for a dance and nobody plays."
+          },
+          {
+            "id": "A1_C02_LAPSED_004",
+            "speaker": "maren",
+            "text": "Then next time, ask for a song. Go to sleep, Tobin."
+          }
+        ],
+        "none": [
+          {
+            "id": "A1_C02_NONE_001",
+            "speaker": "tobin",
+            "text": "I didn't swear anything. Again. Do you think I'm a coward?"
+          },
+          {
+            "id": "A1_C02_NONE_002",
+            "speaker": "maren",
+            "text": "I think you watched an oath walk your father away."
+          },
+          {
+            "id": "A1_C02_NONE_003",
+            "speaker": "tobin",
+            "text": "How do you know about that?"
+          },
+          {
+            "id": "A1_C02_NONE_004",
+            "speaker": "maren",
+            "text": "You talk in your sleep. Go to sleep, Tobin."
+          }
+        ]
+      }
+    },
+    "saltmarshChapel": {
+      "participants": [
+        "calla",
+        "maren"
+      ],
+      "focus": {
+        "unit": "calla",
+        "vow": "mercy"
+      },
+      "title": "Calla by the chapel door",
+      "variants": {
+        "kept": [
+          {
+            "id": "A1_C03_KEPT_001",
+            "speaker": "calla",
+            "text": "The one who yielded. He ran, and I let him. My hands are still shaking."
+          },
+          {
+            "id": "A1_C03_KEPT_002",
+            "speaker": "maren",
+            "text": "From what?"
+          },
+          {
+            "id": "A1_C03_KEPT_003",
+            "speaker": "calla",
+            "text": "From how much I wanted to stop him. The oath held me back. I'm not sure I would have."
+          },
+          {
+            "id": "A1_C03_KEPT_004",
+            "speaker": "maren",
+            "text": "Then it did its job. So did you."
+          }
+        ],
+        "broken": [
+          {
+            "id": "A1_C03_BROKEN_001",
+            "speaker": "calla",
+            "text": "He yielded, Maren. He dropped everything, and I hit him anyway."
+          },
+          {
+            "id": "A1_C03_BROKEN_002",
+            "speaker": "maren",
+            "text": "I saw."
+          },
+          {
+            "id": "A1_C03_BROKEN_003",
+            "speaker": "calla",
+            "text": "I felt the oath snap. For a moment it felt like breathing out."
+          },
+          {
+            "id": "A1_C03_BROKEN_004",
+            "speaker": "maren",
+            "text": "Then we keep an eye on that. Together, if you'll let me."
+          }
+        ],
+        "lapsed": [
+          {
+            "id": "A1_C03_LAPSED_001",
+            "speaker": "calla",
+            "text": "No one asked for mercy today. I kept waiting for someone to."
+          },
+          {
+            "id": "A1_C03_LAPSED_002",
+            "speaker": "maren",
+            "text": "Disappointed?"
+          },
+          {
+            "id": "A1_C03_LAPSED_003",
+            "speaker": "calla",
+            "text": "Relieved. And a little sorry I was relieved."
+          },
+          {
+            "id": "A1_C03_LAPSED_004",
+            "speaker": "maren",
+            "text": "Most honest thing I've heard in a chapel."
+          }
+        ],
+        "none": [
+          {
+            "id": "A1_C03_NONE_001",
+            "speaker": "calla",
+            "text": "I didn't swear Mercy in my own chapel. The Sisters noticed."
+          },
+          {
+            "id": "A1_C03_NONE_002",
+            "speaker": "maren",
+            "text": "Did they say anything?"
+          },
+          {
+            "id": "A1_C03_NONE_003",
+            "speaker": "calla",
+            "text": "They didn't have to. They left the door open for me anyway."
+          },
+          {
+            "id": "A1_C03_NONE_004",
+            "speaker": "maren",
+            "text": "Good door."
+          }
+        ]
       }
     }
   }

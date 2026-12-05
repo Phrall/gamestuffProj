@@ -13,6 +13,10 @@ import { objectiveLine } from './battleInfo';
 import { sliceRule } from './sliceUi';
 import { INK } from './theme';
 import { autosaveChip, SlotsPanel } from './slotsPanel';
+import { SettingsPanel } from './settingsPanel';
+import { ShopPanel, TalkPanel } from './campPanels';
+import { shopIsOpen } from '../shop';
+import { talkList, talkNew } from '../talk';
 import { snapshot, writeAutosave } from '../save';
 
 const X = (v: number) => v * LP;
@@ -30,7 +34,7 @@ export default class CampScene extends Phaser.Scene {
   private brief: Phaser.GameObjects.GameObject[] = [];
   private gone = false;
   private campLine = '';
-  private panel: SlotsPanel | null = null;
+  private panel: SlotsPanel | SettingsPanel | ShopPanel | TalkPanel | null = null;
 
   create(): void {
     fitScene(this);
@@ -44,9 +48,11 @@ export default class CampScene extends Phaser.Scene {
     const next = nextBattle(this.party);
     this.rows = [
       { id: 'squad', label: t('ui.camp.squad'), tip: t('ui.camp.tip.squad'), enabled: true, fn: () => this.go('Party', { from: 'camp', battle: next }) },
-      // Settings arrives in build step 5 (UX §8); Shop and Talk in step 6.
+      // UX §2: Shop from after battle 3 (hidden before); Talk with a count of new scenes.
+      ...(shopIsOpen(this.party) ? [{ id: 'shop', label: t('ui.camp.shop'), tip: t('ui.camp.tip.shop'), enabled: true, fn: () => this.openPanel('shop') }] : []),
+      { id: 'talk', label: t('ui.camp.talk'), tip: t('ui.camp.tip.talk'), enabled: talkList(this.party).length > 0, fn: () => this.openPanel('talk') },
       { id: 'save', label: t('ui.camp.save'), tip: t('ui.camp.tip.save'), enabled: true, fn: () => this.openSave() },
-      { id: 'settings', label: t('ui.camp.settings'), tip: t('ui.camp.tip.settings'), enabled: false, fn: () => undefined },
+      { id: 'settings', label: t('ui.camp.settings'), tip: t('ui.camp.tip.settings'), enabled: true, fn: () => this.openSettings() },
       { id: 'leave', label: `${t('ui.camp.leave')} ▸`, tip: t('ui.camp.tip.nextBattle'), enabled: true, fn: () => this.openBriefing() },
     ];
     this.focus = this.rows.length - 1;
@@ -59,6 +65,19 @@ export default class CampScene extends Phaser.Scene {
     // Design C1: autosave when camp opens.
     const ok = writeAutosave(this.snap());
     autosaveChip(this, ok, () => this.openSave());
+  }
+
+  private openPanel(kind: 'shop' | 'talk'): void {
+    if (this.panel?.open) return;
+    sfx(this, 'ui_click');
+    const o = { onClose: () => { this.panel = null; this.drawMenu(); }, onChange: (p: Party) => { this.party = p; } };
+    this.panel = kind === 'shop' ? new ShopPanel(this, o) : new TalkPanel(this, o);
+  }
+
+  private openSettings(): void {
+    if (this.panel?.open) return;
+    sfx(this, 'ui_click');
+    this.panel = new SettingsPanel(this, { onClose: () => { this.panel = null; } });
   }
 
   private snap() { return snapshot('camp', nextBattle(this.party), lastWon(this.party)); }
@@ -131,7 +150,9 @@ export default class CampScene extends Phaser.Scene {
       if (focus) keep(this.add.rectangle(X(24), X(ry), X(180), X(16)).setOrigin(0).setStrokeStyle(X(1), INK.bone));
       if (r.id === 'leave') keep(this.add.rectangle(X(24), X(ry), X(2), X(16), INK.bone, 1).setOrigin(0));
       keep(this.txt(32, ry + 4, r.label, 14, r.enabled ? INK.boneHex : INK.muteHex));
-      if (!r.enabled) keep(this.txt(198, ry + 4, 'soon', 14, INK.muteHex).setOrigin(1, 0));
+      if (!r.enabled) keep(this.txt(198, ry + 4, r.id === 'talk' ? '—' : 'soon', 14, INK.muteHex).setOrigin(1, 0));
+      const fresh = r.id === 'talk' ? talkNew(this.party) : 0;
+      if (fresh) keep(this.txt(198, ry + 4, t('ui.camp.talkBadge', { n: fresh }), 14, '#f5c451').setOrigin(1, 0));
       bg.on('pointerover', () => { if (this.focus !== i && !this.brief.length) { this.focus = i; sfx(this, 'ui_hover'); this.drawMenu(); } });
       bg.on('pointerdown', () => { if (!this.brief.length && !this.panel) this.press(i); });
       y += 18;

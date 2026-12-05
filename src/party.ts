@@ -26,7 +26,17 @@ export interface Party {
   claimed: string[];
   /** Job system per unit (Design jobs-camp-save Part A): classes, class XP, Resolve and Shadow. */
   jobs: Record<string, Job>;
+  /** How each unit's vow ended on a battle's first win, for Talk (Writer's camp scenes pick a variant by it). */
+  vowLog: Record<string, Record<string, VowLogEntry>>;
+  /** Talk scenes already heard (by battle id). */
+  talkSeen: string[];
+  /** Shop stages already browsed, so newer stock carries a "New stock" tag. */
+  shopSeen: number;
 }
+
+export type VowOutcome = 'kept' | 'broken' | 'lapsed' | 'none';
+export interface VowLogEntry { vow: string | null; outcome: VowOutcome }
+const OUTCOMES: VowOutcome[] = ['kept', 'broken', 'lapsed', 'none'];
 
 /** A unit's classes and progress (A2-A4, C2). */
 export interface Job {
@@ -59,6 +69,9 @@ export function defaultParty(): Party {
     stock: {},
     claimed: [],
     jobs: Object.fromEntries(ROSTER.map((r) => [r.id, defaultJob(r.statClass)])),
+    vowLog: {},
+    talkSeen: [],
+    shopSeen: 0,
   };
 }
 
@@ -84,7 +97,13 @@ export function cleanParty(x: Partial<Party> | null | undefined): Party {
   }));
   const pouches = Object.fromEntries(ROSTER.map((r) => [r.id, (x.pouches?.[r.id] ?? []).filter((id) => ITEMS[id]?.slot === 'consumable').slice(0, 3)]));
   const stock = Object.fromEntries(Object.entries(x.stock ?? {}).filter(([id, n]) => (ITEMS[id] || id === CRACKED) && Number.isInteger(n) && n > 0));
-  return { crowns: Math.max(0, Math.floor(Number(x.crowns) || 0)), worn, pouches, stock, claimed: Array.isArray(x.claimed) ? x.claimed.filter((s) => typeof s === 'string') : [], jobs };
+  const vowLog = Object.fromEntries(Object.entries((x.vowLog && typeof x.vowLog === 'object' ? x.vowLog : {}) as Record<string, unknown>)
+    .map(([b, m]) => [b, Object.fromEntries(Object.entries((m && typeof m === 'object' ? m : {}) as Record<string, unknown>).filter(([, o]) => !!o && typeof o === 'object' && OUTCOMES.includes((o as VowLogEntry).outcome))
+      .map(([u, o]) => [u, { vow: typeof (o as VowLogEntry).vow === 'string' ? (o as VowLogEntry).vow : null, outcome: (o as VowLogEntry).outcome }]))] as const)) as Party['vowLog'];
+  return {
+    crowns: Math.max(0, Math.floor(Number(x.crowns) || 0)), worn, pouches, stock, claimed: Array.isArray(x.claimed) ? x.claimed.filter((s) => typeof s === 'string') : [], jobs,
+    vowLog, talkSeen: Array.isArray(x.talkSeen) ? x.talkSeen.filter((s) => typeof s === 'string') : [], shopSeen: Math.max(0, Math.floor(Number(x.shopSeen) || 0)),
+  };
 }
 
 const nums = (o: unknown): Record<string, number> => Object.fromEntries(Object.entries((o && typeof o === 'object' ? o : {}) as Record<string, unknown>).filter(([, v]) => typeof v === 'number' && Number.isFinite(v) && v >= 0).map(([k, v]) => [k, Math.floor(v as number)]));
@@ -346,6 +365,12 @@ export function afterBattle(p: Party, battleId: string, state: BattleState): { p
   q.crowns += e.purse + vowBonus + escapes;
   for (const id of e.loot) if (ITEMS[id]) q.stock[id] = (q.stock[id] ?? 0) + 1;
   q.claimed.push(battleId);
+  // Talk (UX §2): how each squad unit's vow ended, for the camp scene's variant.
+  q.vowLog[battleId] = Object.fromEntries(state.units.filter((u) => u.team === 'player' && !u.civilian && q.jobs[u.id]).map((u) => {
+    const v = state.vows[u.id];
+    const outcome: VowOutcome = v?.status === 'fulfilled' ? 'kept' : v?.status === 'broken' ? 'broken' : v ? 'lapsed' : 'none';
+    return [u.id, { vow: v?.vowId ?? null, outcome }];
+  }));
   return { party: q, award: { purse: e.purse, vowBonus, loot: [...e.loot], first: true, ...(reward ? { escapes } : {}) } };
 }
 
