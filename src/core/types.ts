@@ -161,6 +161,8 @@ export interface Unit {
   ai?: { holdUntilWithin?: number; prefersHeight?: number; healBelow?: number };
   /** Trait slot contents (job system §9.4). Passives here work like the class's own. */
   traits: string[];
+  /** Job system A4: where the secondary class's actives start in the ability list. */
+  secondary?: { classId: string; from: number };
   /** Yield (slice spec §4): checked at turn start; yields at or below floor(max HP × this). */
   yieldBelow?: number;
   yielding: boolean;

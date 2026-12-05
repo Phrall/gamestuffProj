@@ -61,6 +61,7 @@ function makeUnit(s: UnitSetup, order: number): Unit {
     order,
     ai: s.ai,
     traits: [...(s.traits ?? [])],
+    ...(s.secondary ? { secondary: { ...s.secondary } } : {}),
     yieldBelow: s.yieldBelow,
     yielding: false,
     fled: false,

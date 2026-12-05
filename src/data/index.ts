@@ -250,6 +250,8 @@ export interface UnitSetup {
   pouch?: string[];
   /** Wearing an Oathstone (B4): the first vow break is prevented. */
   oathstone?: boolean;
+  /** Job system A4: where the secondary class's actives start in the ability list (the action bar divider). */
+  secondary?: { classId: string; from: number };
 }
 
 /** A spawn twist carries the units it brings in. */
