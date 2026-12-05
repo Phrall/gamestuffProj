@@ -24,3 +24,5 @@ In the repo: `assets/art/bc/` holds Art's B+C atlases: `millford64` (Yar's tiles
 - **Tiny5** by Stefan Schmidt, SIL Open Font License 1.1 (via `@fontsource/tiny5`). Body and stat text at 8 px.
 - **Pixelify Sans** by Stefie Justprince, SIL Open Font License 1.1 (via `@fontsource/pixelify-sans`). Headers and banners at 16 px.
 - **OathGlyphs** (`assets/fonts/OathGlyphs.woff2`): our own 17 pixel symbols on Tiny5's grid, built by `tools/fonts/build_glyphs.py`.
+
+`assets/art/anime/` holds Art's subtle-anime look, option A (behind `?anime=1`, off by default). It has graded copies of the `bc` atlases (the same licenses apply: Yar's tiles are still CC BY 3.0, modified), our own re-ramped units48, re-cut portraits, the 96 px hero busts, and the sky gradients.
