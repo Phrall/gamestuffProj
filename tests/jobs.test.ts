@@ -88,3 +88,16 @@ describe('weapon-bound abilities (Design ruling on #83)', () => {
     expect(weaponOk({}, 'shoot')).toBe(true);
   });
 });
+
+describe('move preview with weapon-bound abilities (QA on #83)', () => {
+  it('leaves out a bow ability the unit cannot use instead of calling it used', async () => {
+    const { movePreview } = await import('../src/core/movePreview');
+    const p = setSecondary(setPrimary(wardenReady(), 'maren', 'warden').party, 'maren', 'bowhand');
+    p.jobs.maren!.classXp.bowhand = 50;
+    const s = createBattle(applyParty(battleSetup('millFord'), p), 1);
+    const m = s.units.find((u) => u.id === 'maren')!;
+    expect(m.abilities).toContain('shoot');
+    const pv = movePreview(s, m, m.pos);
+    expect(pv.excluded.map((e) => e.abilityId)).not.toContain('shoot');
+  });
+});
