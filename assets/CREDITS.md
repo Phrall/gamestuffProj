@@ -38,6 +38,14 @@ Audio notes
 - The combat sounds are our own layers of the CC0 pieces above (pitch, timing and mix), made by `tools/audio/import_packs.py`.
 - `amb_river` uses Thimras's CC0 river recording in place of s-light's "morning stream 1" from the shortlist, because freesound.org can't be reached from our build environment.
 
+## Audio
+
+| Asset | Used for | Source | Author | License |
+|---|---|---|---|---|
+| Oathbound SFX, music and ambience | All sounds in `assets/audio/` (UI, combat, vow cues, battle and camp music, stings, `atk_sling`, `amb_village`) | `tools/audio/generate_audio.py` (synthesized in code, no samples) | Oathbound team | Ours (original) |
+
+Third-party audio from the shortlist (`/mnt/project-files/oathbound/audio/audio-shortlist.md`) gets a row here when it's added.
+
 ## Fonts
 
 - **Tiny5** by Stefan Schmidt, SIL Open Font License 1.1 (via `@fontsource/tiny5`). Body and stat text at 8 px.

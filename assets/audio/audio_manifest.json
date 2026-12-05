@@ -21,6 +21,7 @@
     "atk_spear":    { "volume": 0.9, "random_pitch": 0.05, "use": "Spear thrust: low whoosh and thud (play before the hit or miss)" },
     "atk_crossbow": { "volume": 0.8, "use": "Crossbow fires: latch and bolt (play before the hit or miss)" },
     "atk_block":    { "volume": 0.9, "random_pitch": 0.05, "use": "Attack blocked by a shield or weapon" },
+    "atk_sling":    { "volume": 0.8, "use": "Sling shot: whirl and release (play before the hit or miss)" },
     "atk_miss":     { "volume": 0.8, "random_pitch": 0.05, "use": "Attack misses or is dodged" },
     "atk_bow":      { "volume": 0.8, "use": "Bowhand fires (play before the hit or miss)" },
     "ability_cast": { "volume": 0.8, "use": "Hedge Mage casts an offensive ability" },
@@ -34,6 +35,7 @@
   },
   "ambience": {
     "amb_river": { "loop": true, "volume": 0.4, "use": "River and ford maps: small river over a low step, birds, frogs (60 s seamless loop)" },
-    "amb_marsh": { "loop": true, "volume": 0.4, "use": "Marsh maps: bugs, bubbling, swamp air (60 s seamless loop)" }
+    "amb_marsh": { "loop": true, "volume": 0.4, "use": "Marsh maps: bugs, bubbling, swamp air (60 s seamless loop)" },
+    "amb_village": { "loop": true, "volume": 0.4, "use": "Village maps: breeze, distant voices, smithy, hens, birds (32 s seamless loop)" }
   }
 }

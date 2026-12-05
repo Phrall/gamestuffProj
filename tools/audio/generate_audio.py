@@ -23,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 MASTERS = os.path.join(ROOT, "tools", "audio", "masters")
 OUT_SFX = os.path.join(ROOT, "assets", "audio", "sfx")
 OUT_MUS = os.path.join(ROOT, "assets", "audio", "music")
+OUT_AMB = os.path.join(ROOT, "assets", "audio", "amb")
 RNG = np.random.default_rng(7)  # fixed seed so re-runs are reproducible
 
 
@@ -384,6 +385,69 @@ def sfx_vow_lapsed():
     return reverb(out, 0.35, 1.8)
 
 
+def sfx_atk_sling():
+    # Sling: two to three leather whirrs speeding up, a release snap, then the stone's hiss
+    dur = 1.0
+    n = int(dur * SR)
+    out = np.zeros(n)
+    t = np.arange(int(0.62 * SR)) / SR
+    rate = 4.0 + 6.0 * (t / t[-1])                        # whirl speeds up
+    am = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(rate) / SR) ** 8
+    whirr = bp(noise(len(t)), 250, 1400) * am * np.linspace(0.4, 1.0, len(t))
+    place(out, whirr * 0.8, 0.0)
+    cn = int(0.04 * SR)                                   # cord snap on release
+    place(out, (bp(noise(cn), 1500, 6000) * env_exp(cn, 0.006)) * 1.2, 0.62)
+    hn = int(0.3 * SR)                                    # stone flying off
+    hiss = hp(noise(hn), 2500) * env_adsr(hn, 0.01, 0.05, 0.5, 0.2) * 0.35
+    place(out, hiss, 0.63)
+    return out
+
+
+def amb_village():
+    """Quiet village bed: breeze, distant voices, a smithy, hens and birds. 32 s loop."""
+    length = 32.0
+
+    def fill(buf):
+        n = len(buf)
+        rng = np.random.default_rng(11)
+        # breeze and room tone (slowly swelling)
+        bed = lp(noise(n), 500) * (0.6 + 0.4 * np.sin(2 * np.pi * np.arange(n) / SR / 9.0))
+        buf += stereo(bed * 0.25, 0.0)
+        # distant murmur: voice-band noise with syllable-rate wobble
+        for pan in (-0.6, 0.5):
+            x = bp(noise(n), 250, 1100)
+            wob = lp(np.abs(noise(n)), 4) * 6
+            buf += stereo(lp(x * wob, 1200) * 0.12, pan)
+        # smithy: hammer on anvil, uneven rhythm, far right
+        tt = 1.0 + rng.uniform(0, 0.5)
+        while tt < length - 0.5:
+            for k in range(rng.integers(2, 5)):
+                d = t_axis(0.5)
+                ring = sum(np.sin(2 * np.pi * f * d) * a for f, a in ((1180, 1), (2730, 0.5), (4390, 0.25)))
+                place(buf, stereo(lp(ring * env_exp(len(d), 0.09), 3500) * 0.07, 0.7), tt + k * 0.55)
+            tt += rng.uniform(4.5, 7.5)
+        # hens: short nasal clucks in clusters
+        tt = 3.0
+        while tt < length - 1:
+            for k in range(rng.integers(2, 5)):
+                d = t_axis(0.11)
+                f = 520 * (1 + 0.4 * np.sin(np.pi * d / d[-1]))
+                cl = np.sin(2 * np.pi * np.cumsum(f) / SR) + 0.5 * np.sin(4 * np.pi * np.cumsum(f) / SR)
+                place(buf, stereo(bp(cl, 400, 2500) * env_adsr(len(d), 0.01, 0.03, 0.6, 0.05) * 0.05, -0.4),
+                      tt + k * rng.uniform(0.15, 0.3))
+            tt += rng.uniform(5, 9)
+        # birds: small chirps here and there
+        for _ in range(14):
+            st = rng.uniform(0, length - 1)
+            d = t_axis(0.09)
+            f0 = rng.uniform(3000, 5000)
+            f = f0 * (1 + 0.25 * np.sin(2 * np.pi * 20 * d))
+            ch = np.sin(2 * np.pi * np.cumsum(f) / SR) * env_adsr(len(d), 0.005, 0.03, 0.5, 0.04)
+            place(buf, stereo(ch * 0.03, rng.uniform(-0.8, 0.8)), st)
+
+    return render_loop(length, fill, tail_s=2.0)
+
+
 # ----------------------------------------------------------------- MUSIC
 # Original compositions written for Oathbound. Key centre D (dorian/minor for
 # battle, major/mixolydian for camp). Folk palette: plucked strings, bowed
@@ -564,6 +628,11 @@ def main():
     # sounds above stays unchanged
     encode("vow_lapsed", fade(normalize(sfx_vow_lapsed(), -6)), OUT_SFX)
     print("sfx vow_lapsed")
+
+    # batch 3 (Dec 2026): sling SFX and village ambience
+    encode("atk_sling", fade(normalize(sfx_atk_sling(), -5)), OUT_SFX)
+    encode("amb_village", normalize(amb_village(), -10), OUT_AMB, music=True)
+    print("sfx atk_sling, amb amb_village")
 
 
 if __name__ == "__main__":
