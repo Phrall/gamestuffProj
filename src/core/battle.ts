@@ -325,8 +325,8 @@ export function moveUnit(state: BattleState, unitId: string, dest: Point): Point
   if (occ && occ.id !== u.id) throw new Error('destination occupied');
   const path = pathTo(tree, dest);
   const before = path.length > 1 ? path[path.length - 2]! : u.pos;
-  u.facing = facingToward(before, dest, u.facing);
   const from = { ...u.pos }, facing = u.facing;
+  u.facing = facingToward(before, dest, u.facing);
   u.pos = { ...dest };
   state.moved = true;
   emit(state, { type: 'move', unitId, path });
