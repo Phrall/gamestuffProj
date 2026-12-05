@@ -3,6 +3,7 @@ import { BATTLES, battleSetup, type BattleId, type BattleInfo } from '../data';
 import { FONT, INK } from './theme';
 import { fitScene, layoutSize, LP, screenLp } from '../view';
 import { CAMP_BACKDROP } from '../art';
+import { CREDITS } from '../credits';
 import { SettingsPanel } from './settingsPanel';
 import { playMusic, sfx, toggleMute, volumeLabel } from '../audio';
 import { loadRecords } from '../records';
@@ -119,16 +120,27 @@ export default class MenuScene extends Phaser.Scene {
     } else if (e.key === 'Enter') this.rows[this.focus]?.run();
   }
 
-  /** Credits: the full CC BY line with its link (art/CREDITS.md). */
+  /** Credits: every pack in assets/CREDITS.md, with the CC BY licence link (Producer, Act 1 build gate). */
   private openCredits(): void {
     sfx(this, 'ui_click');
     const { w: W, h: H } = screenLp();
     const add = <T extends Phaser.GameObjects.GameObject>(o: T) => { this.credits.push(o); return o; };
     add(this.add.rectangle(0, 0, X(W), X(H), 0x000000, 0.5).setOrigin(0).setDepth(3000).setInteractive()).on('pointerdown', () => this.closeCredits());
-    const pw = 360, ph = 120, px = Math.round(W / 2 - pw / 2), py = Math.round(H / 2 - ph / 2);
+    const pw = Math.min(W - 32, 440), px = Math.round(W / 2 - pw / 2);
+    const body: Phaser.GameObjects.Text[] = [];
+    let y = 36;
+    for (const c of CREDITS) {
+      body.push(this.add.text(X(px + 12), X(y), c.what, { fontFamily: FONT, fontSize: '14px', color: INK.boneHex, wordWrap: { width: X(pw - 24) } }).setDepth(3002));
+      y += Math.ceil(body[body.length - 1]!.height / LP) + 1;
+      body.push(this.add.text(X(px + 12), X(y), `${c.who} · ${c.license}${c.url ? ` · ${c.url}` : ''}`, { fontFamily: FONT, fontSize: '14px', color: INK.dimHex, wordWrap: { width: X(pw - 24) } }).setDepth(3002));
+      y += Math.ceil(body[body.length - 1]!.height / LP) + 6;
+    }
+    body.push(this.add.text(X(px + 12), X(y), t('ui.title.creditsOwn'), { fontFamily: FONT, fontSize: '14px', color: INK.muteHex, wordWrap: { width: X(pw - 24) } }).setDepth(3002));
+    y += Math.ceil(body[body.length - 1]!.height / LP) + 8;
+    const ph = y + 16, py = Math.max(8, Math.round(H / 2 - ph / 2));
     add(this.add.rectangle(X(px), X(py), X(pw), X(ph), INK.ink, 0.98).setOrigin(0).setStrokeStyle(X(1), INK.line).setDepth(3001).setInteractive());
     add(this.add.text(X(px + 12), X(py + 8), t('ui.title.credits'), { fontFamily: FONT, fontSize: '24px', color: INK.boneHex }).setDepth(3002));
-    add(this.add.text(X(px + 12), X(py + 36), t('ui.title.creditFull'), { fontFamily: FONT, fontSize: '14px', color: INK.dimHex, wordWrap: { width: X(pw - 24) } }).setDepth(3002));
+    for (const b of body) add(b.setY(b.y + X(py)));
     add(this.add.text(X(px + 12), X(py + ph - 16), t('ui.title.creditsFoot'), { fontFamily: FONT, fontSize: '14px', color: INK.muteHex }).setDepth(3002));
   }
 

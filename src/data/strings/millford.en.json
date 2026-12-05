@@ -701,15 +701,15 @@
       "title_screen": "Back to title"
     },
     "title": {
-      "tagline": "Swear it. Keep it. Or become what breaks it.",
+      "tagline": "Every oath is a chain, or a choice.",
       "newGame": "New game",
       "battles": "Battles (playtest)",
       "load": "Load",
       "credits": "Credits",
       "foot": "Arrows choose · Enter start · M sound {volume}",
       "creditShort": "Terrain tiles: \"Isometric 64x64 Outside Tileset\" by Yar, CC BY 3.0 (see Credits)",
-      "creditFull": "Terrain tiles: \"Isometric 64x64 Outside Tileset\" by Yar (opengameart.org), CC BY 3.0. Modified: water recoloured, foam and edge pieces added. https://creativecommons.org/licenses/by/3.0/",
-      "creditsFoot": "Esc back"
+      "creditsFoot": "Esc back",
+      "creditsOwn": "Unit sprites, vow sigils, UI and audio are original to Oathbound."
     }
   }
 }
