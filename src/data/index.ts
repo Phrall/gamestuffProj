@@ -5,6 +5,8 @@ import slice from './slice-battles.json';
 import gear from './gear.json';
 import greywaterCrossing from './maps/greywaterCrossing.json';
 import hollowRoad from './maps/hollowRoad.json';
+import desertersWood from './maps/desertersWood.json';
+import greywall from './maps/greywall.json';
 import type { AbilityDef, Facing, GridMap, GroupDef, ObjectiveDef, Point, Prop, Stats, Tile, TileKind, TwistDef, VowId, WakeTrigger } from '../core/types';
 
 export type Rules = typeof raw.rules;
@@ -171,8 +173,10 @@ export const ITEM_ABILITIES: Record<string, AbilityDef> = Object.fromEntries(
 /** The raw data file, for tests that check derived stats against Design's written blocks. */
 export const RAW_DATA = raw;
 
+/** Design ruling on #83: these need a bow (or the Bowhand's sling), so a secondary can't fire them from a sword. */
+const BOW_ABILITIES = new Set(['shoot', 'aimedShot', 'pinningArrow', 'volley', 'pointBlank']);
 export const ABILITIES: Record<string, AbilityDef> = {
-  ...Object.fromEntries(Object.entries({ ...raw.abilities, ...slice.abilities }).map(([id, a]) => [id, { id, ...(a as Omit<AbilityDef, 'id'>) }])),
+  ...Object.fromEntries(Object.entries({ ...raw.abilities, ...slice.abilities }).map(([id, a]) => [id, { id, ...(a as Omit<AbilityDef, 'id'>), ...(BOW_ABILITIES.has(id) ? { requiresWeapon: ['bow', 'sling'] } : {}) }])),
   ...ITEM_ABILITIES,
 };
 
@@ -250,6 +254,8 @@ export interface UnitSetup {
   pouch?: string[];
   /** Wearing an Oathstone (B4): the first vow break is prevented. */
   oathstone?: boolean;
+  /** Job system A4: where the secondary class's actives start in the ability list (the action bar divider). */
+  secondary?: { classId: string; from: number };
 }
 
 /** A spawn twist carries the units it brings in. */
@@ -495,7 +501,15 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
 // ---------- battle picker (UX big-maps §6) ----------
 
 /** Game Design's field maps, as shipped in the game. */
-export const FIELD_MAPS = { greywaterCrossing: greywaterCrossing as unknown as FieldMap, hollowRoad: hollowRoad as unknown as FieldMap };
+/** Greywall (Design battle 8): one terrain, two route blocks picked before the battle. */
+export type GreywallRoute = 'breach' | 'defend';
+export const GREYWALL_ROUTES: GreywallRoute[] = ['breach', 'defend'];
+export function greywallMap(route: GreywallRoute): FieldMap {
+  const { routes, ...shared } = greywall as unknown as { routes: Record<GreywallRoute, Partial<FieldMap>> } & Partial<FieldMap>;
+  return { ...shared, ...routes[route] } as FieldMap;
+}
+
+export const FIELD_MAPS = { greywaterCrossing: greywaterCrossing as unknown as FieldMap, hollowRoad: hollowRoad as unknown as FieldMap, desertersWood: desertersWood as unknown as FieldMap, greywall: greywallMap('breach') };
 export type BattleId = 'millFord' | SliceBattleId | keyof typeof FIELD_MAPS;
 
 export interface BattleInfo {
@@ -512,19 +526,29 @@ export interface BattleInfo {
 const tierOf = (w: number) => (w >= 20 ? `Set piece ${w}×${w}` : w >= 16 ? `Field ${w}×${w}` : `Skirmish ${w}×${w}`);
 
 /** Squad per field map: Hollow Road was balanced with the Warden as a fifth (Design, Dec 2). */
-export const FIELD_SQUAD: Partial<Record<keyof typeof FIELD_MAPS, string[]>> = { hollowRoad: ['maren', 'tobin', 'calla', 'wren'] };
+export const FIELD_SQUAD: Partial<Record<keyof typeof FIELD_MAPS, string[]>> = {
+  hollowRoad: ['maren', 'tobin', 'calla', 'wren'],
+  // Design (battle 6): no guest. The fifth deploy slot is the player's own recruit; the sim stands in a Warden.
+  desertersWood: ['maren', 'tobin', 'calla', 'wren'],
+  greywall: ['maren', 'tobin', 'calla', 'wren', 'warden'],
+};
 
-export const BATTLES: BattleInfo[] = [
+/** Campaign order (campaign-maps-plan.md); the slice JSON and FIELD_MAPS key order doesn't decide it. */
+export const BATTLE_ORDER: BattleId[] = ['millFord', 'ashfordGreen', 'saltmarshChapel', 'greywaterCrossing', 'hollowRoad', 'desertersWood', 'ashfordBurns', 'greywall'];
+/** Battles with data for the sims and tuning but no art or campaign hook-up yet: greyed in the picker. */
+const DRAFT = new Set(['ashfordBurns', 'greywall']);
+
+export const BATTLES: BattleInfo[] = ([
   { id: 'millFord', name: raw.map.name, tier: tierOf(raw.map.width), level: Math.max(...raw.enemyUnits.map((e) => e.level)), playable: true },
   ...(Object.keys(slice.battles) as SliceBattleId[]).map((id) => {
     const b = slice.battles[id];
-    return { id, name: b.name, tier: tierOf(b.rows[0]!.split(' ').length), level: Math.max(...(b.enemies as SliceUnit[]).map((e) => e.level)), playable: true };
+    return { id, name: b.name, tier: tierOf(b.rows[0]!.split(' ').length), level: Math.max(...(b.enemies as SliceUnit[]).map((e) => e.level)), playable: !DRAFT.has(id) };
   }),
   ...(Object.keys(FIELD_MAPS) as (keyof typeof FIELD_MAPS)[]).map((id) => {
     const f = FIELD_MAPS[id];
-    return { id, name: f.name, tier: tierOf(f.size[0]!), level: Math.max(...f.enemies.map((e) => e.level)), playable: true };
+    return { id, name: f.name, tier: tierOf(f.size[0]!), level: Math.max(...f.enemies.map((e) => e.level)), playable: !DRAFT.has(id) };
   }),
-];
+] as BattleInfo[]).sort((a, b) => BATTLE_ORDER.indexOf(a.id) - BATTLE_ORDER.indexOf(b.id));
 
 export function isBattleId(id: string | null | undefined): id is BattleId {
   return !!id && BATTLES.some((b) => b.id === id);

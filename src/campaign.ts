@@ -17,8 +17,8 @@ export function nextBattle(p: Party): BattleId {
   return ACT1.find((id) => !p.claimed.includes(id)) ?? ACT1[ACT1.length - 1]!;
 }
 
-/** 1-based number of a battle in Act 1. */
-export const battleNumber = (id: string): number => ACT1.indexOf(id as BattleId) + 1;
+/** 1-based number of a battle in the campaign (Act 1 is 1-5; drafts past it count on, e.g. Ashford Burns is 7). */
+export const battleNumber = (id: string): number => BATTLES.findIndex((b) => b.id === id) + 1;
 
 /** Shop opens after battle 3 (gear-acquisition §4, B2). */
 export const shopOpen = (p: Party): boolean => p.claimed.includes(ACT1[2]!);

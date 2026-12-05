@@ -16,6 +16,8 @@ export interface BattleState {
   /** What the active unit has done this turn. */
   moved: boolean;
   acted: boolean;
+  /** Move undo (Producer, Dec 18 #6): where the active unit stood before this turn's move, while nothing else has happened since. */
+  lastMove?: { unitId: string; from: Point; facing: Facing; events: number } | null;
   turnNumber: number;
   winner: Team | null;
   rngState: number;
@@ -61,6 +63,7 @@ function makeUnit(s: UnitSetup, order: number): Unit {
     order,
     ai: s.ai,
     traits: [...(s.traits ?? [])],
+    ...(s.secondary ? { secondary: { ...s.secondary } } : {}),
     yieldBelow: s.yieldBelow,
     yielding: false,
     fled: false,
@@ -276,6 +279,7 @@ export function startNextTurn(state: BattleState): Unit | null {
     state.activeId = u.id;
     state.moved = false;
     state.acted = false;
+    state.lastMove = null;
     state.turnNumber += 1;
     if (u.team === 'player' && !u.civilian) state.squadTurns += 1;
     runTwists(state);
@@ -321,12 +325,35 @@ export function moveUnit(state: BattleState, unitId: string, dest: Point): Point
   if (occ && occ.id !== u.id) throw new Error('destination occupied');
   const path = pathTo(tree, dest);
   const before = path.length > 1 ? path[path.length - 2]! : u.pos;
+  const from = { ...u.pos }, facing = u.facing;
   u.facing = facingToward(before, dest, u.facing);
   u.pos = { ...dest };
   state.moved = true;
   emit(state, { type: 'move', unitId, path });
+  const events = state.events.length;
   wakeOnMove(state, u);
+  // A move that woke a group revealed something, so it can't be taken back.
+  state.lastMove = state.events.length === events ? { unitId, from, facing, events } : null;
   return path;
+}
+
+/** Whether the active unit can take back this turn's move: it moved, hasn't acted, and nothing has happened since. */
+export function canUndoMove(state: BattleState): boolean {
+  const m = state.lastMove;
+  return !!m && state.moved && !state.acted && m.unitId === state.activeId && state.events.length === m.events;
+}
+
+/** Take back this turn's move (Producer, Dec 18 #6). Returns the restored tile. */
+export function undoMove(state: BattleState): Point {
+  if (!canUndoMove(state)) throw new Error('no move to undo');
+  const m = state.lastMove!;
+  const u = requireActive(state, m.unitId);
+  u.pos = { ...m.from };
+  u.facing = m.facing;
+  state.moved = false;
+  state.events.pop(); // the move event, which is still the last one
+  state.lastMove = null;
+  return u.pos;
 }
 
 /** Use an ability on a target tile. Ends the action phase; the turn ends with endTurn. */

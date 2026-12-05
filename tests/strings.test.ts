@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { ABILITIES, FIELD_MAPS, RAW_DATA, SLICE } from '../src/data';
+import { ABILITIES, FIELD_MAPS, GREYWALL_ROUTES, greywallMap, RAW_DATA, SLICE } from '../src/data';
 import { bark, format, lookup, scene, t } from '../src/data/strings';
 
 const sliceUnits = Object.values(SLICE.battles).flatMap((b) => [...b.enemies, ...b.civilians] as { id: string; statClass: string }[]);
 /** Map unit ids, plus the slice battles' stat classes and named leaders (Writing keys slice barks by those). */
 const unitIds = [...RAW_DATA.playerUnits, ...RAW_DATA.enemyUnits].map((u) => u.id).concat(sliceUnits.flatMap((u) => [u.id, u.statClass]));
 /** Speakers in the field-map scenes: map units, the guest (Hale, until guests carry their own id), and story-only speakers. */
-const fieldSpeakers = [...Object.values(FIELD_MAPS).flatMap((f) => f.enemies.map((e) => e.id)), 'hale', 'assessor', 'edric', 'rafe', 'yielder'];
+const fieldSpeakers = [...[...Object.values(FIELD_MAPS), ...GREYWALL_ROUTES.map(greywallMap)].flatMap((f) => [...f.enemies.map((e) => e.id), ...(f.guests ?? []).map((g) => (typeof g === 'string' ? g : g.id))]), 'hale', 'assessor', 'edric', 'rafe', 'yielder', 'corran' /* battle 6, map not in the game yet */];
 
 describe('strings (Writing hand-off)', () => {
   it('ids line up with the data file', () => {
     for (const sp of Object.keys(lookup('speakers') as object)) if (sp !== 'narrator') expect([...unitIds, ...fieldSpeakers], sp).toContain(sp);
-    for (const u of Object.keys(lookup('barks') as object)) expect(unitIds, u).toContain(u);
+    for (const u of Object.keys(lookup('barks') as object)) expect([...unitIds, ...fieldSpeakers], u).toContain(u);
     for (const id of Object.keys(lookup('ui.abilities') as object)) expect(Object.keys(ABILITIES), id).toContain(id);
     for (const v of Object.keys(lookup('vows') as object)) expect([...Object.keys(RAW_DATA.vows), 'mercy'], v).toContain(v);
   });
