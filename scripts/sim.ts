@@ -132,7 +132,8 @@ export function runOne(seed: number, squad: 'scripted' | 'enemy', opts: SimOptio
     swearVow(s, 'tobin', 'loneBlade');
     // Slice §8: Calla swears Mercy in battle 3.
     // Design A6: Mercy is on offer from battle 3 on, so the scripted squad swears it wherever Calla deploys.
-    if (vowOrder(battle).includes('mercy') && s.units.some((u) => u.id === 'calla' && u.team === 'player')) swearVow(s, 'calla', 'mercy');
+    // A --map run is a big-map draft (battle 4 on), so Calla swears it there too (Design, battle 6).
+    if ((opts.map || vowOrder(battle).includes('mercy')) && s.units.some((u) => u.id === 'calla' && u.team === 'player')) swearVow(s, 'calla', 'mercy');
   }
   for (let guard = 0; !s.winner && guard < 1000; guard++) {
     const u = startNextTurn(s);

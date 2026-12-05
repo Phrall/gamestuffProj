@@ -6,7 +6,7 @@ const sliceUnits = Object.values(SLICE.battles).flatMap((b) => [...b.enemies, ..
 /** Map unit ids, plus the slice battles' stat classes and named leaders (Writing keys slice barks by those). */
 const unitIds = [...RAW_DATA.playerUnits, ...RAW_DATA.enemyUnits].map((u) => u.id).concat(sliceUnits.flatMap((u) => [u.id, u.statClass]));
 /** Speakers in the field-map scenes: map units, the guest (Hale, until guests carry their own id), and story-only speakers. */
-const fieldSpeakers = [...Object.values(FIELD_MAPS).flatMap((f) => f.enemies.map((e) => e.id)), 'hale', 'assessor', 'edric', 'rafe', 'yielder'];
+const fieldSpeakers = [...Object.values(FIELD_MAPS).flatMap((f) => f.enemies.map((e) => e.id)), 'hale', 'assessor', 'edric', 'rafe', 'yielder', 'corran' /* battle 6, map not in the game yet */];
 
 describe('strings (Writing hand-off)', () => {
   it('ids line up with the data file', () => {
