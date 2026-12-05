@@ -59,6 +59,8 @@ export type Expiry = 'ownNextTurn' | 'casterNextTurnStart' | 'targetNextTurnEnd'
 export interface AbilityDef {
   id: string;
   type: AbilityType;
+  /** Weapon types the actor must hold (Design ruling on #83: bow abilities need a bow or sling). */
+  requiresWeapon?: string[];
   power?: number;
   range?: [number, number];
   cd?: number;

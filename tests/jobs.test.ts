@@ -77,3 +77,14 @@ describe('jobs (Design jobs-camp-save Part A, UX §3-5)', () => {
     expect(p.jobs.wren!.primary).toBe('bowhand');
   });
 });
+
+describe('weapon-bound abilities (Design ruling on #83)', () => {
+  it('bow abilities need a bow or sling; units with no loadout always pass', async () => {
+    const { weaponOk } = await import('../src/core/combat');
+    expect(weaponOk({ loadout: { weapon: 'sword' } }, 'shoot')).toBe(false);
+    expect(weaponOk({ loadout: { weapon: 'fineBow' } }, 'volley')).toBe(true);
+    expect(weaponOk({ loadout: { weapon: 'sling' } }, 'shoot')).toBe(true);
+    expect(weaponOk({ loadout: { weapon: 'sword' } }, 'cleave')).toBe(true);
+    expect(weaponOk({}, 'shoot')).toBe(true);
+  });
+});

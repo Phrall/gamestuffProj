@@ -14,7 +14,7 @@ import { objectiveLine } from './battleInfo';
 import { slicePlate, sliceRule, twistLine, villagerName } from './sliceUi';
 import { escapeRoute, planTurn } from '../core/ai';
 import { activeUnit, createBattle, endTurn, getUnit, isAsleep, moveUnit, startNextTurn, twistTiles, useAbility, type BattleState } from '../core/battle';
-import { abilityReady, areaTiles, inRange, previewAction, targetTiles } from '../core/combat';
+import { abilityReady, weaponOk, areaTiles, inRange, previewAction, targetTiles } from '../core/combat';
 import { DIRS, FACINGS, facingToward, heightAt, key, samePoint, tileAt } from '../core/grid';
 import { moveTree, occupant, pathTo, reachableTiles } from '../core/pathfinding';
 import { effectiveStats, teamMorale } from '../core/stats';
@@ -2676,6 +2676,7 @@ export default class BattleScene extends Phaser.Scene {
     if (u.usedOnce.includes(id)) return 'Once per battle: used';
     const cd = u.cooldowns[id] ?? 0;
     if (cd > 0) return `Cooldown: ${cd} turn${cd === 1 ? '' : 's'}`;
+    if (!weaponOk(u, id)) return t('ui.jobs.screen.needsBow');
     if (!abilityReady(u, id)) return 'Not ready';
     if (!targetTiles(this.state, u, id).length) {
       const type = ABILITIES[id]?.type;

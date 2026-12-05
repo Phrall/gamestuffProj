@@ -881,7 +881,9 @@
         "deployNoSecondary": "{className} R{rank} · no secondary",
         "deployTowardShadow": "Toward {className}: {n}/{min} Shadow · {baseClass} R{rank}{mark}",
         "lockedMidBattle": "Classes can only change between battles.",
-        "actionDivider": "{className}"
+        "actionDivider": "{className}",
+        "needsBow": "Needs a bow",
+        "usableWithWeapon": "{n} of {total} usable with your weapon"
       },
       "reckoning": {
         "xpLine": "{className} +{gain} XP · {xp} / {threshold}",
