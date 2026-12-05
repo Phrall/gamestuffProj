@@ -107,7 +107,7 @@ export class ShopPanel extends Panel {
     const name = itemName(r.id);
     if (!this.confirm) {
       if (this.tab === 'buy' && !r.ok) { sfx(this.scene, 'ui_back'); this.say(t('ui.shop.cantAfford')); this.draw(); return; }
-      if (this.tab === 'sell' && !r.ok) { sfx(this.scene, 'ui_back'); this.say(t(r.id === CRACKED ? 'ui.shop.cantSellSpent' : 'ui.shop.cantSell')); this.draw(); return; }
+      if (this.tab === 'sell' && !r.ok) { sfx(this.scene, 'ui_back'); this.say(t('ui.shop.cantSell')); this.draw(); return; }
       this.confirm = true; sfx(this.scene, 'ui_click'); this.draw(); return;
     }
     this.confirm = false;
@@ -180,7 +180,7 @@ export class ShopPanel extends Panel {
     // Detail and confirm
     const cur = rows[this.focus];
     const dy = y + H - 38;
-    if (cur) this.txt(x + 12, dy, itemEffect(cur.id) || (ITEMS[cur.id]?.name ?? ''), 14, INK.dimHex).setWordWrapWidth(X(W - 24));
+    if (cur) this.txt(x + 12, dy, cur.id === CRACKED ? t('ui.shop.spentNote') : itemEffect(cur.id) || (ITEMS[cur.id]?.name ?? ''), 14, INK.dimHex).setWordWrapWidth(X(W - 24));
     const foot = this.confirm && cur
       ? `${t(this.tab === 'buy' ? 'ui.shop.confirmBuy' : 'ui.shop.confirmSell', { item: itemName(cur.id), price: cur.price })}  Enter yes · Esc no`
       : this.toast || 'Up/Down choose · Enter buy or sell · Q/E Buy ⇄ Sell · Esc back';

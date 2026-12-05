@@ -15,9 +15,12 @@ export function shopStock(p: Party): { id: string; price: number; fresh: boolean
   return STAGES.slice(0, shopStages(p)).flatMap((s, i) => s.add.filter((id) => ITEMS[id]).map((id) => ({ id, price: ITEMS[id]!.price, fresh: i >= p.shopSeen })));
 }
 
-/** Masterwork, the spent Oathstone and unpriced things can't be sold (§1). */
-export const sellable = (id: string): boolean => id !== CRACKED && !!ITEMS[id] && ITEMS[id]!.tier !== 'masterwork' && ITEMS[id]!.price > 0;
-export const sellPrice = (id: string): number => Math.floor((ITEMS[id]?.price ?? 0) * economy.sellRate);
+/** Design equipment-items: the Spent Oathstone is junk priced 20, so it sells for 10 (UX ui-revamp §10). */
+const SPENT_PRICE = 20;
+const priceOf = (id: string): number => (id === CRACKED ? SPENT_PRICE : ITEMS[id]?.price ?? 0);
+/** Masterwork and unpriced things can't be sold (§1). */
+export const sellable = (id: string): boolean => id === CRACKED || (!!ITEMS[id] && ITEMS[id]!.tier !== 'masterwork' && ITEMS[id]!.price > 0);
+export const sellPrice = (id: string): number => Math.floor(priceOf(id) * economy.sellRate);
 
 /** Stock the player can sell: counted items only (common weapons and armour are unlimited and never listed). */
 export function sellList(p: Party): { id: string; count: number; price: number; ok: boolean }[] {

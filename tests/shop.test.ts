@@ -31,13 +31,15 @@ describe('camp shop (gear-acquisition §1, §4)', () => {
     expect(buy(p, 'fineSword')).toEqual({ ok: false, reason: 'notStocked' });
   });
 
-  it('sells at half price, rounded down; Masterwork and the spent Oathstone stay', () => {
+  it('sells at half price, rounded down; Masterwork stays; the Spent Oathstone sells for 10', () => {
     const p = won(['saltmarshChapel'], { stock: { gritTonic: 2, oathstone: 1, crackedOathstone: 1 } });
     const r = sell(p, 'gritTonic');
     expect(r.ok && r.party.crowns).toBe(12);
     expect(r.ok && r.party.stock.gritTonic).toBe(1);
     expect(sell(p, 'oathstone')).toEqual({ ok: false, reason: 'cantSell' });
-    expect(sellList(p).find((x) => x.id === 'crackedOathstone')!.ok).toBe(false);
+    expect(sellList(p).find((x) => x.id === 'crackedOathstone')).toMatchObject({ ok: true, price: 10 });
+    const spent = sell(p, 'crackedOathstone');
+    expect(spent.ok && [spent.party.crowns, spent.party.stock.crackedOathstone]).toEqual([10, undefined]);
   });
 
   it('the sutler keeps shop until The Hollow Road is won, then Rafe', () => {

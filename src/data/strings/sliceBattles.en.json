@@ -883,7 +883,7 @@
         "deployTowardShadow": "Toward {className}: {n}/{min} Shadow · {baseClass} R{rank}{mark}",
         "lockedMidBattle": "Classes can only change between battles.",
         "actionDivider": "{className}",
-        "needsBow": "Needs a bow",
+        "needsBow": "Needs a bow or sling",
         "usableWithWeapon": "{n} of {total} usable with your weapon"
       },
       "reckoning": {
@@ -987,7 +987,7 @@
       "off": "Off",
       "normal": "Normal",
       "fast": "Fast",
-      "foot": "Arrows change · Esc back · Saved for every game on this browser"
+      "foot": "Arrows change · Esc back · Saved for all games in this browser"
     },
     "shop": {
       "title": "Shop",
@@ -1022,7 +1022,7 @@
         }
       },
       "keeperNote": "Use the sutler before The Hollow Road is won, then Rafe.",
-      "cantSellSpent": "A spent Oathstone is worth nothing."
+      "spentNote": "Spent. It sells, but it holds no more vows."
     }
   },
   "camp": {
