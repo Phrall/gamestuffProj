@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { hudPanel, UNITS48 } from '../art';
+import { BUSTS, hudPanel, UNITS48 } from '../art';
 import { LP, layoutSize } from '../view';
 import { RAW_DATA } from '../data';
 import { t, unitName } from '../data/strings';
@@ -39,12 +39,17 @@ export function playDialogue(scene: Phaser.Scene, lines: Line[], done: () => voi
     underline.setVisible(!!name).setFillStyle(squad ? FACTION.squad : FACTION.court).setSize(Math.max(X(10), who.width), X(2));
     portrait.removeAll(true);
     const frameKey = `${l.speaker}_se_idle0`;
-    const hasFace = !narrator && scene.textures.exists(UNITS48) && scene.textures.get(UNITS48).has(frameKey);
-    const tx = hasFace ? x + 54 : x + 10;
+    // Anime look: Art's 96 px bust in a 48 lp frame (native pixels at 2x) for the four heroes.
+    const bust = !narrator && scene.textures.exists(BUSTS) && scene.textures.get(BUSTS).has(`por96_${l.speaker}`) ? `por96_${l.speaker}` : null;
+    const hasFace = !!bust || (!narrator && scene.textures.exists(UNITS48) && scene.textures.get(UNITS48).has(frameKey));
+    const tx = bust ? x + 62 : hasFace ? x + 54 : x + 10;
     who.setX(X(tx));
     underline.setX(X(tx));
     body.setX(X(tx)).setWordWrapWidth(X(w - (tx - x) - 8)).setY(X(name ? y + 26 : y + 8));
-    if (hasFace) {
+    if (bust) {
+      portrait.add(scene.add.rectangle(X(x + 6), X(y + 6), X(50), X(50), squad ? FACTION.squad : FACTION.court).setOrigin(0));
+      portrait.add(scene.add.image(X(x + 7), X(y + 7), BUSTS, bust).setOrigin(0).setDisplaySize(X(48), X(48)));
+    } else if (hasFace) {
       portrait.add(scene.add.rectangle(X(x + 6), X(y + 6), X(40), X(40), squad ? FACTION.squad : FACTION.court).setOrigin(0));
       portrait.add(scene.add.rectangle(X(x + 7), X(y + 7), X(38), X(38), squad ? 0x28456a : 0x681f27).setOrigin(0));
       portrait.add(scene.add.image(X(x + 7 - 5), X(y + 7 - 2), UNITS48, frameKey).setOrigin(0).setScale(LP).setCrop(5, 2, 38, 38));
