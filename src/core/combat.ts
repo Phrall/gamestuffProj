@@ -1,4 +1,4 @@
-import { ABILITIES, RULES } from '../data';
+import { ABILITIES, ITEMS, RULES } from '../data';
 import { JOB_DATA } from './jobs';
 import type { BattleState } from './battle';
 import { DIRS, facingToward, heightAt, inBounds, isPassable, manhattan, tileAt } from './grid';
@@ -60,9 +60,18 @@ export function areaTiles(state: BattleState, a: AbilityDef, from: Point, target
 }
 
 /** Can `actor` use this ability now (ignoring targets)? */
+/** False when the ability needs a weapon type the actor isn't holding. Units with no loadout (foes, guests) always pass. */
+export function weaponOk(actor: Pick<Unit, 'loadout'>, abilityId: string): boolean {
+  const need = ABILITIES[abilityId]?.requiresWeapon;
+  const w = actor.loadout?.weapon;
+  if (!need || !w) return true;
+  return need.includes(ITEMS[w]?.type ?? '');
+}
+
 export function abilityReady(actor: Unit, abilityId: string): boolean {
   const a = ABILITIES[abilityId];
   if (!a || a.type === 'passive') return false;
+  if (!weaponOk(actor, abilityId)) return false;
   if (a.item) return actor.pouch.includes(a.item);
   if ((actor.cooldowns[abilityId] ?? 0) > 0) return false;
   if (a.oncePerBattle && actor.usedOnce.includes(abilityId)) return false;

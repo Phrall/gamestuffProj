@@ -14,6 +14,7 @@ import {
   requirements, setPrimary, setSecondary, setTrait, traitOptions, uncappedRank,
 } from '../party';
 import { JOB_DATA } from '../core/jobs';
+import { weaponOk } from '../core/combat';
 import { ITEM_ICON } from './sheetModel';
 
 const X = (v: number) => v * LP;
@@ -510,7 +511,13 @@ export default class PartyScene extends Phaser.Scene {
             : t(`ui.jobs.screen.hint${q.kind === 'resolve' ? 'Resolve' : 'Shadow'}${n <= 2 ? 'Once' : 'Many'}`, { n, vow: t(`ui.vows.${vowId}.name`), times: Math.ceil(n / 2) }), INK.boneHex);
         }
       } else if (!hasKit(c)) line(t('ui.jobs.screen.shadowKitTip'), INK.dimHex);
-      if (this.clsSlot === 1) line(t('ui.jobs.screen.secondaryActivesOnly'), INK.muteHex);
+      if (this.clsSlot === 1) {
+        // Design ruling on #83: bow abilities need a bow; say how many the worn weapon can use.
+        const acts = classActives(c, classRank(job, c));
+        const n = acts.filter((id) => weaponOk({ loadout: { weapon: this.party.worn[r.id]?.weapon } }, id)).length;
+        if (acts.length && n < acts.length) line(t('ui.jobs.screen.usableWithWeapon', { n, total: acts.length }), INK.boneHex);
+        line(t('ui.jobs.screen.secondaryActivesOnly'), INK.muteHex);
+      }
     } else if (row && this.clsSlot === 2 && row.id && !row.id.startsWith('primary:')) {
       line(traitName(row.id), INK.boneHex);
       line(traitTip(row.id));

@@ -171,8 +171,10 @@ export const ITEM_ABILITIES: Record<string, AbilityDef> = Object.fromEntries(
 /** The raw data file, for tests that check derived stats against Design's written blocks. */
 export const RAW_DATA = raw;
 
+/** Design ruling on #83: these need a bow (or the Bowhand's sling), so a secondary can't fire them from a sword. */
+const BOW_ABILITIES = new Set(['shoot', 'aimedShot', 'pinningArrow', 'volley', 'pointBlank']);
 export const ABILITIES: Record<string, AbilityDef> = {
-  ...Object.fromEntries(Object.entries({ ...raw.abilities, ...slice.abilities }).map(([id, a]) => [id, { id, ...(a as Omit<AbilityDef, 'id'>) }])),
+  ...Object.fromEntries(Object.entries({ ...raw.abilities, ...slice.abilities }).map(([id, a]) => [id, { id, ...(a as Omit<AbilityDef, 'id'>), ...(BOW_ABILITIES.has(id) ? { requiresWeapon: ['bow', 'sling'] } : {}) }])),
   ...ITEM_ABILITIES,
 };
 
