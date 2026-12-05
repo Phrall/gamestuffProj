@@ -1,5 +1,5 @@
 {
- "_status": "DRAFT v1 (2026-12-05), tuned. Same terrain, two routes chosen before the battle. Breach 77.0% (300 runs), defend 77.6% (500 runs) at par. Names are placeholders for Writer except Edric Pell.",
+ "_status": "DRAFT v1 (2026-12-05), tuned. Same terrain, two routes chosen before the battle. Breach 77.0% (300 runs), defend 77.6% (500 runs) at par. Names per Writer (gear-battles-strings.json v0.9, battles.greywall).",
  "_for": "Build each route as a field map: shared terrain + that route's block (deployZones, deployMax, guests, groups, enemies, objectives).",
  "name": "Greywall",
  "squadLevel": 10,
@@ -121,9 +121,9 @@
    "deployMax": 6,
    "guests": [
     {
-     "id": "rebelGuest",
+     "id": "orrin",
      "class": "duelist",
-     "name": "Open Hand Sergeant"
+     "name": "Orrin"
     }
    ],
    "groups": [
@@ -188,7 +188,7 @@
    "enemies": [
     {
      "id": "a2",
-     "name": "Levy",
+     "name": "Court Levy",
      "statClass": "raider",
      "level": 10,
      "pos": [
@@ -221,7 +221,7 @@
     },
     {
      "id": "a3",
-     "name": "Levy",
+     "name": "Court Levy",
      "statClass": "raider",
      "level": 10,
      "pos": [
@@ -320,8 +320,8 @@
      "leader": true
     },
     {
-     "id": "b2",
-     "name": "Witness",
+     "id": "binder",
+     "name": "Oath-Binder",
      "statClass": "oathBinder",
      "level": 10,
      "pos": [
@@ -571,7 +571,7 @@
     },
     {
      "id": "w3",
-     "name": "Open Hand Slinger",
+     "name": "Hand Slinger",
      "statClass": "raiderSlinger",
      "level": 11,
      "pos": [
@@ -621,7 +621,7 @@
     },
     {
      "id": "e3",
-     "name": "Open Hand Slinger",
+     "name": "Hand Slinger",
      "statClass": "raiderSlinger",
      "level": 11,
      "pos": [
@@ -671,7 +671,7 @@
     },
     {
      "id": "g3",
-     "name": "Open Hand Slinger",
+     "name": "Hand Slinger",
      "statClass": "raiderSlinger",
      "level": 11,
      "pos": [
@@ -686,8 +686,8 @@
      "yieldBelow": 0.25
     },
     {
-     "id": "ysc",
-     "name": "Rebel Captain",
+     "id": "teague",
+     "name": "Captain Teague",
      "statClass": "raiderChief",
      "level": 12,
      "pos": [
@@ -724,7 +724,7 @@
     {
      "id": "breakAssault",
      "kind": "defeat",
-     "unit": "ysc",
+     "unit": "teague",
      "required": true
     }
    ]
