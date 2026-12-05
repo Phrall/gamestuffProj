@@ -25,6 +25,7 @@ Third-party audio, downloaded 2026-12-04 from OpenGameArt. Each license was chec
 
 | Asset pack | Used for | Source | Author | License |
 |---|---|---|---|---|
+| Oathbound SFX, music and ambience | Every sound not listed below (UI, combat, vow cues, battle and camp music, stings, `atk_sling`, `amb_village`) | `tools/audio/generate_audio.py` (synthesized in code, no samples) | Oathbound team | Ours (original) |
 | Interface Sounds | `ui_menu_open` (open_002) | https://opengameart.org/content/interface-sounds (also kenney.nl/assets/interface-sounds) | Kenney | CC0 1.0 |
 | RPG Audio (50 RPG sound effects) | `atk_sword` (knifeSlice), `atk_spear` and `atk_block` (chop), `atk_crossbow` (metalLatch) | https://opengameart.org/content/50-rpg-sound-effects (also kenney.nl/assets/rpg-audio) | Kenney | CC0 1.0 |
 | Music Jingles | `level_up` (jingles_PIZZA02) | https://opengameart.org/content/85-short-music-jingles (also kenney.nl/assets/music-jingles) | Kenney | CC0 1.0 |
@@ -38,13 +39,15 @@ Audio notes
 - The combat sounds are our own layers of the CC0 pieces above (pitch, timing and mix), made by `tools/audio/import_packs.py`.
 - `amb_river` uses Thimras's CC0 river recording in place of s-light's "morning stream 1" from the shortlist, because freesound.org can't be reached from our build environment.
 
-## Audio
+## Music
 
-| Asset | Used for | Source | Author | License |
+| Track | Used for | Source | Author | License |
 |---|---|---|---|---|
-| Oathbound SFX, music and ambience | All sounds in `assets/audio/` (UI, combat, vow cues, battle and camp music, stings, `atk_sling`, `amb_village`) | `tools/audio/generate_audio.py` (synthesized in code, no samples) | Oathbound team | Ours (original) |
+| "Medieval Melancholy" | Title theme (`assets/audio/music/mus_title.ogg/.mp3`). Modified: cut to a 52.4 s seamless loop (8.45 s to 60.8 s, 2 s crossfade, fade-out ending removed), loudness-matched to our camp loop, re-encoded from the author's WAV | https://fatalexit.itch.io/medieval-melancholy-free-royalty-free-music-epic-fantasy-music | Fatal Exit (soundcloud.com/fatalexit) | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
 
-Third-party audio from the shortlist (`/mnt/project-files/oathbound/audio/audio-shortlist.md`) gets a row here when it's added.
+- **Required credit (CC BY 4.0)**, shown on the in-game Credits screen (`src/credits.ts`): Title music: "Medieval Melancholy" by Fatal Exit (soundcloud.com/fatalexit), CC BY 4.0. The author also asks (outside the license) for a link to their itch.io and SoundCloud pages in the game's store description.
+- The itch page states no generative AI was used. Downloaded 2026-12-04; licence read from the page's licence field and description.
+- Music not listed in this table is original, made by `tools/audio/generate_audio.py`.
 
 ## Fonts
 

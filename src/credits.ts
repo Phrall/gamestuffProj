@@ -7,6 +7,7 @@ export const CREDITS: Credit[] = [
   { what: 'Tiny Tactics - Battle Kit I (terrain and props, recoloured)', who: 'Gabriel "tiopalada" Lima', license: 'CC0 1.0' },
   { what: 'Tiny RPG - Dragon Regalia GUI (target cursor colours)', who: 'Gabriel "tiopalada" Lima', license: 'CC0 1.0' },
   { what: 'Pixel Bow Pack (bows)', who: 'Stealthix', license: 'CC0 1.0' },
+  { what: 'Title music: "Medieval Melancholy". Modified: looped.', who: 'Fatal Exit (soundcloud.com/fatalexit)', license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
   { what: 'Music: "Battle" (opengameart.org). Modified: trimmed to a loop.', who: 'Peter Eastman', license: 'CC BY 3.0', url: 'https://creativecommons.org/licenses/by/3.0/' },
   { what: 'Interface Sounds, RPG Audio and Music Jingles (menu, combat and level-up sounds)', who: 'Kenney', license: 'CC0 1.0' },
   { what: 'RPG Sound Pack (whooshes, wood and metal knocks)', who: 'artisticdude', license: 'CC0 1.0' },

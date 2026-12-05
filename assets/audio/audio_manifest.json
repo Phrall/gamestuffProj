@@ -1,9 +1,10 @@
 {
-  "_note": "Oathbound prototype audio. Load .ogg first, fall back to .mp3 (Phaser: this.load.audio(key, [ogg, mp3])). Most files are original, synthesized by tools/audio/generate_audio.py. ui_menu_open, ui_rotate, atk_sword, atk_spear, atk_crossbow, atk_block, level_up, amb_river, amb_marsh and mus_battle_tense are built from free packs by tools/audio/import_packs.py (see assets/CREDITS.md).",
+  "_note": "Oathbound prototype audio. Load .ogg first, fall back to .mp3 (Phaser: this.load.audio(key, [ogg, mp3])). Most files are original, synthesized by tools/audio/generate_audio.py. ui_menu_open, ui_rotate, atk_sword, atk_spear, atk_crossbow, atk_block, level_up, amb_river, amb_marsh and mus_battle_tense are built from free packs by tools/audio/import_packs.py, and mus_title is Fatal Exit, CC BY 4.0 (see assets/CREDITS.md).",
   "buses": { "music": 0.7, "sfx": 0.9 },
   "music": {
+    "mus_title":         { "loop": true,  "volume": 0.8, "use": "Title screen. \"Medieval Melancholy\" by Fatal Exit, CC BY 4.0" },
     "mus_battle_loop":   { "loop": true,  "volume": 0.8, "use": "Battle map, from first turn until victory or defeat" },
-    "mus_camp_loop":     { "loop": true,  "volume": 0.8, "use": "Camp, war table and menus" },
+    "mus_camp_loop":     { "loop": true,  "volume": 0.8, "use": "Camp and war table" },
     "mus_victory_sting": { "loop": false, "volume": 1.0, "use": "Battle won; fade battle loop out over 0.3 s first" },
     "mus_defeat_sting":  { "loop": false, "volume": 1.0, "use": "Battle lost; fade battle loop out over 0.3 s first" },
     "mus_battle_tense":  { "loop": true,  "volume": 0.7, "use": "Hard or turning-point battles (orchestral, 84 s seamless loop). Peter Eastman, CC BY 3.0: credit required" }

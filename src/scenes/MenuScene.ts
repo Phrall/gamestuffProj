@@ -80,7 +80,7 @@ export default class MenuScene extends Phaser.Scene {
     // CC BY 3.0: the short credit stays on screen; the full line and link are on Credits (Art, assets/CREDITS.md).
     this.add.text(X(40), X(H - 18), t('ui.title.creditShort'), { fontFamily: FONT, fontSize: '14px', color: INK.muteHex });
 
-    playMusic(this, 'mus_camp_loop');
+    playMusic(this, 'mus_title');
     this.input.keyboard?.on('keydown-SPACE', newGame);
     this.input.keyboard?.on('keydown-L', openLoad);
     this.input.keyboard?.on('keydown-O', openSettings);
