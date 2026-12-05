@@ -528,15 +528,15 @@ const tierOf = (w: number) => (w >= 20 ? `Set piece ${w}×${w}` : w >= 16 ? `Fie
 /** Squad per field map: Hollow Road was balanced with the Warden as a fifth (Design, Dec 2). */
 export const FIELD_SQUAD: Partial<Record<keyof typeof FIELD_MAPS, string[]>> = {
   hollowRoad: ['maren', 'tobin', 'calla', 'wren'],
-  // Design (battle 6 par): the four plus the Warden as a fifth.
-  desertersWood: ['maren', 'tobin', 'calla', 'wren', 'warden'],
+  // Design (battle 6 par): the four, with Hale as the guest Warden (as in battles 4 and 5).
+  desertersWood: ['maren', 'tobin', 'calla', 'wren'],
   greywall: ['maren', 'tobin', 'calla', 'wren', 'warden'],
 };
 
 /** Campaign order (campaign-maps-plan.md); the slice JSON and FIELD_MAPS key order doesn't decide it. */
 export const BATTLE_ORDER: BattleId[] = ['millFord', 'ashfordGreen', 'saltmarshChapel', 'greywaterCrossing', 'hollowRoad', 'desertersWood', 'ashfordBurns', 'greywall'];
 /** Battles with data for the sims and tuning but no art or campaign hook-up yet: greyed in the picker. */
-const DRAFT = new Set(['desertersWood', 'ashfordBurns', 'greywall']);
+const DRAFT = new Set(['ashfordBurns', 'greywall']);
 
 export const BATTLES: BattleInfo[] = ([
   { id: 'millFord', name: raw.map.name, tier: tierOf(raw.map.width), level: Math.max(...raw.enemyUnits.map((e) => e.level)), playable: true },

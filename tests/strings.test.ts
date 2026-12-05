@@ -11,7 +11,7 @@ const fieldSpeakers = [...[...Object.values(FIELD_MAPS), ...GREYWALL_ROUTES.map(
 describe('strings (Writing hand-off)', () => {
   it('ids line up with the data file', () => {
     for (const sp of Object.keys(lookup('speakers') as object)) if (sp !== 'narrator') expect([...unitIds, ...fieldSpeakers], sp).toContain(sp);
-    for (const u of Object.keys(lookup('barks') as object)) expect(unitIds, u).toContain(u);
+    for (const u of Object.keys(lookup('barks') as object)) expect([...unitIds, ...fieldSpeakers], u).toContain(u);
     for (const id of Object.keys(lookup('ui.abilities') as object)) expect(Object.keys(ABILITIES), id).toContain(id);
     for (const v of Object.keys(lookup('vows') as object)) expect([...Object.keys(RAW_DATA.vows), 'mercy'], v).toContain(v);
   });

@@ -9,9 +9,10 @@ describe('draft battles 6-7 (Design campaign-maps-plan)', () => {
     expect(battleNumber('ashfordBurns')).toBe(7);
     expect(vowOrder('ashfordBurns')).toContain('mercy');
   });
-  it('lists the drafts greyed in the picker but builds their setups', () => {
+  it("lists Deserter's Wood as playable and the later drafts greyed, and builds their setups", () => {
+    expect(BATTLES.find((b) => b.id === 'desertersWood')?.playable).toBe(true);
     for (const id of ['desertersWood', 'ashfordBurns'] as const) {
-      expect(BATTLES.find((b) => b.id === id)?.playable).toBe(false);
+      if (id !== 'desertersWood') expect(BATTLES.find((b) => b.id === id)?.playable).toBe(false);
       expect(battleSetup(id).units.length).toBeGreaterThan(0);
     }
   });

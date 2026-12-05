@@ -410,5 +410,12 @@
    "cost": 2,
    "terrain": "trees"
   }
- }
+ },
+ "guests": [
+  {
+   "id": "hale",
+   "class": "warden",
+   "name": "Hale"
+  }
+ ]
 }
