@@ -3,6 +3,7 @@
 //        [--battle millFord|ashfordGreen|saltmarshChapel|greywaterCrossing|hollowRoad] [--squadLevel n] [--map path/to/field-map.json]
 //        [--units maren,tobin,calla,wren,warden] [--deploy wren:flank,warden:main]   (field maps only)
 //        [--runnerLeavesWards]   (a Bulwark unit with its own reach objective leaves its wards to run for it)
+//        [--noHoldBot]   (turn off the hold rule: squad bots no longer keep to an open hold objective's tiles)
 //        [--gear maren:fineSword+oakCharm,wren:fineBow]   (items go to their own slot; any battle)
 //        [--pouch all:herbPoultice+herbPoultice,calla:smellingSalts]   (≤ 3 consumables per unit; all = every squad unit)
 declare const process: { argv: string[]; env: Record<string, string | undefined> };
@@ -67,7 +68,7 @@ export function fieldStats(s: BattleState): FieldStats {
 const median = (xs: number[]) => { if (!xs.length) return 0; const a = [...xs].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2; };
 
 export type SimBattle = 'millFord' | SliceBattleId | keyof typeof FIELD_MAPS;
-export interface SimOptions { traits?: SimTraits; battle?: SimBattle; squadLevel?: number; map?: FieldMap; squad?: string[]; deploy?: Record<string, string>; runnerLeavesWards?: boolean; gear?: Record<string, string[]>; pouch?: Record<string, string[]> }
+export interface SimOptions { traits?: SimTraits; battle?: SimBattle; squadLevel?: number; map?: FieldMap; squad?: string[]; deploy?: Record<string, string>; runnerLeavesWards?: boolean; noHoldBot?: boolean; gear?: Record<string, string[]>; pouch?: Record<string, string[]> }
 
 /** "maren:a+b,wren:c" → { maren: ['a', 'b'], wren: ['c'] }. */
 export function parseKit(arg: string, flag: string): Record<string, string[]> {
@@ -126,7 +127,7 @@ export function runOne(seed: number, squad: 'scripted' | 'enemy', opts: SimOptio
   if (opts.gear || opts.pouch) setup.units = kitUnits(setup.units, opts.gear, opts.pouch);
   for (const u of setup.units) if (opts.traits?.[u.id]) u.traits = [...opts.traits[u.id]!];
   const s = createBattle(setup, seed);
-  const mem = newSquadMemory(s, { millFord: !map && battle === 'millFord', runnerLeavesWards: opts.runnerLeavesWards });
+  const mem = newSquadMemory(s, { millFord: !map && battle === 'millFord', runnerLeavesWards: opts.runnerLeavesWards, holdZone: !opts.noHoldBot });
   if (squad === 'scripted') {
     swearVow(s, 'maren', 'bulwark');
     swearVow(s, 'tobin', 'loneBlade');
@@ -211,6 +212,7 @@ if (argv.length || process.env.SIM_MAIN) {
   console.log(JSON.stringify(simulate(Number(arg('runs', '100')), arg('squad', 'scripted') as 'scripted' | 'enemy', { traits: parseTraits(arg('traits', '')), battle: arg('battle', 'millFord') as SimBattle, squadLevel: argv.includes('--squadLevel') ? Number(arg('squadLevel', '0')) : undefined, map: argv.includes('--map') ? (JSON.parse((readFileSync as (p: string, e: string) => string)(arg('map', ''), 'utf8')) as FieldMap) : undefined,
     squad: argv.includes('--units') ? arg('units', '').split(',').filter(Boolean) : undefined,
     runnerLeavesWards: argv.includes('--runnerLeavesWards'),
+    noHoldBot: argv.includes('--noHoldBot'),
     gear: argv.includes('--gear') ? parseKit(arg('gear', ''), 'gear') : undefined,
     pouch: argv.includes('--pouch') ? parseKit(arg('pouch', ''), 'pouch') : undefined,
     deploy: argv.includes('--deploy') ? Object.fromEntries(arg('deploy', '').split(',').filter(Boolean).map((kv) => kv.split(':') as [string, string])) : undefined }), null, 2));

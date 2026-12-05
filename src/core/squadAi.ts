@@ -22,10 +22,25 @@ export interface SquadMemory {
   millFord: boolean;
   /** Gear spec G2 experiment: a Bulwark unit with its own reach objective leaves its wards to run for it. */
   runnerLeavesWards: boolean;
+  /** Design (Hollin Watch draft v0): on maps with an open hold objective, the squad stays on the hold tiles. */
+  holdZone: boolean;
 }
 
-export function newSquadMemory(state: BattleState, opts: { millFord?: boolean; runnerLeavesWards?: boolean } = {}): SquadMemory {
-  return { squadTurns: 0, squadSize: state.units.filter((u) => u.team === 'player' && !u.civilian).length, millFord: opts.millFord ?? true, runnerLeavesWards: opts.runnerLeavesWards ?? false };
+export function newSquadMemory(state: BattleState, opts: { millFord?: boolean; runnerLeavesWards?: boolean; holdZone?: boolean } = {}): SquadMemory {
+  return { squadTurns: 0, squadSize: state.units.filter((u) => u.team === 'player' && !u.civilian).length, millFord: opts.millFord ?? true, runnerLeavesWards: opts.runnerLeavesWards ?? false, holdZone: opts.holdZone ?? true };
+}
+
+/**
+ * Hold bot (Design, Hollin Watch draft v0). While a hold objective is open, squad units end their moves on its
+ * tiles and attack, heal and use items from there. A unit steps off only to down a foe at or below
+ * finishBelow of its max HP, and only while another squad unit stays on the tiles.
+ */
+export const HOLD_TUNE = { finishBelow: 0.34 };
+
+export function holdTiles(state: BattleState, mem: SquadMemory): Point[] | null {
+  if (!mem.holdZone) return null;
+  const o = state.objectives.find((x) => !x.done && !x.failed && x.def.kind === 'hold' && x.def.tiles.length);
+  return o ? o.def.tiles : null;
 }
 
 /** Slice spec §7: a squad unit ends next to a villager when a Raider is within this many tiles. */
@@ -81,6 +96,14 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
       if (near.length) { tiles = near; break; }
     }
   }
+  // Hold bot: keep to the hold tiles when any are in reach, overriding cohesion and ward rules.
+  const zone = holdTiles(state, mem);
+  const inZone = (p: Point) => !!zone && zone.some((z) => samePoint(z, p));
+  const zoneAll = zone ? all.filter(inZone) : [];
+  if (zone && zoneAll.length) {
+    const kept = tiles.filter(inZone);
+    tiles = kept.length ? kept : zoneAll;
+  }
   const stayFacing = () => facingToward(unit.pos, ok(state, 'enemy')[0]?.pos ?? unit.pos, unit.facing);
 
   // Rule 2: Calla's support priorities.
@@ -93,7 +116,7 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
   }
 
   // Gear spec C: items before anything else when they save a life.
-  const item = itemPlan(state, unit, all);
+  const item = itemPlan(state, unit, zoneAll.length ? zoneAll : all);
   if (item) return item;
 
   // Rule 4: Sellsword braces under melee pressure when it can't down anyone.
@@ -132,7 +155,17 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
     if (!downs) return s;
     return adjacentAllies(state, unit, p.from).length === 0 ? s * 1.5 : 0;
   };
-  const attack = bestAttack(state, unit, tiles, adjust);
+  let attack = bestAttack(state, unit, tiles, adjust);
+  // Hold bot: step off the tiles only to finish a foe on its last legs, and only if someone else stays on.
+  if (zone && zoneAll.length) {
+    const othersHold = ok(state, 'player').some((a) => !a.civilian && a.id !== unit.id && inZone(a.pos));
+    const lastLegs = (p: ReturnType<typeof previewAction>) => p.victims.some((v) => {
+      const foe = state.units.find((u) => u.id === v.unitId);
+      return v.downs && foe?.team === 'enemy' && foe.hp <= foe.base.hp * HOLD_TUNE.finishBelow;
+    });
+    const finish = othersHold ? bestAttack(state, unit, all.filter((p) => !inZone(p)), (p, s) => (lastLegs(p) ? adjust(p, s) : 0)) : null;
+    if (finish && finish.score > (attack?.score ?? 0)) attack = { ...finish, reason: `${finish.reason} (finish, off the hold)` };
+  }
   // Ember Flask: throw it when its expected burn beats the best attack.
   const flask = throwPlan(state, unit, tiles, 'item:emberFlask', EMBER_TOTAL);
   if (flask && flask.score > (attack?.score ?? 0)) return flask;
@@ -140,6 +173,13 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
 
   if (hold) {
     return { unitId: unit.id, moveTo: unit.pos, action: null, facing: stayFacing(), score: 0, reason: 'holding the line' };
+  }
+  if (zone) {
+    if (inZone(unit.pos) || zoneAll.length) {
+      const spot = inZone(unit.pos) ? unit.pos : zoneAll[0]!;
+      return { unitId: unit.id, moveTo: spot, action: null, facing: facingToward(spot, ok(state, 'enemy')[0]?.pos ?? spot, unit.facing), score: 0, reason: 'holding the objective' };
+    }
+    return advanceTo(state, unit, all, zone, 'back to the hold');
   }
   const plan = fieldGoal(state, unit, tiles) ?? advance(state, unit, tiles);
   // Bulwark: if advancing would leave her wards, prefer the best ward-adjacent tile instead.
