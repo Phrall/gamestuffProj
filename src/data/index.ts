@@ -6,6 +6,7 @@ import gear from './gear.json';
 import greywaterCrossing from './maps/greywaterCrossing.json';
 import hollowRoad from './maps/hollowRoad.json';
 import desertersWood from './maps/desertersWood.json';
+import greywall from './maps/greywall.json';
 import type { AbilityDef, Facing, GridMap, GroupDef, ObjectiveDef, Point, Prop, Stats, Tile, TileKind, TwistDef, VowId, WakeTrigger } from '../core/types';
 
 export type Rules = typeof raw.rules;
@@ -500,7 +501,15 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
 // ---------- battle picker (UX big-maps §6) ----------
 
 /** Game Design's field maps, as shipped in the game. */
-export const FIELD_MAPS = { greywaterCrossing: greywaterCrossing as unknown as FieldMap, hollowRoad: hollowRoad as unknown as FieldMap, desertersWood: desertersWood as unknown as FieldMap };
+/** Greywall (Design battle 8): one terrain, two route blocks picked before the battle. */
+export type GreywallRoute = 'breach' | 'defend';
+export const GREYWALL_ROUTES: GreywallRoute[] = ['breach', 'defend'];
+export function greywallMap(route: GreywallRoute): FieldMap {
+  const { routes, ...shared } = greywall as unknown as { routes: Record<GreywallRoute, Partial<FieldMap>> } & Partial<FieldMap>;
+  return { ...shared, ...routes[route] } as FieldMap;
+}
+
+export const FIELD_MAPS = { greywaterCrossing: greywaterCrossing as unknown as FieldMap, hollowRoad: hollowRoad as unknown as FieldMap, desertersWood: desertersWood as unknown as FieldMap, greywall: greywallMap('breach') };
 export type BattleId = 'millFord' | SliceBattleId | keyof typeof FIELD_MAPS;
 
 export interface BattleInfo {
@@ -521,12 +530,13 @@ export const FIELD_SQUAD: Partial<Record<keyof typeof FIELD_MAPS, string[]>> = {
   hollowRoad: ['maren', 'tobin', 'calla', 'wren'],
   // Design (battle 6 par): the four plus the Warden as a fifth.
   desertersWood: ['maren', 'tobin', 'calla', 'wren', 'warden'],
+  greywall: ['maren', 'tobin', 'calla', 'wren', 'warden'],
 };
 
 /** Campaign order (campaign-maps-plan.md); the slice JSON and FIELD_MAPS key order doesn't decide it. */
-export const BATTLE_ORDER: BattleId[] = ['millFord', 'ashfordGreen', 'saltmarshChapel', 'greywaterCrossing', 'hollowRoad', 'desertersWood', 'ashfordBurns'];
+export const BATTLE_ORDER: BattleId[] = ['millFord', 'ashfordGreen', 'saltmarshChapel', 'greywaterCrossing', 'hollowRoad', 'desertersWood', 'ashfordBurns', 'greywall'];
 /** Battles with data for the sims and tuning but no art or campaign hook-up yet: greyed in the picker. */
-const DRAFT = new Set(['desertersWood', 'ashfordBurns']);
+const DRAFT = new Set(['desertersWood', 'ashfordBurns', 'greywall']);
 
 export const BATTLES: BattleInfo[] = ([
   { id: 'millFord', name: raw.map.name, tier: tierOf(raw.map.width), level: Math.max(...raw.enemyUnits.map((e) => e.level)), playable: true },

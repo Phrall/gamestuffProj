@@ -20,3 +20,13 @@ describe('draft battles 6-7 (Design campaign-maps-plan)', () => {
     expect(STAT_CLASSES.reaver?.weapon).toBe('twinAxes');
   });
 });
+
+describe('Greywall routes (Design battle 8)', () => {
+  it('builds both routes from one terrain', async () => {
+    const { greywallMap } = await import('../src/data');
+    const b = greywallMap('breach'), d = greywallMap('defend');
+    expect(b.rows).toBe(d.rows);
+    expect(b.enemies).not.toEqual(d.enemies);
+    expect(BATTLES.find((x) => x.id === 'greywall')?.playable).toBe(false);
+  });
+});
