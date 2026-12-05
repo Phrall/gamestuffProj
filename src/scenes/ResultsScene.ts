@@ -135,7 +135,8 @@ export default class ResultsScene extends Phaser.Scene {
     // Vow result and gains
     if (v) {
       line(`${vowName(v.vowId)} · ${t(`ui.reckoning.result.${k}`)}`, RESULT_COLOUR[k]);
-      line([v.resolve ? `+${v.resolve} ${t('ui.reckoning.columns.resolve')}` : '', v.shadow ? `+${v.shadow} ${t('ui.reckoning.columns.shadow')}` : '', k === 'lapsed' ? t('ui.reckoning.lapsedNote') : ''].filter(Boolean).join(' · '), INK.boneHex);
+      // A replay grants no Resolve or Shadow (afterBattle), so only a first win lists them.
+      if (award?.first) line([v.resolve ? `+${v.resolve} ${t('ui.reckoning.columns.resolve')}` : '', v.shadow ? `+${v.shadow} ${t('ui.reckoning.columns.shadow')}` : '', k === 'lapsed' ? t('ui.reckoning.lapsedNote') : ''].filter(Boolean).join(' · '), INK.boneHex);
       line(t(`ui.reckoning.detail.${v.vowId}.${k}`, vowParams(v.vowId, s.vows[u.id]?.progress ?? 0)), INK.muteHex);
     } else line(`${t('ui.reckoning.result.none')} · ${t('ui.reckoning.noneNote')}`, INK.muteHex);
     // Class XP (Design A2/A4): first wins only; a replay is practice.
