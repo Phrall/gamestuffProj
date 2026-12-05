@@ -32,7 +32,7 @@ import { dangerZone, engagedUnits, type Reach } from '../core/threat';
 import { SwingLayer, type SwingHost } from './swing';
 import { isLowSide, swingDepth, swingPoint, type SwingView } from '../render/swing';
 import { FIELD, HEIGHTS, SIGILS, TERRAIN, UNITS48, UNIT48_ORIGIN, face, unit48, guiButton, hasArt, hudBoxSkin, hudImage, hudPanel, hudPlate, setBoxFrame, setButtonState, UI16, type BoxFrame, type ButtonState } from '../art';
-import { abilitySound, buttonSounds, cycleVolume, initVolume, isAttack, playMusic, sfx, sting, toggleMute, volumeLabel } from '../audio';
+import { abilitySound, buttonSounds, initVolume, isAttack, playMusic, sfx, sting, toggleMute } from '../audio';
 
 type Mode =
   | { kind: 'busy' }
@@ -2342,7 +2342,6 @@ export default class BattleScene extends Phaser.Scene {
     } else {
       const items: [() => string, () => void][] = [
         [() => 'Resume', () => this.closeOverlay()],
-        [() => volumeLabel().replace('♪', 'Music'), () => { cycleVolume(this); }],
         [() => t('ui.settings.title'), () => this.openSettings()],
         [() => 'Restart battle', () => { this.closeOverlay(); this.scene.restart({ battle: this.battleId }); }],
         // UX §6.3: mid-battle the row is Quit to title, which suspends; before Begin nothing has started.
