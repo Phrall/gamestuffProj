@@ -14,6 +14,7 @@
     "unit_select":  { "volume": 0.8, "use": "Player selects a unit" },
     "unit_move":    { "volume": 0.7, "use": "Unit starts a move (one per move order)" },
     "atk_hit":      { "volume": 0.9, "variants": ["atk_hit_01", "atk_hit_02", "atk_hit_03"], "random_pitch": 0.05, "use": "Melee or ranged attack lands" },
+    "atk_sling":    { "volume": 0.8, "use": "Sling shot: whirl and release (play before the hit or miss)" },
     "atk_miss":     { "volume": 0.8, "random_pitch": 0.05, "use": "Attack misses or is dodged" },
     "atk_bow":      { "volume": 0.8, "use": "Bowhand fires (play before the hit or miss)" },
     "ability_cast": { "volume": 0.8, "use": "Hedge Mage casts an offensive ability" },
@@ -23,5 +24,8 @@
     "vow_broken":   { "volume": 1.0, "duck_music": true, "use": "SIGNATURE: vow cracks mid-battle" },
     "vow_lapsed":   { "volume": 0.8, "use": "Battle ended before the vow resolved (no gain, no penalty)" },
     "unit_down":    { "volume": 0.9, "use": "A unit is downed" }
+  },
+  "ambience": {
+    "amb_village": { "loop": true, "volume": 0.4, "use": "Village maps: breeze, distant voices, smithy, hens, birds (32 s seamless loop)" }
   }
 }
