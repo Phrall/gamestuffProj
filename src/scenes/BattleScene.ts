@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { ABILITIES, CLASSES, RULES, STAT_CLASSES, battleSetup, isBattleId, type BattleId, type BattleSetup } from '../data';
 import { sheetGear, sheetPouch, sheetStats, sheetStatuses, type SheetStatDelta } from './sheetModel';
 import { saveResult } from '../records';
-import { afterBattle, applyParty, loadParty, saveParty } from '../party';
+import { afterBattle, applyParty, classRank, jobClassName, loadParty, saveParty } from '../party';
 import { snapshot, takeSuspend, writeAutosave, writeSuspend } from '../save';
 import { autosaveChip } from './slotsPanel';
 import { lastWon, vowOrder } from '../campaign';
@@ -12,7 +12,7 @@ import { objectiveLine } from './battleInfo';
 import { slicePlate, sliceRule, twistLine, villagerName } from './sliceUi';
 import { escapeRoute, planTurn } from '../core/ai';
 import { activeUnit, createBattle, endTurn, getUnit, isAsleep, moveUnit, startNextTurn, twistTiles, useAbility, type BattleState } from '../core/battle';
-import { abilityReady, areaTiles, inRange, previewAction, targetTiles } from '../core/combat';
+import { abilityReady, weaponOk, areaTiles, inRange, previewAction, targetTiles } from '../core/combat';
 import { DIRS, FACINGS, facingToward, heightAt, key, samePoint, tileAt } from '../core/grid';
 import { moveTree, occupant, pathTo, reachableTiles } from '../core/pathfinding';
 import { effectiveStats, teamMorale } from '../core/stats';
@@ -305,6 +305,7 @@ export default class BattleScene extends Phaser.Scene {
     this.faceRot = null;
     this.overlays = [];
     this.buttons = [];
+    this.secDivider = [];
     this.log = [];
     this.eventCursor = 0;
     this.mode = { kind: 'busy' };
@@ -838,8 +839,9 @@ export default class BattleScene extends Phaser.Scene {
     const zones = this.setup.deployZones ?? [];
     for (const u of this.state.units.filter((x) => x.team === 'player' && !x.civilian)) {
       const guest = guests.has(u.id);
-      const cls = CLASSES[u.classId!]?.name ?? '';
-      add(text(this, X(col.x + 8), X(y), `${u.name}  ${cls}${guest ? ' (guest)' : ''}`, 14, BONE).setDepth(3001));
+      // A squad unit's class is on its class line below; a guest keeps it beside the name.
+      const cls = guest || !loadParty().jobs[u.id] ? `  ${CLASSES[u.classId!]?.name ?? ''}` : '';
+      add(text(this, X(col.x + 8), X(y), `${u.name}${cls}${guest ? ' (guest)' : ''}`, 14, BONE).setDepth(3001));
       // Zone chip (UX big-maps §5): click to move the unit to the next zone that has room.
       const zone = this.setup.zoneOf?.[u.id] ?? zones[0]?.id ?? '';
       if (zones.length > 1) {
@@ -850,6 +852,17 @@ export default class BattleScene extends Phaser.Scene {
       }
       y += 12;
       if (!guest) {
+        // UX jobs-camp-save §4: class line and [C] Change class.
+        const job = loadParty().jobs[u.id];
+        if (job) {
+          const params = { className: jobClassName(job.primary), rank: classRank(job, job.primary), secondary: job.secondary ? `${jobClassName(job.secondary)} R${classRank(job, job.secondary)}` : '' };
+          add(text(this, X(col.x + 8), X(y), t(job.secondary ? 'ui.jobs.screen.deployClassLine' : 'ui.jobs.screen.deployNoSecondary', params), 13, INK.dimHex).setDepth(3001));
+          const cc = add(text(this, X(col.x + col.w - 8), X(y), `C: ${t('ui.jobs.screen.changeClass')}`, 13, INK.dimHex).setOrigin(1, 0).setDepth(3002).setInteractive({ useHandCursor: true }));
+          cc.on('pointerover', () => cc.setColor(BONE));
+          cc.on('pointerout', () => cc.setColor(INK.dimHex));
+          cc.on('pointerdown', (p: Phaser.Input.Pointer, x: number, yy: number, ev: Phaser.Types.Input.EventData) => { stop(p, x, yy, ev); this.openParty('classes', u.id); });
+          y += 12;
+        }
         const choice = this.vowChoice[u.id] ?? null;
         const btn = add(this.add.rectangle(X(col.x + 8), X(y), X(col.w - 16), X(16), choice ? 0x3b2f12 : INK.ink2).setOrigin(0).setStrokeStyle(X(1), choice ? COLORS.gold : INK.line).setDepth(3001).setInteractive({ useHandCursor: true }));
         const skin = this.skinButton(btn, choice ? 'selected' : 'rest');
@@ -896,11 +909,11 @@ export default class BattleScene extends Phaser.Scene {
   private deployRect: Rect | null = null;
 
   /** Deploy → [P] Party (UX ui-revamp §10): the Party screen over the paused battle; placements are kept. */
-  private openParty(): void {
+  private openParty(tab?: 'classes', unit?: string): void {
     if (this.mode.kind !== 'deploy' || this.overlayKind || this.scene.isActive('Party')) return;
     sfx(this, 'ui_click');
     this.events.once(Phaser.Scenes.Events.RESUME, () => this.wearParty());
-    this.scene.launch('Party', { from: 'deploy', battle: this.battleId });
+    this.scene.launch('Party', { from: 'deploy', battle: this.battleId, tab, unit: unit ?? this.state.units.find((x) => x.team === 'player' && !x.civilian)?.id });
     this.scene.pause();
   }
 
@@ -913,6 +926,11 @@ export default class BattleScene extends Phaser.Scene {
       u.base = { ...su.stats };
       u.hp = su.stats.hp;
       u.abilities = [...su.abilities];
+      // Change class at deploy (UX jobs-camp-save §4): the class, its traits and the secondary's actives come with it.
+      u.classId = su.classId;
+      u.statClass = su.statClass;
+      u.traits = [...(su.traits ?? [])];
+      if (su.secondary) u.secondary = { ...su.secondary }; else delete u.secondary;
       u.pouch = [...(su.pouch ?? [])];
       if (su.statClass) u.loadout = { ...su.loadout };
       if (su.oathstone) u.oathstone = 'ready'; else delete u.oathstone;
@@ -1949,6 +1967,8 @@ export default class BattleScene extends Phaser.Scene {
     this.hudObjs = [];
     for (const b of this.buttons) b.destroy();
     this.buttons = [];
+    for (const o of this.secDivider) o.destroy();
+    this.secDivider = [];
     const before = new Set(this.children.list);
     const { w: W, h: H } = screenLp();
     this.hudRects = [];
@@ -2264,6 +2284,8 @@ export default class BattleScene extends Phaser.Scene {
     // Nobody acts any more: no action bar or unit card under the panel.
     for (const b of this.buttons) b.destroy();
     this.buttons = [];
+    for (const o of this.secDivider) o.destroy();
+    this.secDivider = [];
     this.setBottomHud(false);
     this.openChoice({
       title: t('ui.defeat.title'),
@@ -2544,6 +2566,8 @@ export default class BattleScene extends Phaser.Scene {
   private rebuildButtons(): void {
     for (const b of this.buttons) b.destroy();
     this.buttons = [];
+    for (const o of this.secDivider) o.destroy();
+    this.secDivider = [];
     const u = activeUnit(this.state);
     if (!u || u.team !== 'player') return;
     const { w: W, h: H } = screenLp();
@@ -2566,7 +2590,8 @@ export default class BattleScene extends Phaser.Scene {
       cap?.setTexture('gui-cap').setDepth(1001);
       const cd = text(this, X(x + bw - 4), X(y + 3), '', 14, INK.dimHex).setOrigin(1, 0).setDepth(1001);
       const frame = id === 'wait' ? 'wait' : id;
-      const icon = this.textures.exists(UI16) && this.textures.get(UI16).has(frame) ? this.add.image(X(x + bw / 2), X(y + 19), UI16, frame).setScale(LP).setDepth(1001) : null;
+      const icon = this.textures.exists(UI16) && this.textures.get(UI16).has(frame) ? this.add.image(X(x + bw / 2), X(y + 19), UI16, frame).setScale(LP).setDepth(1001)
+        : text(this, X(x + bw / 2), X(y + 19), iconStandIn(id), 24, INK.dimHex).setOrigin(0.5).setDepth(1001);
       const label = text(this, X(x + bw / 2), X(y + 34), '', 14, BONE).setOrigin(0.5).setDepth(1001);
       objs.push(bg, cap!, capText, cd, label);
       if (skin) objs.push(skin);
@@ -2582,8 +2607,20 @@ export default class BattleScene extends Phaser.Scene {
       const destroy = () => { for (const o of objs) o?.destroy(); };
       this.buttons.push({ id, bg, label, cd, skin, objs: objs.filter((o) => o !== bg && o !== skin), x, y, destroy });
     });
+    // UX jobs-camp-save §5: a 1 lp divider before the secondary class's actives, its name above in mute.
+    if (u.secondary) {
+      const k = u.abilities.slice(0, u.secondary.from).filter((id) => ABILITIES[id]?.type !== 'passive').length;
+      if (k > 0 && k < ids.length - 1) {
+        const dx = x0 + k * pitch - 1, y = H - 48;
+        const g = this.add.graphics().setDepth(1003);
+        g.fillStyle(INK.mute, 1).fillRect(X(dx - 0.5), X(y), X(1), X(42));
+        this.secDivider.push(g, text(this, X(dx + 1), X(y - 2), t('ui.jobs.screen.actionDivider', { className: jobClassName(u.secondary.classId) }), 13, INK.muteHex).setOrigin(0, 1).setDepth(1003));
+      }
+    }
     this.refreshButtons();
   }
+  /** The divider and label between primary and secondary actives on the action bar. */
+  private secDivider: Phaser.GameObjects.GameObject[] = [];
 
   private refreshButtons(): void {
     const u = activeUnit(this.state);
@@ -2626,6 +2663,7 @@ export default class BattleScene extends Phaser.Scene {
     if (u.usedOnce.includes(id)) return 'Once per battle: used';
     const cd = u.cooldowns[id] ?? 0;
     if (cd > 0) return `Cooldown: ${cd} turn${cd === 1 ? '' : 's'}`;
+    if (!weaponOk(u, id)) return t('ui.jobs.screen.needsBow');
     if (!abilityReady(u, id)) return 'Not ready';
     if (!targetTiles(this.state, u, id).length) {
       const type = ABILITIES[id]?.type;
@@ -3473,6 +3511,7 @@ export default class BattleScene extends Phaser.Scene {
       else if (e.key === 'r' || e.key === 'R' || e.key === 'Home') this.resetCamera();
       else if (e.key === '+' || e.key === '=') { this.manualCam = true; this.zoomStep(1); }
       else if (e.key === '-' || e.key === '_') { this.manualCam = true; this.zoomStep(-1); }
+      else if ((e.key === 'c' || e.key === 'C') && this.mode.kind === 'deploy') this.openParty('classes');
       else if (e.key === 'c' || e.key === 'C') this.centerOnActive();
       else if (e.key === 't' || e.key === 'T') this.toggleDanger();
       else if (e.key === 'n' || e.key === 'N') this.toggleMinimap();
@@ -4703,7 +4742,12 @@ const CHAPEL_FLOOR: Record<string, { x0: number; x1: number; y0: number; y1: num
 /** Move preview palette (UX §1). */
 const PV = { bone: 0xede6d3, ring: 0xc0533f };
 
-/** Two-letter stand-in for the ability icon until Art's icons land. */
+/** Two-letter stand-in for an ability with no ui16 icon yet (QA on #83): "Point Blank" → "PB", "Ember" → "Em". */
+function iconStandIn(id: string): string {
+  const words = abilityShort(id).replace(/[^A-Za-z ]/g, '').split(/\s+/).filter(Boolean);
+  return words.length > 1 ? `${words[0]![0]}${words[1]![0]}`.toUpperCase() : (words[0] ?? id).slice(0, 2).replace(/^./, (c) => c.toUpperCase());
+}
+
 /** Terrain name, base Move cost to enter (null: can't enter) and its rule line, for the tile card. */
 function terrainInfo(t: Tile): [string, number | null, string] {
   if (t.bridge) return ['Bridge', 1, ''];

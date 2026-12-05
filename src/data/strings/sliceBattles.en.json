@@ -1,5 +1,5 @@
 {
-  "_source": "Writing, slice-strings.json v0.12: Battles 2 and 3 (scenes, speakers, barks, Mercy, villagers, Yield, objective plate, Reckoning, twist and Smoked lines). Abilities are in sliceAbilities.en.json; Defeat, save, camp and briefing are in for the camp screens; shop and jobs wait for theirs.",
+  "_source": "Writing, slice-strings.json v0.12: Battles 2 and 3 (scenes, speakers, barks, Mercy, villagers, Yield, objective plate, Reckoning, twist and Smoked lines). Abilities are in sliceAbilities.en.json; Defeat, save, camp and briefing are in for the camp screens; jobs are in for the Classes tab; shop waits for its screen.",
   "speakers": {
     "narrator": "",
     "maren": "Maren",
@@ -742,6 +742,235 @@
       "guestRow": "{guest} joins for this battle only",
       "deploy": "Deploy",
       "back": "Back to camp"
+    },
+    "jobs": {
+      "classes": {
+        "sellsword": {
+          "name": "Sellsword",
+          "blurb": "Hired steel. Hits hard, holds a line, asks about pay later."
+        },
+        "bowhand": {
+          "name": "Bowhand",
+          "blurb": "Fights from high ground and far away. Fragile up close."
+        },
+        "hedgeMage": {
+          "name": "Hedge Mage",
+          "blurb": "Village magic with no oath behind it. Heals, wards and burns."
+        },
+        "warden": {
+          "name": "Warden",
+          "blurb": "Shaped by kept Bulwark vows. A shield for everyone near it."
+        },
+        "duelist": {
+          "name": "Duelist",
+          "blurb": "Shaped by kept Lone Blade vows. Deadliest with no one close."
+        },
+        "pilgrim": {
+          "name": "Pilgrim",
+          "blurb": "Shaped by kept Mercy vows. Heals faster and shelters allies."
+        },
+        "forsworn": {
+          "name": "Forsworn",
+          "blurb": "Shaped by broken Bulwark vows. Hurts itself to hurt others."
+        },
+        "reaver": {
+          "name": "Reaver",
+          "blurb": "Shaped by broken Lone Blade vows. Grows deadlier with each kill."
+        },
+        "executioner": {
+          "name": "Executioner",
+          "blurb": "Shaped by broken Mercy vows. Finishes the wounded."
+        }
+      },
+      "rankUp": {
+        "maren": [
+          "Same sword. Better habits.",
+          "Still learning. Don't tell anyone.",
+          "Good. Now do it again."
+        ],
+        "tobin": [
+          "I'm getting better! I am, aren't I?",
+          "Wait till Dad hears.",
+          "Is there a badge? There should be a badge."
+        ],
+        "wren": [
+          "Sharper.",
+          "Getting there.",
+          "Hm. Better."
+        ],
+        "calla": [
+          "Steadier hands. Good.",
+          "One more person I can keep breathing.",
+          "The Sisters would be almost proud."
+        ]
+      },
+      "unlock": {
+        "maren": {
+          "warden": "Warden. I swore to guard my people once, and failed. Let's see if it fits better this time.",
+          "duelist": "Duelist. Fighting alone was always the easy part."
+        },
+        "tobin": {
+          "warden": "Warden! I'm a shield now. A person shield. Don't laugh.",
+          "duelist": "Duelist. Me. I went in alone enough times that it stuck."
+        },
+        "wren": {
+          "duelist": "Duelist. Fewer arrows. More knife."
+        },
+        "calla": {
+          "pilgrim": "Pilgrim. The Sisters walked this road before me. I never thought I'd earn it."
+        }
+      },
+      "unlockBanner": "New class: {className}",
+      "unlockSub": "{unit} can now take up the {className} class.",
+      "screen": {
+        "viewGear": "Gear",
+        "viewClasses": "Classes",
+        "rosterSub": "{className} R{rank}",
+        "header": "{className} ranks · class XP {xp}",
+        "nextOne": "Next: Rank {rank} at {threshold} (about 1 battle)",
+        "nextMany": "Next: Rank {rank} at {threshold} (about {n} battles)",
+        "capLine": "Act 1 cap: rank {cap}",
+        "atCap": "Act 1 cap reached. More ranks in later chapters.",
+        "nodeXp": "{xp} / {threshold}",
+        "later": "Later chapters",
+        "mastery": "Mastery",
+        "traitable": "Trait-able",
+        "unlocksAt": "Unlocks at {className} rank {rank}",
+        "slotPrimary": "Primary",
+        "slotSecondary": "Secondary",
+        "slotTrait": "Trait",
+        "lockedNeedResolve": "{className} · {n} more Resolve",
+        "lockedNeedShadow": "{className} · {n} more Shadow",
+        "lockedNeedRank": "{className} · needs {baseClass} rank {rank}",
+        "secondaryScope": "Abilities up to {className} rank {rank}",
+        "traitNeedRank": "{className} rank {rank} · you have rank {have}",
+        "traitIsPrimary": "Your primary class: already active",
+        "traitCleared": "Trait cleared: {trait} needs {className} rank {rank}",
+        "traitEmpty": "— Empty slot",
+        "traitNone": "— Reach rank 3 in any class",
+        "sectionBase": "Base",
+        "sectionOath": "Oath classes · vow + rank",
+        "sectionShadow": "Shadow classes · vow + rank",
+        "chipUnlocked": "Unlocked",
+        "chipReady": "Ready",
+        "chipLocked": "Locked",
+        "reqResolve": "{vow} · Resolve",
+        "reqShadow": "{vow} · Shadow",
+        "reqRank": "{className} rank {rank}",
+        "reqRankEither": "{classA} or {classB} rank {rank}",
+        "hintResolveOnce": "{n} more Resolve: keep {vow} once more",
+        "hintResolveMany": "{n} more Resolve: keep {vow} {times} more times",
+        "hintShadowOnce": "{n} more Shadow: break {vow} once more",
+        "hintShadowMany": "{n} more Shadow: break {vow} {times} more times",
+        "hintRank": "Reach {className} rank {rank}",
+        "shadowPreview": "Shadow classes arrive in later chapters",
+        "useSecondary": "Use as secondary",
+        "setPrimary": "Set as primary",
+        "deployToward": "Toward {className}: {n}/{min} Resolve · {baseClass} R{rank} {mark}",
+        "rank4Ready": "Rank 4 · ready when Act 2 opens",
+        "nodeCapped": "{xp} XP · capped",
+        "shadowKitPending": "Kit arrives in a later update",
+        "shadowKitTip": "This class is unlocked, but its abilities arrive in a later update. It can't be your primary yet.",
+        "secondaryCleared": "Secondary cleared: {className} is now your primary.",
+        "secondaryNoXp": "The secondary class earns no class XP.",
+        "secondaryActivesOnly": "Secondary brings its learned actives. Passives go in the Trait slot.",
+        "gearSwapped": "{item} unequipped: {className} uses {types}.",
+        "sharedAbility": "Also in your primary set",
+        "changeClass": "Change class",
+        "deployClassLine": "{className} R{rank} · {secondary}",
+        "deployNoSecondary": "{className} R{rank} · no secondary",
+        "deployTowardShadow": "Toward {className}: {n}/{min} Shadow · {baseClass} R{rank}{mark}",
+        "lockedMidBattle": "Classes can only change between battles.",
+        "actionDivider": "{className}",
+        "needsBow": "Needs a bow or sling",
+        "usableWithWeapon": "{n} of {total} usable with your weapon"
+      },
+      "reckoning": {
+        "xpLine": "{className} +{gain} XP · {xp} / {threshold}",
+        "xpLineCap": "{className} +{gain} XP · Act 1 cap",
+        "xpBreakdown": "Deployed {deployed} · Abilities {uses}×{per} · Support +{support} · Defeats {defeats}×{perDefeat} · Intercepts {intercepts}",
+        "rankUp": "{className} rank {rank} · {ability} learned",
+        "rankUpMany": "{className} rank {rank} · {ability} and {ability2} learned",
+        "lostKeepsXp": "Lost, but keeps the class XP earned"
+      },
+      "hardToKill": {
+        "preview": "HP after {hp} → 1 · survives (Hard to Kill)",
+        "used": "used",
+        "bark": {
+          "maren": [
+            "Not yet.",
+            "Still standing."
+          ],
+          "tobin": [
+            "That should've... I'm up?",
+            "Nope! Still here!"
+          ],
+          "wren": [
+            "Close.",
+            "Not today."
+          ],
+          "calla": [
+            "Not today.",
+            "Almost. Almost."
+          ]
+        }
+      },
+      "tutorial": {
+        "title": "Classes",
+        "lines": [
+          "Primary sets stats, gear and abilities. Secondary adds its actives.",
+          "Trait holds one passive from any class you've taken to rank 3.",
+          "Ranks come from primary class XP. Vows unlock oath and shadow classes."
+        ],
+        "ok": "Got it"
+      }
+    },
+    "traits": {
+      "hardToKill": {
+        "name": "Hard to Kill",
+        "shortName": "Tough",
+        "tooltip": "Once per battle, if this unit has at least {minPct}% of its HP, a hit that would down it leaves it at 1 HP."
+      },
+      "hedgeLore": {
+        "name": "Hedge Lore",
+        "shortName": "Hedge Lore",
+        "tooltip": "At the start of this unit's turn, it heals {heal} HP if no foe is beside it."
+      },
+      "sureFooting": {
+        "name": "Sure Footing",
+        "shortName": "Footing",
+        "tooltip": "Passive. +{jump} Jump, and climbing costs no extra Move."
+      },
+      "steadfast": {
+        "name": "Steadfast",
+        "shortName": "Steadfast",
+        "tooltip": "+{def} Def while an ally is beside this unit."
+      },
+      "riposte": {
+        "name": "Riposte",
+        "shortName": "Riposte",
+        "tooltip": "When a front melee attack misses this unit, it strikes back for power {power}. Always hits."
+      },
+      "vigil": {
+        "name": "Vigil",
+        "shortName": "Vigil",
+        "tooltip": "Downed allies within {radius} tiles lose a revive tick only every other turn."
+      },
+      "wrath": {
+        "name": "Wrath",
+        "shortName": "Wrath",
+        "tooltip": "Passive. +{step} Atk for each full 25% of max HP missing, up to +{max}."
+      },
+      "bloodlust": {
+        "name": "Red Tally",
+        "shortName": "Tally",
+        "tooltip": "Passive. +{step} Atk for each foe this unit defeats this battle, up to +{max}."
+      },
+      "grimToll": {
+        "name": "Grim Toll",
+        "shortName": "Grim Toll",
+        "tooltip": "Passive. Heal {heal} HP whenever a foe within {radius} tiles is defeated."
+      }
     }
   }
 }

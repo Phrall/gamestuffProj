@@ -6,7 +6,7 @@ import { battleText, battleUnitName, lookup, t, unitName, vowName } from '../dat
 import { fitScene, LP, screenLp } from '../view';
 import { CAMP_BACKDROP, PORTRAITS } from '../art';
 import { playMusic, sfx } from '../audio';
-import { loadParty, ROSTER, type Party } from '../party';
+import { classOf, classRank, jobClassName, loadParty, readyClasses, ROSTER, type Party } from '../party';
 import { battleNumber, briefing, lastWon, nextBattle, vowsOnOffer } from '../campaign';
 import { drawMinimap, minimapIso, type MinimapDot } from './minimap';
 import { objectiveLine } from './battleInfo';
@@ -103,7 +103,14 @@ export default class CampScene extends Phaser.Scene {
       this.add.rectangle(X(x + 4), X(y + 4), X(28), X(28), INK.ink2, 1).setOrigin(0).setStrokeStyle(X(1), INK.line);
       if (this.textures.exists(PORTRAITS) && this.textures.get(PORTRAITS).has(`por26_${r.id}`)) this.add.image(X(x + 5), X(y + 5), PORTRAITS, `por26_${r.id}`).setOrigin(0).setScale(LP);
       this.txt(x + 36, y + 4, unitName(r.id, r.name), 14);
-      this.txt(x + 36, y + 14, className(r.statClass), 14, INK.dimHex);
+      // Step 4: class and rank, and a Ready chip when a class can be taken up (Classes tab).
+      const job = this.party.jobs[r.id];
+      const cls = classOf(this.party, r.id);
+      this.txt(x + 36, y + 14, job ? `${jobClassName(cls)} R${classRank(job, cls)}` : className(r.statClass), 14, INK.dimHex);
+      if (readyClasses(this.party, r.id).length) {
+        this.add.rectangle(X(x + 84), X(y + 3), X(32), X(10), 0x3b2f12, 1).setOrigin(0).setStrokeStyle(X(1), 0xf5c451);
+        this.txt(x + 100, y + 4, t('ui.jobs.screen.chipReady'), 14, '#f5c451').setOrigin(0.5, 0);
+      }
       this.add.rectangle(X(x + 36), X(y + 27), X(78), X(3), 0x3b82c4, 1).setOrigin(0);
       this.txt(x + 36, y + 34, 'HP full · rested', 14, INK.muteHex);
     });

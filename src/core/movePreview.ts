@@ -1,7 +1,7 @@
 // "What can I hit from here" (UX move-preview-and-camera v1.1 §1). Pure data; the scene draws it.
 import { ABILITIES } from '../data';
 import type { BattleState } from './battle';
-import { abilityReady, previewAction, targetTiles } from './combat';
+import { abilityReady, previewAction, targetTiles, weaponOk } from './combat';
 import { manhattan } from './grid';
 import { adjacentAllies } from './vows';
 import type { Point, Side, Unit } from './types';
@@ -44,7 +44,8 @@ export interface MovePreview {
 export function movePreview(state: BattleState, actor: Unit, from: Point): MovePreview {
   const order = actor.abilities.filter((id) => {
     const a = ABILITIES[id];
-    return a && a.type !== 'passive' && a.type !== 'self' && a.type !== 'heal' && a.type !== 'buff';
+    // QA on #83: a bow ability without a bow is greyed on the bar already, so it's left out here, not called "used".
+    return a && a.type !== 'passive' && a.type !== 'self' && a.type !== 'heal' && a.type !== 'buff' && weaponOk(actor, id);
   });
   const excluded: MovePreview['excluded'] = [];
   const threats = new Map<string, Threat>();
