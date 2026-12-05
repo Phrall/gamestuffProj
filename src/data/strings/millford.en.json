@@ -707,9 +707,9 @@
       "load": "Load",
       "credits": "Credits",
       "foot": "Arrows choose · Enter start · M sound {volume}",
-      "creditShort": "Terrain tiles: \"Isometric 64x64 Outside Tileset\" by Yar, CC BY 3.0 (see Credits)",
+      "creditShort": "Terrain tiles: \"Isometric 64x64 Outside Tileset\" by Yar; music: \"Battle\" by Peter Eastman. CC BY 3.0 (see Credits)",
       "creditsFoot": "Esc back",
-      "creditsOwn": "Unit sprites, vow sigils, UI and audio are original to Oathbound."
+      "creditsOwn": "Unit sprites, vow sigils, UI and the other music and sounds are original to Oathbound."
     }
   }
 }
