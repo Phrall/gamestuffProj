@@ -2589,7 +2589,8 @@ export default class BattleScene extends Phaser.Scene {
       cap?.setTexture('gui-cap').setDepth(1001);
       const cd = text(this, X(x + bw - 4), X(y + 3), '', 14, INK.dimHex).setOrigin(1, 0).setDepth(1001);
       const frame = id === 'wait' ? 'wait' : id;
-      const icon = this.textures.exists(UI16) && this.textures.get(UI16).has(frame) ? this.add.image(X(x + bw / 2), X(y + 19), UI16, frame).setScale(LP).setDepth(1001) : null;
+      const icon = this.textures.exists(UI16) && this.textures.get(UI16).has(frame) ? this.add.image(X(x + bw / 2), X(y + 19), UI16, frame).setScale(LP).setDepth(1001)
+        : text(this, X(x + bw / 2), X(y + 19), iconStandIn(id), 24, INK.dimHex).setOrigin(0.5).setDepth(1001);
       const label = text(this, X(x + bw / 2), X(y + 34), '', 14, BONE).setOrigin(0.5).setDepth(1001);
       objs.push(bg, cap!, capText, cd, label);
       if (skin) objs.push(skin);
@@ -4722,7 +4723,12 @@ const CHAPEL_FLOOR: Record<string, { x0: number; x1: number; y0: number; y1: num
 /** Move preview palette (UX §1). */
 const PV = { bone: 0xede6d3, ring: 0xc0533f };
 
-/** Two-letter stand-in for the ability icon until Art's icons land. */
+/** Two-letter stand-in for an ability with no ui16 icon yet (QA on #83): "Point Blank" → "PB", "Ember" → "Em". */
+function iconStandIn(id: string): string {
+  const words = abilityShort(id).replace(/[^A-Za-z ]/g, '').split(/\s+/).filter(Boolean);
+  return words.length > 1 ? `${words[0]![0]}${words[1]![0]}`.toUpperCase() : (words[0] ?? id).slice(0, 2).replace(/^./, (c) => c.toUpperCase());
+}
+
 /** Terrain name, base Move cost to enter (null: can't enter) and its rule line, for the tile card. */
 function terrainInfo(t: Tile): [string, number | null, string] {
   if (t.bridge) return ['Bridge', 1, ''];
