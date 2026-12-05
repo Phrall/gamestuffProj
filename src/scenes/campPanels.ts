@@ -107,7 +107,7 @@ export class ShopPanel extends Panel {
     const name = itemName(r.id);
     if (!this.confirm) {
       if (this.tab === 'buy' && !r.ok) { sfx(this.scene, 'ui_back'); this.say(t('ui.shop.cantAfford')); this.draw(); return; }
-      if (this.tab === 'sell' && !r.ok) { sfx(this.scene, 'ui_back'); this.say(t('ui.shop.cantSell')); this.draw(); return; }
+      if (this.tab === 'sell' && !r.ok) { sfx(this.scene, 'ui_back'); this.say(t(r.id === CRACKED ? 'ui.shop.cantSellSpent' : 'ui.shop.cantSell')); this.draw(); return; }
       this.confirm = true; sfx(this.scene, 'ui_click'); this.draw(); return;
     }
     this.confirm = false;

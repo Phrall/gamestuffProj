@@ -63,6 +63,7 @@ describe('talk (UX §2)', () => {
   it('a Mercy scene uses "none" when the focus unit swore another vow', () => {
     const p = won(['saltmarshChapel'], { vowLog: { saltmarshChapel: { calla: { vow: 'bulwark', outcome: 'kept' } } } });
     expect(talkList(p)[0]!.outcome).toBe('none');
+    expect(talkList(p)[0]!.reason).toBe("Because Calla didn't swear Mercy");
   });
 
   it('cleans a bad log', () => {

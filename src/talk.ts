@@ -11,10 +11,11 @@ const scenes = (): Record<string, CampScene> => (lookup('camp') as Record<string
 export interface TalkEntry { battle: string; title: string; reason: string; outcome: VowOutcome; fresh: boolean; lines: Line[] }
 
 /** The variant for a scene: the focus unit's outcome, or "none" if it swore a different vow than the scene is about. */
-export function talkOutcome(p: Party, battle: string, focus: CampScene['focus']): { outcome: VowOutcome; vow: string | null } {
+export function talkOutcome(p: Party, battle: string, focus: CampScene['focus']): { outcome: VowOutcome; vow: string | null; other?: boolean } {
   const e = p.vowLog[battle]?.[focus.unit];
   if (!e || e.outcome === 'none') return { outcome: 'none', vow: null };
-  if (focus.vow !== 'any' && e.vow !== focus.vow) return { outcome: 'none', vow: null };
+  // QA on #86: swore a different vow than the scene is about: the "none" variant, but the reason says so truthfully.
+  if (focus.vow !== 'any' && e.vow !== focus.vow) return { outcome: 'none', vow: focus.vow, other: true };
   return { outcome: e.outcome, vow: e.vow };
 }
 
@@ -23,9 +24,9 @@ export function talkList(p: Party): TalkEntry[] {
   const all = scenes();
   return p.claimed.filter((b) => all[b]).reverse().map((battle) => {
     const sc = all[battle]!;
-    const { outcome, vow } = talkOutcome(p, battle, sc.focus);
+    const { outcome, vow, other } = talkOutcome(p, battle, sc.focus);
     const unit = (lookup(`speakers.${sc.focus.unit}`) as string | undefined) ?? unitName(sc.focus.unit, sc.focus.unit.replace(/^./, (c) => c.toUpperCase()));
-    const reason = t(`ui.camp.reason.${outcome}`, { unit, vow: vow ? vowName(vow) : '' });
+    const reason = t(`ui.camp.reason.${other ? 'otherVow' : outcome}`, { unit, vow: vow ? vowName(vow) : '' });
     return { battle, title: sc.title, reason, outcome, fresh: !p.talkSeen.includes(battle), lines: sc.variants[outcome] ?? [] };
   }).filter((e) => e.lines.length);
 }

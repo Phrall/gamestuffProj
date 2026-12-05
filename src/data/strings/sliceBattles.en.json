@@ -707,7 +707,8 @@
         "kept": "Because {unit} kept {vow}",
         "broken": "Because {unit} broke {vow}",
         "lapsed": "Because {unit}'s {vow} lapsed",
-        "none": "Because {unit} swore no vow"
+        "none": "Because {unit} swore no vow",
+        "otherVow": "Because {unit} didn't swear {vow}"
       },
       "squad": "Squad",
       "shop": "Shop",
@@ -1020,7 +1021,8 @@
           ]
         }
       },
-      "keeperNote": "Use the sutler before The Hollow Road is won, then Rafe."
+      "keeperNote": "Use the sutler before The Hollow Road is won, then Rafe.",
+      "cantSellSpent": "A spent Oathstone is worth nothing."
     }
   },
   "camp": {
