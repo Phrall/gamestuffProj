@@ -18,10 +18,14 @@ function playerTurn() {
 describe('move undo (Producer Dec 18 #6)', () => {
   it('puts the unit back, facing and all, and lets it move again', () => {
     const { s, u } = playerTurn();
-    const from = { ...u.pos }, facing = u.facing, events = s.events.length;
+    const events = s.events.length;
+    // Face away from the destination so the move is sure to turn the unit (QA on #91).
     const dest = reachableTiles(s, u).map((n) => n.pos).find((p) => !samePoint(p, u.pos))!;
+    u.facing = dest.x > u.pos.x ? 'W' : dest.x < u.pos.x ? 'E' : dest.y > u.pos.y ? 'N' : 'S';
+    const from = { ...u.pos }, facing = u.facing;
     moveUnit(s, u.id, dest);
     expect(canUndoMove(s)).toBe(true);
+    expect(u.facing).not.toBe(facing);
     undoMove(s);
     expect(activeUnit(s)!.pos).toEqual(from);
     expect(u.facing).toBe(facing);
