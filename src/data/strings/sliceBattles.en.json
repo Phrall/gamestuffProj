@@ -882,7 +882,7 @@
         "deployTowardShadow": "Toward {className}: {n}/{min} Shadow · {baseClass} R{rank}{mark}",
         "lockedMidBattle": "Classes can only change between battles.",
         "actionDivider": "{className}",
-        "needsBow": "Needs a bow",
+        "needsBow": "Needs a bow or sling",
         "usableWithWeapon": "{n} of {total} usable with your weapon"
       },
       "reckoning": {
