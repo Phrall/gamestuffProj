@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BATTLES, battleSetup, type BattleId, type BattleInfo } from '../data';
 import { FONT, INK } from './theme';
 import { fitScene, layoutSize, LP } from '../view';
+import { SettingsPanel } from './settingsPanel';
 import { playMusic, sfx, toggleMute, volumeLabel } from '../audio';
 import { loadRecords } from '../records';
 import { battleText, battleUnitName, t } from '../data/strings';
@@ -49,6 +50,11 @@ export default class MenuScene extends Phaser.Scene {
     this.add.text(width / 2, height / 2 + 108, 'L: Load', { fontFamily: FONT, fontSize: '18px', color: '#e5e7eb' }).setOrigin(0.5).setInteractive({ useHandCursor: true })
       .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); openLoad(); });
     this.input.keyboard?.on('keydown-L', openLoad);
+    // UX jobs-camp-save §7: Settings from the title.
+    const openSettings = () => { if (this.busy()) return; sfx(this, 'ui_click'); this.panel = new SettingsPanel(this, { onClose: () => { this.panel = null; } }); };
+    this.add.text(width / 2, height / 2 + 122, `O: ${t('ui.settings.title')}`, { fontFamily: FONT, fontSize: '14px', color: '#e5e7eb' }).setOrigin(0.5).setInteractive({ useHandCursor: true })
+      .on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); openSettings(); });
+    this.input.keyboard?.on('keydown-O', openSettings);
     const vol = this.add.text(width / 2, height / 2 + 136, `M: sound ${volumeLabel()}`, { fontFamily: FONT, fontSize: '14px', color: '#6b7280' }).setOrigin(0.5);
     this.input.keyboard?.on('keydown-M', () => { toggleMute(this); vol.setText(`M: sound ${volumeLabel()}`); });
     // CC-BY 3.0 needs the credit on screen with the license link (Art, assets/CREDITS.md).
@@ -64,7 +70,7 @@ export default class MenuScene extends Phaser.Scene {
     if (data?.picker) this.openPicker();
   }
 
-  private panel: SlotsPanel | null = null;
+  private panel: SlotsPanel | SettingsPanel | null = null;
   private busy(): boolean { return this.picker.length > 0 || !!this.panel; }
 
   /** Load a pick from Continue or the Load list: the bookmark resumes its battle; a campaign save becomes the live game. */

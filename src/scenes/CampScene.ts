@@ -13,6 +13,7 @@ import { objectiveLine } from './battleInfo';
 import { sliceRule } from './sliceUi';
 import { INK } from './theme';
 import { autosaveChip, SlotsPanel } from './slotsPanel';
+import { SettingsPanel } from './settingsPanel';
 import { snapshot, writeAutosave } from '../save';
 
 const X = (v: number) => v * LP;
@@ -30,7 +31,7 @@ export default class CampScene extends Phaser.Scene {
   private brief: Phaser.GameObjects.GameObject[] = [];
   private gone = false;
   private campLine = '';
-  private panel: SlotsPanel | null = null;
+  private panel: SlotsPanel | SettingsPanel | null = null;
 
   create(): void {
     fitScene(this);
@@ -44,9 +45,9 @@ export default class CampScene extends Phaser.Scene {
     const next = nextBattle(this.party);
     this.rows = [
       { id: 'squad', label: t('ui.camp.squad'), tip: t('ui.camp.tip.squad'), enabled: true, fn: () => this.go('Party', { from: 'camp', battle: next }) },
-      // Settings arrives in build step 5 (UX §8); Shop and Talk in step 6.
+      // Shop and Talk arrive in build step 6 (UX §8).
       { id: 'save', label: t('ui.camp.save'), tip: t('ui.camp.tip.save'), enabled: true, fn: () => this.openSave() },
-      { id: 'settings', label: t('ui.camp.settings'), tip: t('ui.camp.tip.settings'), enabled: false, fn: () => undefined },
+      { id: 'settings', label: t('ui.camp.settings'), tip: t('ui.camp.tip.settings'), enabled: true, fn: () => this.openSettings() },
       { id: 'leave', label: `${t('ui.camp.leave')} ▸`, tip: t('ui.camp.tip.nextBattle'), enabled: true, fn: () => this.openBriefing() },
     ];
     this.focus = this.rows.length - 1;
@@ -59,6 +60,12 @@ export default class CampScene extends Phaser.Scene {
     // Design C1: autosave when camp opens.
     const ok = writeAutosave(this.snap());
     autosaveChip(this, ok, () => this.openSave());
+  }
+
+  private openSettings(): void {
+    if (this.panel?.open) return;
+    sfx(this, 'ui_click');
+    this.panel = new SettingsPanel(this, { onClose: () => { this.panel = null; } });
   }
 
   private snap() { return snapshot('camp', nextBattle(this.party), lastWon(this.party)); }

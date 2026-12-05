@@ -2,7 +2,7 @@
 // Opens from the battle picker, from deploy (as an overlay over the paused battle) and from Results.
 import Phaser from 'phaser';
 import { ABILITIES, BATTLES, battleSetup, CLASS_GEAR, deriveStats, ITEMS, type BattleId } from '../data';
-import { abilityName, abilityParams, t } from '../data/strings';
+import { abilityName, abilityParams, lookup, t } from '../data/strings';
 import { fitScene, LP, screenLp } from '../view';
 import { FACTION, FONT, INK } from './theme';
 import { UI16, UNITS48 } from '../art';
@@ -43,6 +43,8 @@ const itemIcon = (id: string): string => {
   return it.type ?? it.slot;
 };
 
+const TUTORIAL_KEY = 'oathbound.tutorial.classes';
+
 export default class PartyScene extends Phaser.Scene {
   constructor() { super('Party'); }
 
@@ -75,7 +77,7 @@ export default class PartyScene extends Phaser.Scene {
     this.tab = data?.tab ?? 'equipment';
     // QA on #74: every open starts fresh (Phaser reuses the scene instance).
     this.unit = 0; this.col = 1; this.slot = 0; this.row = 0; this.confirm = null; this.side = 'stock'; this.stockIdx = 0; this.pouchUnit = 0; this.pouchSlot = 0;
-    this.clsSlot = 0; this.clsRow = 0; this.toast = '';
+    this.clsSlot = 0; this.clsRow = 0; this.toast = ''; this.tutorial = false;
     if (data?.unit) this.unit = Math.max(0, ROSTER.findIndex((r) => r.id === data.unit));
     if (this.tab === 'classes') this.col = 1;
     const setup = battleSetup(this.data0.battle ?? 'millFord');
@@ -156,6 +158,8 @@ export default class PartyScene extends Phaser.Scene {
 
   private key(e: KeyboardEvent): void {
     const k = e.key;
+    if (this.tutorial) { if (k === 'Enter' || k === ' ' || k === 'Escape') this.closeTutorial(); return; }
+    if ((k === 'h' || k === 'H' || k === '?') && this.tab === 'classes') { this.tutorial = true; this.draw(); return; }
     if (k === 'q' || k === 'Q' || k === 'PageUp') { this.setTab(TABS[(TABS.indexOf(this.tab) + TABS.length - 1) % TABS.length]!); return; }
     if (k === 'e' || k === 'E' || k === 'PageDown') { this.setTab(TABS[(TABS.indexOf(this.tab) + 1) % TABS.length]!); return; }
     if (k === 'Escape') { this.back(); return; }
@@ -299,8 +303,33 @@ export default class PartyScene extends Phaser.Scene {
     const foot = this.tab === 'items'
       ? 'Arrows move · Enter add / remove · Tab stock ⇄ pouches · F fill · Esc back'
       : this.tab === 'equipment' ? `Arrows move · Enter equip · B best · Esc back · ${t('ui.party.lockedInBattle')}`
-      : this.tab === 'classes' ? 'Arrows move · Enter choose · Q/E tabs · Esc back' : 'Arrows switch unit · G gear · Q/E tabs · Esc back';
+      : this.tab === 'classes' ? 'Arrows move · Enter choose · Q/E tabs · H help · Esc back' : 'Arrows switch unit · G gear · Q/E tabs · Esc back';
     this.txt(8, H - 12, foot + (this.data0.from === 'results' ? ' · N next battle' : ''), 14, INK.muteHex);
+    if (this.tab === 'classes' && !this.tutorialSeen()) this.tutorial = true;
+    if (this.tutorial) this.drawTutorial(W, H);
+  }
+
+  // ---------- first-visit tutorial card (UX jobs-camp-save §3.5) ----------
+  private tutorial = false;
+  private tutorialSeen(): boolean { try { return localStorage.getItem(TUTORIAL_KEY) === '1'; } catch { return true; } }
+  private closeTutorial(): void {
+    this.tutorial = false;
+    try { localStorage.setItem(TUTORIAL_KEY, '1'); } catch { /* private mode: shows again next time */ }
+    sfx(this, 'ui_click');
+    this.draw();
+  }
+  /** 300×120, centred, over a 40% dim. H on the Classes tab shows it again. */
+  private drawTutorial(W: number, H: number): void {
+    this.keep(this.add.rectangle(0, 0, X(W), X(H), 0x000000, 0.4).setOrigin(0).setInteractive()).on('pointerdown', () => this.closeTutorial());
+    const x = Math.round(W / 2 - 150), y = Math.round(H / 2 - 60);
+    this.box(x, y, 300, 120, INK.ink, INK.bone).setInteractive();
+    this.txt(x + 12, y + 8, t('ui.jobs.tutorial.title'), 24);
+    const lines = (lookup('ui.jobs.tutorial.lines') as string[] | undefined) ?? [];
+    let ly = y + 32;
+    for (const l of lines) { const tx = this.txt(x + 12, ly, `· ${l}`, 14, INK.dimHex).setWordWrapWidth(X(276)); ly += Math.ceil(tx.height / LP) + 3; }
+    const ok = this.box(x + 300 - 92, y + 120 - 22, 84, 16, INK.ink3, INK.bone);
+    this.click(ok, () => this.closeTutorial());
+    this.txt(x + 300 - 50, y + 120 - 14, `[Enter] ${t('ui.jobs.tutorial.ok')}`, 14).setOrigin(0.5);
   }
 
   private drawRoster(): void {

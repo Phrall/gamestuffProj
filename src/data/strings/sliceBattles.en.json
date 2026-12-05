@@ -969,6 +969,22 @@
         "shortName": "Grim Toll",
         "tooltip": "Passive. Heal {heal} HP whenever a foe within {radius} tiles is defeated."
       }
+    },
+    "settings": {
+      "title": "Settings",
+      "music": "Music volume",
+      "sfx": "Sound effects",
+      "edgeScroll": "Edge scroll",
+      "dangerDefault": "Danger zone at start",
+      "reduceMotion": "Reduce motion",
+      "damageNumbers": "Show damage numbers",
+      "autoFace": "Auto-face after acting",
+      "enemySpeed": "Enemy turns",
+      "on": "On",
+      "off": "Off",
+      "normal": "Normal",
+      "fast": "Fast",
+      "foot": "Arrows change · Esc back · Saved for every game on this browser"
     }
   }
 }
