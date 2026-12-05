@@ -34,6 +34,12 @@ const s = (path: string, fallback: string, params?: Record<string, string | numb
 const className = (statClass: string) => s(`ui.units.${statClass}.name`, jobClassName(statClass));
 /** A trait or ability name: Writing's ui.traits first (hardToKill, hedgeLore…), then the ability strings. */
 const traitName = (id: string): string => s(`ui.traits.${id}.name`, abilityName(id));
+/** Writing's trait tooltip with its numbers (QA on #83: not job-system.json's raw effect text). */
+const TRAIT_PARAMS: Record<string, Record<string, number>> = { hedgeLore: { heal: 2 }, sureFooting: { jump: 1 }, steadfast: { def: 2 }, riposte: { power: 3 }, vigil: { radius: 3 } };
+const traitTip = (id: string): string => {
+  const d = (JOB_DATA.traits as Record<string, { effect: string; minPct?: number }>)[id];
+  return s(`ui.traits.${id}.tooltip`, d?.effect ?? '', { minPct: d?.minPct ?? 20, ...TRAIT_PARAMS[id] });
+};
 const slotName = (slot: string) => s(`ui.party.slots.${slot}`, slot);
 const itemIcon = (id: string): string => {
   const it = ITEMS[id];
@@ -536,7 +542,7 @@ export default class PartyScene extends Phaser.Scene {
       if (this.clsSlot === 1) line(t('ui.jobs.screen.secondaryActivesOnly'), INK.muteHex);
     } else if (row && this.clsSlot === 2 && row.id && !row.id.startsWith('primary:')) {
       line(traitName(row.id), INK.boneHex);
-      line((JOB_DATA.traits as Record<string, { effect: string }>)[row.id]?.effect ?? '');
+      line(traitTip(row.id));
     }
     // ABILITIES IN BATTLE (A4): primary, a divider with the secondary's name, then Items.
     const kit = battleSetup('millFord').units.find((u) => u.id === r.id)?.abilities ?? classActives(r.statClass, 1);
