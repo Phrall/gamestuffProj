@@ -580,7 +580,8 @@
         "mercy": {
           "kept": "Spared {n} yielding foe",
           "broken": "Damaged a yielding foe",
-          "lapsed": "Battle ended at {n} / {goal} · no foe spared"
+          "lapsed": "Battle ended at {n} / {goal} · no foe spared",
+          "keptMany": "Spared {n} yielding foes"
         }
       },
       "spared": "Spared",

@@ -679,12 +679,14 @@
         "bulwark": {
           "kept": "Guarded {n} attack · no ally within {breakRadius} tiles fell",
           "broken": "An ally within {breakRadius} tiles fell",
-          "lapsed": "Battle ended at {n} / {goal} · no attack guarded"
+          "lapsed": "Battle ended at {n} / {goal} · no attack guarded",
+          "keptMany": "Guarded {n} attacks · no ally within {breakRadius} tiles fell"
         },
         "loneBlade": {
           "kept": "Defeated {n} foe alone",
           "broken": "Defeated a foe with an ally beside",
-          "lapsed": "Battle ended at {n} / {goal} · no solo defeat"
+          "lapsed": "Battle ended at {n} / {goal} · no solo defeat",
+          "keptMany": "Defeated {n} foes alone"
         }
       },
       "classProgress": {
