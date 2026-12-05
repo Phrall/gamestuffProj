@@ -10,7 +10,7 @@ declare const process: { argv: string[]; env: Record<string, string | undefined>
 import { vowOrder } from '../src/campaign';
 // @ts-ignore: the project has no Node types; vite-node resolves this at run time.
 import { readFileSync } from 'node:fs';
-import { equipUnit, FIELD_MAPS, greywallMap, type GreywallRoute, FIELD_SQUAD, fieldSetup, ITEMS, millFordSetup, sliceSetup, type FieldMap, type Loadout, type SliceBattleId, type UnitSetup } from '../src/data';
+import { equipUnit, FIELD_MAPS, greywallMap, GREYWALL_ROUTES, type GreywallRoute, FIELD_SQUAD, fieldSetup, ITEMS, millFordSetup, sliceSetup, type FieldMap, type Loadout, type SliceBattleId, type UnitSetup } from '../src/data';
 import { planTurn } from '../src/core/ai';
 import { createBattle, endTurn, moveUnit, startNextTurn, useAbility, type BattleState } from '../src/core/battle';
 import { newSquadMemory, planSquadTurn } from '../src/core/squadAi';
@@ -201,6 +201,10 @@ export function simulate(runs: number, squad: 'scripted' | 'enemy', opts: SimOpt
 }
 
 const argv = process.argv.slice(2);
+function parseRoute(r: string): GreywallRoute {
+  if (!(GREYWALL_ROUTES as string[]).includes(r)) throw new Error(`--route: unknown route "${r}" (want ${GREYWALL_ROUTES.join(' or ')})`);
+  return r as GreywallRoute;
+}
 const arg = (name: string, def: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1]! : def; };
 if (argv.length || process.env.SIM_MAIN) {
   if (!argv.includes('--map') && ['--units', '--deploy', '--runnerLeavesWards'].some((f) => argv.includes(f))) console.error('warning: --units, --deploy and --runnerLeavesWards only apply with --map; ignored');
@@ -213,7 +217,7 @@ if (argv.length || process.env.SIM_MAIN) {
   console.log(JSON.stringify(simulate(Number(arg('runs', '100')), arg('squad', 'scripted') as 'scripted' | 'enemy', { traits: parseTraits(arg('traits', '')), battle: arg('battle', 'millFord') as SimBattle, squadLevel: argv.includes('--squadLevel') ? Number(arg('squadLevel', '0')) : undefined, map: argv.includes('--map') ? (JSON.parse((readFileSync as (p: string, e: string) => string)(arg('map', ''), 'utf8')) as FieldMap) : undefined,
     squad: argv.includes('--units') ? arg('units', '').split(',').filter(Boolean) : undefined,
     runnerLeavesWards: argv.includes('--runnerLeavesWards'),
-    route: argv.includes('--route') ? arg('route', 'breach') as GreywallRoute : undefined,
+    route: argv.includes('--route') ? parseRoute(arg('route', 'breach')) : undefined,
     gear: argv.includes('--gear') ? parseKit(arg('gear', ''), 'gear') : undefined,
     pouch: argv.includes('--pouch') ? parseKit(arg('pouch', ''), 'pouch') : undefined,
     deploy: argv.includes('--deploy') ? Object.fromEntries(arg('deploy', '').split(',').filter(Boolean).map((kv) => kv.split(':') as [string, string])) : undefined }), null, 2));
