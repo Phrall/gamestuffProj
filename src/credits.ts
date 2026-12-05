@@ -3,7 +3,7 @@
 export interface Credit { what: string; who: string; license: string; url?: string }
 
 export const CREDITS: Credit[] = [
-  { what: 'Terrain tiles: "Isometric 64x64 Outside Tileset" (opengameart.org). Modified: water recoloured, foam and edge pieces added.', who: 'Yar', license: 'CC BY 3.0', url: 'https://creativecommons.org/licenses/by/3.0/' },
+  { what: 'Terrain tiles: "Isometric 64x64 Outside Tileset" (opengameart.org). Modified: water recoloured, foam, edge pieces, slopes and banks added, colour-graded, and textures for the 3D camera turn derived.', who: 'Yar', license: 'CC BY 3.0', url: 'https://creativecommons.org/licenses/by/3.0/' },
   { what: 'Tiny Tactics - Battle Kit I (terrain, props and units, recoloured)', who: 'Gabriel "tiopalada" Lima', license: 'CC0 1.0' },
   { what: 'Tiny RPG - Dragon Regalia GUI (target cursor colours)', who: 'Gabriel "tiopalada" Lima', license: 'CC0 1.0' },
   { what: 'Pixel Bow Pack (bows)', who: 'Stealthix', license: 'CC0 1.0' },
