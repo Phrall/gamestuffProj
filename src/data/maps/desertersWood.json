@@ -1,0 +1,414 @@
+{
+ "name": "The Deserter's Wood",
+ "_status": "DRAFT v1 (2026-12-05), tuned: 82.0% wins at par (500 runs), Mercy kept 55% of wins. Names per Writer (gear-battles-strings.json v0.5, battles.desertersWood).",
+ "squadLevel": 8,
+ "size": [
+  16,
+  16
+ ],
+ "rows": [
+  "0 0 0 0 0 0 0 R0 0 0 0 0 0 0 0 0",
+  "0 T0 0 0 T0 0 0 R0 0 0 0 0 T0 0 0 0",
+  "0 0 0 T0 0 0 0 R0 0 0 0 0 0 0 0 0",
+  "0 0 0.5 0.5 0 0 0 R0 0 0 0 T0 0 0 0 0",
+  "0 0 0 0 1 1 1 1 1 1 1 0 0 0 T0 0",
+  "0 0 0 0 1 X X X X X 1 0 0 0 0 0",
+  "0 0 T0 0 1 X 2 2 2 X 1 0 0 0 0 0",
+  "0 0 0 0 1 X 2 2 2 1.5 R1 R0 R0 R0 R0 R0",
+  "0 0 0 0 1 X 2 2 2 X 1 0 0 0 0 0",
+  "0 0 0 0 1 X X 1.5 X X 1 0 0 T0 0 0",
+  "0 T0 0 0 1 1 1 R1 1 1 1 0 0.5 0 0 0",
+  "0 0 0 0 0 0 0 R0 0 0 0 0 0 0.5 0 0",
+  "0 0 0 0 0 0 0 R0 0 0 0 0 T0 0 1 0",
+  "0 0 0 T0 0 0 0 R0 0 0 T0 0 0 0 0 0",
+  "0 0 0 0 0 0 0 R0 0 0 0 0 0 0 0 0",
+  "0 0 0 0 0 0 0 R0 0 0 0 0 0 0 0 0"
+ ],
+ "deployZones": [
+  {
+   "id": "main",
+   "tiles": [
+    [
+     5,
+     14
+    ],
+    [
+     6,
+     14
+    ],
+    [
+     7,
+     14
+    ],
+    [
+     8,
+     14
+    ],
+    [
+     9,
+     14
+    ],
+    [
+     5,
+     15
+    ],
+    [
+     6,
+     15
+    ],
+    [
+     7,
+     15
+    ],
+    [
+     8,
+     15
+    ],
+    [
+     9,
+     15
+    ]
+   ]
+  }
+ ],
+ "deployMax": 5,
+ "groups": [
+  {
+   "id": "pickets",
+   "wake": {
+    "radius": 5,
+    "onDamage": true
+   }
+  },
+  {
+   "id": "west",
+   "wake": {
+    "radius": 4,
+    "onDamage": true,
+    "trigger": [
+     {
+      "groupWiped": "pickets"
+     },
+     {
+      "turn": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "east",
+   "wake": {
+    "radius": 5,
+    "onDamage": true,
+    "trigger": [
+     {
+      "groupWiped": "west"
+     },
+     {
+      "turn": 7
+     }
+    ]
+   }
+  },
+  {
+   "id": "stockade",
+   "wake": {
+    "radius": 2,
+    "onDamage": true,
+    "trigger": [
+     {
+      "groupWiped": "east"
+     },
+     {
+      "tile": {
+       "rows": [
+        4,
+        8
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "enemies": [
+  {
+   "id": "p1",
+   "name": "Deserter",
+   "statClass": "raider",
+   "level": 8,
+   "pos": [
+    5,
+    11
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "group": "pickets",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "p2",
+   "name": "Deserter",
+   "statClass": "raider",
+   "level": 8,
+   "pos": [
+    9,
+    11
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "group": "pickets",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "p3",
+   "name": "Deserter Slinger",
+   "statClass": "raiderSlinger",
+   "level": 8,
+   "pos": [
+    7,
+    10
+   ],
+   "facing": "S",
+   "abilities": [
+    "sling"
+   ],
+   "group": "pickets",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "w1",
+   "name": "Bloodcoat",
+   "statClass": "reaver",
+   "level": 9,
+   "pos": [
+    1,
+    5
+   ],
+   "facing": "E",
+   "abilities": [
+    "strike",
+    "lunge"
+   ],
+   "group": "west",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "w2",
+   "name": "Deserter",
+   "statClass": "raider",
+   "level": 8,
+   "pos": [
+    2,
+    3
+   ],
+   "facing": "E",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "group": "west",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "w3",
+   "name": "Deserter Slinger",
+   "statClass": "raiderSlinger",
+   "level": 8,
+   "pos": [
+    3,
+    2
+   ],
+   "facing": "S",
+   "abilities": [
+    "sling"
+   ],
+   "group": "west",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "e1",
+   "name": "Shield-Breaker",
+   "statClass": "forsworn",
+   "level": 9,
+   "pos": [
+    12,
+    7
+   ],
+   "facing": "W",
+   "abilities": [
+    "strike",
+    "cleave"
+   ],
+   "group": "east",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "e2",
+   "name": "Deserter",
+   "statClass": "raider",
+   "level": 8,
+   "pos": [
+    13,
+    9
+   ],
+   "facing": "W",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "group": "east",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "e3",
+   "name": "Deserter Slinger",
+   "statClass": "raiderSlinger",
+   "level": 8,
+   "pos": [
+    13,
+    5
+   ],
+   "facing": "S",
+   "abilities": [
+    "sling"
+   ],
+   "group": "east",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "s1",
+   "name": "Deserter",
+   "statClass": "raider",
+   "level": 8,
+   "pos": [
+    7,
+    8
+   ],
+   "facing": "S",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "group": "stockade",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "s2",
+   "name": "Deserter",
+   "statClass": "raider",
+   "level": 8,
+   "pos": [
+    8,
+    7
+   ],
+   "facing": "E",
+   "abilities": [
+    "hack",
+    "torch"
+   ],
+   "group": "stockade",
+   "yieldBelow": 0.25
+  },
+  {
+   "id": "s3",
+   "name": "Deserter Slinger",
+   "statClass": "raiderSlinger",
+   "level": 8,
+   "pos": [
+    6,
+    6
+   ],
+   "facing": "S",
+   "abilities": [
+    "sling"
+   ],
+   "group": "stockade",
+   "yieldBelow": 0.25
+  }
+ ],
+ "props": [
+  {
+   "id": "corransTent",
+   "pos": [
+    7,
+    7
+   ],
+   "blocks": "none",
+   "height": 2
+  }
+ ],
+ "objectives": [
+  {
+   "id": "cornerCorran",
+   "kind": "reach",
+   "tiles": [
+    [
+     6,
+     6
+    ],
+    [
+     7,
+     6
+    ],
+    [
+     8,
+     6
+    ],
+    [
+     6,
+     7
+    ],
+    [
+     7,
+     7
+    ],
+    [
+     8,
+     7
+    ],
+    [
+     6,
+     8
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     8,
+     8
+    ]
+   ],
+   "required": true
+  }
+ ],
+ "_designNotes": {
+  "beat": "Narrative Bible battle 6: a Court job to capture a hunted Unsworn. The squad fights his fellow deserters through the wood and corners him on the stockade top. Spare or deliver is a post-battle choice, not a fight.",
+  "capture": "v1 uses a reach objective: any squad unit on the stockade top 3x3 corners him. Routing every deserter also wins. Optional later engine flag: defeat + captureOnYield on a target unit.",
+  "shadowFoes": "Two deserters use the Forsworn and Reaver stat blocks from act1-classes.json (L9), with existing abilities only (strike+cleave, strike+lunge) until the shadow hooks land. Never put a Forsworn on the stockade: one on the stair dropped wins to 50%.",
+  "waves": "pickets on proximity; west when pickets are wiped or round 4; east when west is wiped or round 7; stockade when east is wiped or a squad unit enters rows 4-8."
+ },
+ "legend": {
+  "X": {
+   "kind": "wall",
+   "impassable": true,
+   "terrain": "towerWall"
+  },
+  "R": {
+   "kind": "road",
+   "terrain": "road"
+  },
+  "T": {
+   "kind": "ground",
+   "cost": 2,
+   "terrain": "trees"
+  }
+ }
+}

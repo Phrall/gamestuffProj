@@ -5,6 +5,7 @@ import slice from './slice-battles.json';
 import gear from './gear.json';
 import greywaterCrossing from './maps/greywaterCrossing.json';
 import hollowRoad from './maps/hollowRoad.json';
+import desertersWood from './maps/desertersWood.json';
 import type { AbilityDef, Facing, GridMap, GroupDef, ObjectiveDef, Point, Prop, Stats, Tile, TileKind, TwistDef, VowId, WakeTrigger } from '../core/types';
 
 export type Rules = typeof raw.rules;
@@ -499,7 +500,7 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
 // ---------- battle picker (UX big-maps §6) ----------
 
 /** Game Design's field maps, as shipped in the game. */
-export const FIELD_MAPS = { greywaterCrossing: greywaterCrossing as unknown as FieldMap, hollowRoad: hollowRoad as unknown as FieldMap };
+export const FIELD_MAPS = { greywaterCrossing: greywaterCrossing as unknown as FieldMap, hollowRoad: hollowRoad as unknown as FieldMap, desertersWood: desertersWood as unknown as FieldMap };
 export type BattleId = 'millFord' | SliceBattleId | keyof typeof FIELD_MAPS;
 
 export interface BattleInfo {
@@ -516,19 +517,28 @@ export interface BattleInfo {
 const tierOf = (w: number) => (w >= 20 ? `Set piece ${w}×${w}` : w >= 16 ? `Field ${w}×${w}` : `Skirmish ${w}×${w}`);
 
 /** Squad per field map: Hollow Road was balanced with the Warden as a fifth (Design, Dec 2). */
-export const FIELD_SQUAD: Partial<Record<keyof typeof FIELD_MAPS, string[]>> = { hollowRoad: ['maren', 'tobin', 'calla', 'wren'] };
+export const FIELD_SQUAD: Partial<Record<keyof typeof FIELD_MAPS, string[]>> = {
+  hollowRoad: ['maren', 'tobin', 'calla', 'wren'],
+  // Design (battle 6 par): the four plus the Warden as a fifth.
+  desertersWood: ['maren', 'tobin', 'calla', 'wren', 'warden'],
+};
 
-export const BATTLES: BattleInfo[] = [
+/** Campaign order (campaign-maps-plan.md); the slice JSON and FIELD_MAPS key order doesn't decide it. */
+export const BATTLE_ORDER: BattleId[] = ['millFord', 'ashfordGreen', 'saltmarshChapel', 'greywaterCrossing', 'hollowRoad', 'desertersWood', 'ashfordBurns'];
+/** Battles with data for the sims and tuning but no art or campaign hook-up yet: greyed in the picker. */
+const DRAFT = new Set(['desertersWood', 'ashfordBurns']);
+
+export const BATTLES: BattleInfo[] = ([
   { id: 'millFord', name: raw.map.name, tier: tierOf(raw.map.width), level: Math.max(...raw.enemyUnits.map((e) => e.level)), playable: true },
   ...(Object.keys(slice.battles) as SliceBattleId[]).map((id) => {
     const b = slice.battles[id];
-    return { id, name: b.name, tier: tierOf(b.rows[0]!.split(' ').length), level: Math.max(...(b.enemies as SliceUnit[]).map((e) => e.level)), playable: true };
+    return { id, name: b.name, tier: tierOf(b.rows[0]!.split(' ').length), level: Math.max(...(b.enemies as SliceUnit[]).map((e) => e.level)), playable: !DRAFT.has(id) };
   }),
   ...(Object.keys(FIELD_MAPS) as (keyof typeof FIELD_MAPS)[]).map((id) => {
     const f = FIELD_MAPS[id];
-    return { id, name: f.name, tier: tierOf(f.size[0]!), level: Math.max(...f.enemies.map((e) => e.level)), playable: true };
+    return { id, name: f.name, tier: tierOf(f.size[0]!), level: Math.max(...f.enemies.map((e) => e.level)), playable: !DRAFT.has(id) };
   }),
-];
+] as BattleInfo[]).sort((a, b) => BATTLE_ORDER.indexOf(a.id) - BATTLE_ORDER.indexOf(b.id));
 
 export function isBattleId(id: string | null | undefined): id is BattleId {
   return !!id && BATTLES.some((b) => b.id === id);
