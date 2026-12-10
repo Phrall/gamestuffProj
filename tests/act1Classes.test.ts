@@ -174,3 +174,49 @@ describe('AI pass for the Act 1 kits', () => {
     expect(plan.action?.abilityId).toBe('bitterOath');
   });
 });
+
+describe('Pilgrim', () => {
+  it('Absolve heals 4 and strips only the listed statuses', () => {
+    const s = battle(flatRows(5, 1), [unit('p', 'player', 'pilgrim', 0, 0, 'E', { stats: { ...deriveStats('pilgrim', 3), ...fast } }), unit('a', 'player', 'sellsword', 2, 0, 'E', { stats: { ...deriveStats('sellsword', 3), spd: 1 } }), unit('e', 'enemy', 'sellsword', 4, 0, 'W', dummy())]);
+    const a = getUnit(s, 'a');
+    a.hp -= 10;
+    a.modifiers.push({ move: -2, source: 'pinningArrow', endsOn: 'turnEnd', endsWithUnit: 'a' }, { dot: { damage: 2, left: 2, by: 'x' }, source: 'rend', endsOn: 'battleEnd', endsWithUnit: 'a' }, { vulnerable: 2, source: 'mark', endsOn: 'turnEnd', endsWithUnit: 'a' }, { tauntBy: 'x', source: 'challenge', endsOn: 'turnEnd', endsWithUnit: 'a' });
+    const hp = a.hp;
+    startNextTurn(s);
+    useAbility(s, 'p', 'absolve', a.pos);
+    expect(a.hp).toBe(hp + 4);
+    expect(a.modifiers.map((m) => m.source)).toEqual(['challenge']);
+  });
+  it('Sanctuary halves damage taken, rounding down, until the Pilgrim\'s next turn', () => {
+    const s = battle(flatRows(4, 1), [unit('p', 'player', 'pilgrim', 0, 0, 'E', { stats: { ...deriveStats('pilgrim', 3), ...fast } }), unit('a', 'player', 'sellsword', 1, 0, 'E'), unit('e', 'enemy', 'sellsword', 2, 0, 'W')]);
+    const a = getUnit(s, 'a'), e = getUnit(s, 'e');
+    const before = previewAction(s, e, 'strike', a.pos).victims[0]!.damage;
+    startNextTurn(s);
+    useAbility(s, 'p', 'sanctuary', a.pos);
+    expect(previewAction(s, e, 'strike', a.pos).victims[0]!.damage).toBe(Math.floor(before / 2));
+    expect(a.modifiers.find((m) => m.source === 'sanctuary')).toMatchObject({ endsOn: 'turnStart', endsWithUnit: 'p', status: 'sanctuary' });
+  });
+  it('Blessing: +2 Atk and +5 hit through the target\'s next turn, on the Pilgrim too', () => {
+    const s = battle(flatRows(3, 1), [unit('p', 'player', 'pilgrim', 0, 0, 'E', { stats: { ...deriveStats('pilgrim', 3), ...fast } }), unit('e', 'enemy', 'sellsword', 2, 0, 'W', dummy({ spd: 6 }))]);
+    const p = getUnit(s, 'p');
+    const before = effectiveStats(s, p);
+    startNextTurn(s);
+    useAbility(s, 'p', 'blessing', p.pos);
+    endTurn(s);
+    expect(startNextTurn(s)!.id).toBe('p');
+    expect(effectiveStats(s, p)).toMatchObject({ atk: before.atk + 2, hit: before.hit + 5 });
+  });
+  it('Vigil: a downed ally within 3 tiles counts down only every 2nd turn', () => {
+    const s = battle(flatRows(5, 1), [unit('p', 'player', 'pilgrim', 0, 0, 'E', { stats: { ...deriveStats('pilgrim', 3), spd: 1 } }), unit('a', 'player', 'sellsword', 2, 0, 'E', { stats: { ...deriveStats('sellsword', 3), spd: 50 } }), unit('e', 'enemy', 'sellsword', 4, 0, 'W', dummy({ spd: 1 }))]);
+    const a = getUnit(s, 'a');
+    a.status = 'downed'; a.hp = 0;
+    const start = a.reviveCounter;
+    s.units.find((u) => u.id === 'p')!.ct = -1000; s.units.find((u) => u.id === 'e')!.ct = -1000;
+    a.ct = 100;
+    startNextTurn(s); // a's 1st downed turn is skipped, then a's 2nd ticks; the loop returns on a living unit
+    const ticks = s.events.filter((ev) => ev.type === 'reviveTick' && ev.unitId === 'a').length;
+    const skips = s.events.filter((ev) => ev.type === 'trait' && ev.unitId === 'a' && ev.traitId === 'vigil').length;
+    expect(skips).toBeGreaterThanOrEqual(ticks);
+    expect(a.reviveCounter).toBe(start - ticks);
+  });
+});

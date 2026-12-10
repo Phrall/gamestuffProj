@@ -37,7 +37,7 @@ export const TUNE = { braceReach: 4, mendGuardianBelow: 0.9, callaKeepAway: 4 };
 const ok = (state: BattleState, team: string) => state.units.filter((u) => u.team === team && u.status === 'ok');
 const isMelee = (u: Unit) => u.classId === 'sellsword' || u.classId === 'warden' || u.classId === 'duelist' || u.classId === 'forsworn' || u.classId === 'reaver';
 /** Rule 2c keep-away: Calla only. The Executioner's 1-3 range spells need it closer (tried Dec 10: −16 points on Hollow Road). */
-const isCaster = (u: Unit) => u.classId === 'hedgeMage';
+const isCaster = (u: Unit) => u.classId === 'hedgeMage' || u.classId === 'pilgrim';
 
 function holding(state: BattleState, mem: SquadMemory): boolean {
   if (!mem.millFord) return false;
@@ -88,7 +88,7 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
 
   // Rule 2: Calla's support priorities.
   if (isCaster(unit)) {
-    const support = unit.classId === 'hedgeMage' ? callaSupport(state, unit, tiles) : null;
+    const support = callaSupport(state, unit, tiles);
     if (support) return support;
     // Rule 2c (Nov 27): Calla attacks only from tiles at least TUNE.callaKeepAway from every foe, if any exist.
     const safe = tiles.filter((p) => nearestEnemyDist(state, p) >= TUNE.callaKeepAway);
@@ -170,22 +170,32 @@ function callaSupport(state: BattleState, unit: Unit, tiles: Point[]): AiPlan | 
   const act = (abilityId: string, who: Unit, from: Point, reason: string): AiPlan =>
     ({ unitId: unit.id, moveTo: from, action: { abilityId, target: who.pos }, facing: facingToward(from, who.pos, unit.facing), score: 1, reason });
 
+  // The Pilgrim's kit plays the same rules: its own Mend, Sanctuary for Ward, and Absolve for a debuffed ally.
+  const mend = unit.abilities.includes('mendPilgrim') ? 'mendPilgrim' : 'mend';
+  const ward = unit.abilities.includes('sanctuary') ? 'sanctuary' : 'ward';
   // Rule 2b (Nov 27): the Bulwark guardian comes first for revives and Mends.
   const guardian = (a: Unit) => (vowOf(state, a.id)?.vowId === 'bulwark' ? 0 : 1);
   const downed = allies.filter((a) => a.status === 'downed').sort((a, b) => guardian(a) - guardian(b) || a.reviveCounter - b.reviveCounter || a.order - b.order);
   for (const d of downed) {
-    const from = canTarget('mend', d);
-    if (from) return act('mend', d, from, `revive ${d.id}`);
+    const from = canTarget(mend, d);
+    if (from) return act(mend, d, from, `revive ${d.id}`);
   }
   const hurt = allies.filter((a) => a.status === 'ok' && a.hp < a.base.hp * (guardian(a) === 0 ? TUNE.mendGuardianBelow : 0.5)).sort((a, b) => guardian(a) - guardian(b) || a.hp - b.hp || a.order - b.order);
   for (const h of hurt) {
-    const from = canTarget('mend', h);
-    if (from) return act('mend', h, from, `mend ${h.id}`);
+    const from = canTarget(mend, h);
+    if (from) return act(mend, h, from, `mend ${h.id}`);
+  }
+  if (unit.abilities.includes('absolve')) {
+    const fouled = allies.filter((a) => a.status === 'ok' && a.id !== unit.id && a.modifiers.some((m) => m.dot || (m.move ?? 0) < 0 || m.vulnerable));
+    for (const f of fouled) {
+      const from = canTarget('absolve', f);
+      if (from) return act('absolve', f, from, `absolve ${f.id}`);
+    }
   }
   const pressed = allies.filter((a) => a.status === 'ok' && ok(state, 'enemy').some((e) => manhattan(e.pos, a.pos) === 1));
   for (const p of pressed) {
-    const from = canTarget('ward', p);
-    if (from) return act('ward', p, from, `ward ${p.id}`);
+    const from = canTarget(ward, p);
+    if (from) return act(ward, p, from, `${ward} ${p.id}`);
   }
   return null;
 }

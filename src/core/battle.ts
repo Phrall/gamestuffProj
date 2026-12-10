@@ -1,5 +1,5 @@
 import { ABILITIES, RULES, SLICE, type BattleSetup, type UnitSetup } from '../data';
-import { abilityReady, inRange, lungePath, lungeStep, previewAction, vulnerableBonus } from './combat';
+import { abilityReady, inRange, lungePath, lungeStep, previewAction, takenDamage } from './combat';
 import { facingToward, isPassable, key, manhattan, samePoint, tileAt } from './grid';
 import { canEndMove, moveTree, occupant, pathTo } from './pathfinding';
 import { nextRandom } from './rng';
@@ -276,6 +276,15 @@ export function startNextTurn(state: BattleState): Unit | null {
     if (!u) return null;
     if (u.status === 'downed') {
       u.ct = 0;
+      // Vigil: under a Pilgrim's watch the countdown only moves every Nth downed turn.
+      const vigil = watchedBy(state, u);
+      if (vigil) {
+        u.vigilTurns = (u.vigilTurns ?? 0) + 1;
+        if (u.vigilTurns % vigil.everyNthTurn !== 0) {
+          emit(state, { type: 'trait', unitId: u.id, traitId: 'vigil' });
+          continue;
+        }
+      }
       u.reviveCounter -= 1;
       emit(state, { type: 'reviveTick', unitId: u.id, counter: u.reviveCounter });
       if (u.reviveCounter <= 0) {
@@ -315,6 +324,18 @@ export function startNextTurn(state: BattleState): Unit | null {
     }
     return u;
   }
+}
+
+/** The Vigil rule covering a downed unit, if a standing ally with it is within reach. */
+function watchedBy(state: BattleState, u: Unit): { radius: number; everyNthTurn: number } | null {
+  for (const w of state.units) {
+    if (w.status !== 'ok' || w.team !== u.team || w.id === u.id) continue;
+    for (const id of new Set([...w.abilities, ...w.traits])) {
+      const v = ABILITIES[id]?.slowReviveCountdown;
+      if (v && manhattan(w.pos, u.pos) <= v.radius) return v;
+    }
+  }
+  return null;
 }
 
 function requireActive(state: BattleState, unitId: string): Unit {
@@ -417,6 +438,7 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
         if (wasDowned) {
           t.status = 'ok';
           t.reviveCounter = RULES.reviveCounter;
+          t.vigilTurns = 0;
           emit(state, { type: 'revived', unitId: t.id, by: u.id });
           changeMorale(state, t.team, RULES.morale.events.allyRevived, 'ally revived');
         }
@@ -424,9 +446,10 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
       const buff = a.buff;
       if (buff) {
         // ownNextTurnEnd (Frenzy): lasts through the end of the caster's next turn, so this turn's end passes first.
-        const carries = buff.until === 'ownNextTurnEnd';
+        // A buff that ends at its target's turn end, cast on yourself (Blessing), also outlasts this turn.
+        const carries = buff.until === 'ownNextTurnEnd' || (buff.until === 'targetNextTurnEnd' && t.id === u.id);
         t.modifiers.push({
-          def: buff.def, res: buff.res, atk: buff.atk, eva: buff.eva, thorns: buff.thorns, allFront: buff.allFront, guardReach: buff.guardReach, source: abilityId,
+          def: buff.def, res: buff.res, atk: buff.atk, eva: buff.eva, hit: buff.hit, thorns: buff.thorns, damageTakenMult: buff.damageTakenMult, allFront: buff.allFront, guardReach: buff.guardReach, source: abilityId,
           ...(a.status ? { status: a.status } : {}),
           endsOn: carries || buff.until === 'targetNextTurnEnd' ? 'turnEnd' : 'turnStart',
           endsWithUnit: buff.until === 'targetNextTurnEnd' || buff.until === 'targetNextTurnStart' ? t.id : u.id,
@@ -434,7 +457,7 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
         });
       }
       // Grit Tonic: strip every debuff (move penalties, Torch, Challenge, burns).
-      if (a.cleanse) t.modifiers = t.modifiers.filter((m) => !isDebuff(m));
+      if (a.cleanse) t.modifiers = t.modifiers.filter((m) => !(a.cleanse === 'debuffs' ? isDebuff(m) : cleansedBy(m, a.cleanse!)));
       if (a.debuff && t.hp > 0) {
         if (a.debuff.vulnerable) t.modifiers = t.modifiers.filter((m) => m.source !== abilityId);
         t.modifiers.push({ move: a.debuff.move, noWaitBonus: a.debuff.noWaitBonus, tauntBy: a.debuff.taunt ? u.id : undefined, vulnerable: a.debuff.vulnerable, ...(a.status ? { status: a.status } : {}), source: abilityId, endsOn: 'turnEnd', endsWithUnit: t.id });
@@ -473,7 +496,7 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
       const t = getUnit(state, r.unitId);
       const thorns = r.hit && r.damage > 0 && t.team !== u.team ? t.modifiers.reduce((n, m) => n + (m.thorns ?? 0), 0) : 0;
       if (thorns > 0 && u.hp > 0) {
-        const dmg = Math.min(u.hp, thorns + vulnerableBonus(u));
+        const dmg = Math.min(u.hp, takenDamage(u, thorns));
         u.hp -= dmg;
         emit(state, { type: 'thorns', unitId: u.id, fromId: t.id, damage: dmg, hpAfter: u.hp });
         if (u.hp === 0) thornsBy = t;
@@ -496,12 +519,19 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
 
 /** A debuff modifier (gear spec D2: Pinned, Snared, Burning, Smoked, Taunted). Vow surges are not debuffs. */
 export function isDebuff(m: Modifier): boolean {
-  return (m.move ?? 0) < 0 || !!m.noWaitBonus || !!m.tauntBy || !!m.dot;
+  return (m.move ?? 0) < 0 || !!m.noWaitBonus || !!m.tauntBy || !!m.dot || !!m.vulnerable;
+}
+
+/** Absolve's list (Design's status names): Move penalties are Pinned, Hamstrung and Snared (Thornsnare); burns and bleeds are dots; Marked is vulnerable. */
+function cleansedBy(m: Modifier, names: readonly string[]): boolean {
+  const has = (...n: string[]) => n.some((x) => names.includes(x));
+  return ((m.move ?? 0) < 0 && has('pinned', 'hamstrung', 'snared')) || (!!m.dot && has('burning', 'bleeding')) || (!!m.vulnerable && has('marked'));
 }
 
 function downUnit(state: BattleState, t: Unit, by: Unit | null): void {
   t.status = 'downed';
   t.reviveCounter = RULES.reviveCounter;
+  t.vigilTurns = 0;
   t.modifiers = t.modifiers.filter((m) => m.endsOn === 'battleEnd');
   emit(state, { type: 'downed', unitId: t.id, by: by?.id ?? null });
   const ev = RULES.morale.events;
@@ -644,7 +674,7 @@ function flee(state: BattleState, u: Unit): void {
 function tickDots(state: BattleState, u: Unit): boolean {
   for (const m of u.modifiers.filter((x) => x.dot)) {
     const dot = m.dot!;
-    const damage = Math.min(u.hp, dot.damage + vulnerableBonus(u));
+    const damage = Math.min(u.hp, takenDamage(u, dot.damage));
     u.hp -= damage;
     dot.left -= 1;
     emit(state, { type: 'dot', unitId: u.id, damage, hpAfter: u.hp });

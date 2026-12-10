@@ -157,7 +157,13 @@ export function damageAmount(state: BattleState, actor: Unit, a: AbilityDef, fro
   let mult = 1 + clamp(dh * d.perHeightLevel, -d.heightCap, d.heightCap) + teamMorale(state, actor.team).dmg;
   if (a.type === 'phys') mult += d.facing[side];
   mult = Math.round(mult * 100) / 100;
-  return Math.max(d.min, Math.floor(raw * mult + 1e-9)) + vulnerableBonus(target);
+  return takenDamage(target, Math.max(d.min, Math.floor(raw * mult + 1e-9)));
+}
+
+/** Damage a unit actually takes from a source: Mark adds to it, then Sanctuary halves it (rounding down). */
+export function takenDamage(u: Unit, damage: number): number {
+  const mult = u.modifiers.reduce((m, x) => m * (x.damageTakenMult ?? 1), 1);
+  return Math.floor((damage + vulnerableBonus(u)) * mult + 1e-9);
 }
 
 /** Mark: flat extra damage taken from every source while it lasts. */

@@ -58,7 +58,7 @@ export type AreaShape = 'plus' | 'perpendicularLine3';
 export type Expiry = 'ownNextTurn' | 'ownNextTurnEnd' | 'casterNextTurnStart' | 'targetNextTurnEnd' | 'targetNextTurnStart';
 
 /** Status tags for the HUD (gear spec Part D; Act 1 classes §3). */
-export type StatusTag = 'bleeding' | 'marked' | 'frenzied' | 'spite';
+export type StatusTag = 'bleeding' | 'marked' | 'frenzied' | 'spite' | 'sanctuary' | 'blessed';
 
 export interface AbilityDef {
   id: string;
@@ -80,7 +80,7 @@ export interface AbilityDef {
   revives?: boolean;
   oncePerBattle?: boolean;
   morale?: number;
-  buff?: { def?: number; res?: number; atk?: number; eva?: number; thorns?: number; allFront?: boolean; guardReach?: number; until: Expiry };
+  buff?: { def?: number; res?: number; atk?: number; eva?: number; hit?: number; thorns?: number; damageTakenMult?: number; allFront?: boolean; guardReach?: number; until: Expiry };
   /** taunt: the target must attack the caster on its next turn if it can (Challenge). */
   debuff?: { move?: number; noWaitBonus?: boolean; taunt?: boolean; vulnerable?: number; until: Expiry };
   /** Lunge: move along the line to the tile next to the target (every tile on the way free), then strike from there. */
@@ -107,6 +107,8 @@ export interface AbilityDef {
   cap?: number;
   /** Grim Toll: heal when a foe within radius is defeated. */
   healOnNearbyDefeat?: { radius: number; hp: number };
+  /** Vigil: downed allies within radius count down to Lost only every Nth turn. */
+  slowReviveCountdown?: { radius: number; everyNthTurn: number };
   /** Measured Cut: extra hit with no ally adjacent to the attacker. */
   hitBonusAlone?: number;
   /** Feint: on a hit, the target turns to face away from the attacker. */
@@ -118,7 +120,8 @@ export interface AbilityDef {
   healFixed?: number;
   revivePct?: number;
   downedOnly?: boolean;
-  cleanse?: 'debuffs';
+  /** 'debuffs' strips every debuff; a list strips only those statuses (Absolve). */
+  cleanse?: 'debuffs' | string[];
   /** Thrown at a foe: rolls to hit with ranged rules but deals no damage itself. */
   thrown?: boolean;
   /** Passive (Sure Footing). */
@@ -137,6 +140,8 @@ export interface Modifier {
   thorns?: number;
   /** Mark: extra damage taken from every source. */
   vulnerable?: number;
+  /** Sanctuary: damage taken is multiplied by this, rounding down. */
+  damageTakenMult?: number;
   status?: StatusTag;
   /** Expiry events to let pass before this ends (Frenzy lasts through the caster's next turn). */
   skip?: number;
@@ -184,6 +189,8 @@ export interface Unit {
   ct: number;
   status: UnitStatus;
   reviveCounter: number;
+  /** Vigil: downed turns spent under a Pilgrim's watch, for its every-Nth-turn countdown. */
+  vigilTurns?: number;
   /** Turns left before each ability can be used again. */
   cooldowns: Record<string, number>;
   usedOnce: string[];
