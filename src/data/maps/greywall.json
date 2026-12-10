@@ -638,7 +638,7 @@
     {
      "id": "g1",
      "name": "Bloodcoat",
-     "statClass": "reaver",
+     "statClass": "bloodcoat",
      "level": 11,
      "pos": [
       9,
@@ -705,7 +705,7 @@
     {
      "id": "c1",
      "name": "Shield-Breaker",
-     "statClass": "forsworn",
+     "statClass": "shieldBreaker",
      "level": 11,
      "pos": [
       9,
