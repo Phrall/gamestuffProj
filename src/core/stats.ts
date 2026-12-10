@@ -28,6 +28,7 @@ export function effectiveStats(_state: BattleState, u: Unit): Stats & { allFront
     s.def += m.def ?? 0;
     s.res += m.res ?? 0;
     s.move += m.move ?? 0;
+    s.eva += m.eva ?? 0;
     if (m.allFront) s.allFront = true;
   }
   for (const id of new Set([...u.abilities, ...u.traits])) {
@@ -35,6 +36,9 @@ export function effectiveStats(_state: BattleState, u: Unit): Stats & { allFront
     if (a?.type === 'passive') {
       s.jump += a.jump ?? 0;
       if (a.freeClimb) s.freeClimb = true;
+      // Wrath: +1 Atk per full 25% of max HP missing. Red Tally: +1 Atk per foe defeated. Both capped (act1 kits §2).
+      if (a.atkPerMissingHp25) s.atk += Math.min(a.cap ?? 3, Math.floor(((u.base.hp - u.hp) * 4) / u.base.hp)) * a.atkPerMissingHp25;
+      if (a.atkPerDefeat) s.atk += Math.min(a.cap ?? 3, u.defeats) * a.atkPerDefeat;
     }
   }
   // Mercy while sworn: +2 Res (slice spec §4).
@@ -42,5 +46,6 @@ export function effectiveStats(_state: BattleState, u: Unit): Stats & { allFront
   if (vow?.vowId === 'mercy' && (vow.status === 'intact' || vow.status === 'fulfilled')) s.res += VOWS.mercy.whileSworn.res;
   s.move += u.moraleMove;
   s.move = Math.max(0, s.move);
+  s.eva = Math.max(0, s.eva);
   return s;
 }

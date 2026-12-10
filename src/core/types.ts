@@ -54,7 +54,11 @@ export interface Stats {
 /** debuff: an enemy-targeted status that always lands (Challenge). */
 export type AbilityType = 'phys' | 'magic' | 'heal' | 'buff' | 'self' | 'passive' | 'debuff';
 export type AreaShape = 'plus' | 'perpendicularLine3';
-export type Expiry = 'ownNextTurn' | 'casterNextTurnStart' | 'targetNextTurnEnd' | 'targetNextTurnStart';
+/** ownNextTurnEnd: through the end of the caster's next turn (Frenzy). */
+export type Expiry = 'ownNextTurn' | 'ownNextTurnEnd' | 'casterNextTurnStart' | 'targetNextTurnEnd' | 'targetNextTurnStart';
+
+/** Status tags for the HUD (gear spec Part D; Act 1 classes §3). */
+export type StatusTag = 'bleeding' | 'marked' | 'frenzied' | 'spite' | 'sanctuary' | 'blessed';
 
 export interface AbilityDef {
   id: string;
@@ -76,11 +80,35 @@ export interface AbilityDef {
   revives?: boolean;
   oncePerBattle?: boolean;
   morale?: number;
-  buff?: { def?: number; res?: number; allFront?: boolean; guardReach?: number; until: Expiry };
+  buff?: { def?: number; res?: number; atk?: number; eva?: number; hit?: number; thorns?: number; damageTakenMult?: number; allFront?: boolean; guardReach?: number; until: Expiry };
   /** taunt: the target must attack the caster on its next turn if it can (Challenge). */
-  debuff?: { move?: number; noWaitBonus?: boolean; taunt?: boolean; until: Expiry };
-  /** Lunge: step 1 tile toward the target (must be free), then strike from there. */
+  debuff?: { move?: number; noWaitBonus?: boolean; taunt?: boolean; vulnerable?: number; until: Expiry };
+  /** Lunge: move along the line to the tile next to the target (every tile on the way free), then strike from there. */
   lunge?: boolean;
+  /** Act 1 classes (act1-classes-kits.md §3). HP paid on use, before the roll; never below 1. */
+  hpCost?: number;
+  /** Snapped Oath: share of max HP paid (never below 1), and a buff for the rest of the battle. */
+  hpCostPct?: number;
+  surge?: { atk?: number; move?: number };
+  /** HUD status this ability's effect shows as. */
+  status?: StatusTag;
+  /** Harvest: CT the user keeps after a defeat this ability causes. */
+  ctOnKill?: number;
+  /** Sentence: extra power against a target at or below pct% of max HP. */
+  bonusPowerBelowPct?: { pct: number; power: number };
+  /** Collect: heal the user for the damage dealt. */
+  drain?: boolean;
+  /** Final Word: a target at or below this % of max HP is defeated outright. */
+  executeBelowPct?: number;
+  notLeaders?: boolean;
+  /** Passives: Wrath (+atk per full 25% of max HP missing), Red Tally (+atk per defeat), both capped. */
+  atkPerMissingHp25?: number;
+  atkPerDefeat?: number;
+  cap?: number;
+  /** Grim Toll: heal when a foe within radius is defeated. */
+  healOnNearbyDefeat?: { radius: number; hp: number };
+  /** Vigil: downed allies within radius count down to Lost only every Nth turn. */
+  slowReviveCountdown?: { radius: number; everyNthTurn: number };
   /** Measured Cut: extra hit with no ally adjacent to the attacker. */
   hitBonusAlone?: number;
   /** Feint: on a hit, the target turns to face away from the attacker. */
@@ -92,7 +120,8 @@ export interface AbilityDef {
   healFixed?: number;
   revivePct?: number;
   downedOnly?: boolean;
-  cleanse?: 'debuffs';
+  /** 'debuffs' strips every debuff; a list strips only those statuses (Absolve). */
+  cleanse?: 'debuffs' | string[];
   /** Thrown at a foe: rolls to hit with ranged rules but deals no damage itself. */
   thrown?: boolean;
   /** Passive (Sure Footing). */
@@ -106,6 +135,16 @@ export interface Modifier {
   move?: number;
   atk?: number;
   hit?: number;
+  eva?: number;
+  /** Spite: exact damage back to a melee attacker that hits. */
+  thorns?: number;
+  /** Mark: extra damage taken from every source. */
+  vulnerable?: number;
+  /** Sanctuary: damage taken is multiplied by this, rounding down. */
+  damageTakenMult?: number;
+  status?: StatusTag;
+  /** Expiry events to let pass before this ends (Frenzy lasts through the caster's next turn). */
+  skip?: number;
   allFront?: boolean;
   /** Torch: the unit's next Wait gives no extra CT. */
   noWaitBonus?: boolean;
@@ -150,6 +189,8 @@ export interface Unit {
   ct: number;
   status: UnitStatus;
   reviveCounter: number;
+  /** Vigil: downed turns spent under a Pilgrim's watch, for its every-Nth-turn countdown. */
+  vigilTurns?: number;
   /** Turns left before each ability can be used again. */
   cooldowns: Record<string, number>;
   usedOnce: string[];
@@ -275,6 +316,8 @@ export type BattleEvent =
   | { type: 'trait'; unitId: string; traitId: string; heal?: number }
   | { type: 'yield'; unitId: string }
   | { type: 'dot'; unitId: string; damage: number; hpAfter: number }
+  | { type: 'thorns'; unitId: string; fromId: string; damage: number; hpAfter: number }
+  | { type: 'hpCost'; unitId: string; abilityId: string; damage: number; hpAfter: number }
   | { type: 'fled'; unitId: string; civilian: boolean }
   | { type: 'twistAnnounce'; twistId: string; firesAtTurn: number; tiles: Point[] }
   | { type: 'twist'; twistId: string; spawned: string[] }

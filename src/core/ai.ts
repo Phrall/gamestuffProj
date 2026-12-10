@@ -78,19 +78,34 @@ export function planTurn(state: BattleState, unit: Unit): AiPlan {
 export function expectedScore(state: BattleState, unit: Unit, p: ActionPreview): number {
   const foes = living(state, unit.team === 'player' ? 'enemy' : 'player');
   const lowestHp = Math.min(...foes.map((f) => f.hp));
+  const a = ABILITIES[p.abilityId];
   let score = 0;
   for (const v of p.victims) {
     const victim = state.units.find((u) => u.id === v.unitId)!;
     let s = (v.hit / 100) * v.damage;
     if (v.downs) s *= 2;
+    // AI pass for the Act 1 kits (Design, Dec 10): value what a hit leaves behind, not just its damage.
+    if (a && victim.team !== unit.team) {
+      const hit = v.hit / 100;
+      // Bleeding and Ember: the ticks still to come, if the target lives and isn't already burning from this.
+      if (a.dot && !v.downs && !victim.yielding && !victim.modifiers.some((m) => m.dot && m.source === a.id)) s += hit * Math.min(a.dot.damage * a.dot.turns, v.hpAfter) * AI_TUNE.dot;
+      if (a.drain) s += hit * Math.min(v.damage, unit.base.hp - unit.hp) * AI_TUNE.drain;
+      if (a.ctOnKill && v.downs) s += hit * AI_TUNE.ctOnKill;
+    }
     if (victim.hp === lowestHp) s *= 1.2;
     // Raiders prefer villagers, then the back line (slice spec §5). Weights are Programming's first guess.
     if (unit.prefers?.includes('civilian') && victim.civilian) s *= PREFER.civilian;
     else if (unit.prefers?.includes('backLine') && (victim.classId === 'bowhand' || victim.classId === 'hedgeMage')) s *= PREFER.backLine;
     score += victim.team === unit.team ? -s : s;
   }
+  // HP costs (Blood Price, Break Ranks): count the HP paid, and never spend the last of it.
+  const cost = a?.hpCost ?? 0;
+  if (cost) score -= unit.hp <= cost + 1 ? score : cost * AI_TUNE.hpCost;
   return score;
 }
+
+/** Weights for the extras expectedScore adds (Programming's first guess; Design tunes). */
+export const AI_TUNE = { dot: 0.75, drain: 0.5, ctOnKill: 3, hpCost: 0.5 };
 
 /**
  * Best offensive (tile, ability, target) over the given tiles. `adjust` rescales a score;

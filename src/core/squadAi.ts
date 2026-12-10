@@ -1,3 +1,4 @@
+import { ABILITIES } from '../data';
 import { advance, advanceTo, bestAttack, planEscape, type AiPlan } from './ai';
 import { isAsleep, type BattleState } from './battle';
 import { abilityReady, previewAction, targetTiles } from './combat';
@@ -34,7 +35,9 @@ export const SCREEN_REACH = 6;
 const HILL: Point = { x: 2, y: 7 };
 export const TUNE = { braceReach: 4, mendGuardianBelow: 0.9, callaKeepAway: 4 };
 const ok = (state: BattleState, team: string) => state.units.filter((u) => u.team === team && u.status === 'ok');
-const isMelee = (u: Unit) => u.classId === 'sellsword' || u.classId === 'warden' || u.classId === 'duelist';
+const isMelee = (u: Unit) => u.classId === 'sellsword' || u.classId === 'warden' || u.classId === 'duelist' || u.classId === 'forsworn' || u.classId === 'reaver';
+/** Rule 2c keep-away: Calla only. The Executioner's 1-3 range spells need it closer (tried Dec 10: −16 points on Hollow Road). */
+const isCaster = (u: Unit) => u.classId === 'hedgeMage' || u.classId === 'pilgrim';
 
 function holding(state: BattleState, mem: SquadMemory): boolean {
   if (!mem.millFord) return false;
@@ -84,7 +87,7 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
   const stayFacing = () => facingToward(unit.pos, ok(state, 'enemy')[0]?.pos ?? unit.pos, unit.facing);
 
   // Rule 2: Calla's support priorities.
-  if (unit.classId === 'hedgeMage') {
+  if (isCaster(unit)) {
     const support = callaSupport(state, unit, tiles);
     if (support) return support;
     // Rule 2c (Nov 27): Calla attacks only from tiles at least TUNE.callaKeepAway from every foe, if any exist.
@@ -136,6 +139,12 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
   // Ember Flask: throw it when its expected burn beats the best attack.
   const flask = throwPlan(state, unit, tiles, 'item:emberFlask', EMBER_TOTAL);
   if (flask && flask.score > (attack?.score ?? 0)) return flask;
+  // Act 1 kits: Mark, and self-buffs on turns with nothing better to do.
+  const mark = markPlan(state, unit, tiles);
+  if (mark && mark.score > (attack?.score ?? 0)) return mark;
+  if (attack && attack.score >= SELF_TUNE.attackFloor) return attack;
+  const self = hold ? null : selfPlan(state, unit, tiles, attack);
+  if (self) return self;
   if (attack) return attack;
 
   if (hold) {
@@ -161,22 +170,32 @@ function callaSupport(state: BattleState, unit: Unit, tiles: Point[]): AiPlan | 
   const act = (abilityId: string, who: Unit, from: Point, reason: string): AiPlan =>
     ({ unitId: unit.id, moveTo: from, action: { abilityId, target: who.pos }, facing: facingToward(from, who.pos, unit.facing), score: 1, reason });
 
+  // The Pilgrim's kit plays the same rules: its own Mend, Sanctuary for Ward, and Absolve for a debuffed ally.
+  const mend = unit.abilities.includes('mendPilgrim') ? 'mendPilgrim' : 'mend';
+  const ward = unit.abilities.includes('sanctuary') ? 'sanctuary' : 'ward';
   // Rule 2b (Nov 27): the Bulwark guardian comes first for revives and Mends.
   const guardian = (a: Unit) => (vowOf(state, a.id)?.vowId === 'bulwark' ? 0 : 1);
   const downed = allies.filter((a) => a.status === 'downed').sort((a, b) => guardian(a) - guardian(b) || a.reviveCounter - b.reviveCounter || a.order - b.order);
   for (const d of downed) {
-    const from = canTarget('mend', d);
-    if (from) return act('mend', d, from, `revive ${d.id}`);
+    const from = canTarget(mend, d);
+    if (from) return act(mend, d, from, `revive ${d.id}`);
   }
   const hurt = allies.filter((a) => a.status === 'ok' && a.hp < a.base.hp * (guardian(a) === 0 ? TUNE.mendGuardianBelow : 0.5)).sort((a, b) => guardian(a) - guardian(b) || a.hp - b.hp || a.order - b.order);
   for (const h of hurt) {
-    const from = canTarget('mend', h);
-    if (from) return act('mend', h, from, `mend ${h.id}`);
+    const from = canTarget(mend, h);
+    if (from) return act(mend, h, from, `mend ${h.id}`);
+  }
+  if (unit.abilities.includes('absolve')) {
+    const fouled = allies.filter((a) => a.status === 'ok' && a.id !== unit.id && a.modifiers.some((m) => m.dot || (m.move ?? 0) < 0 || m.vulnerable));
+    for (const f of fouled) {
+      const from = canTarget('absolve', f);
+      if (from) return act('absolve', f, from, `absolve ${f.id}`);
+    }
   }
   const pressed = allies.filter((a) => a.status === 'ok' && ok(state, 'enemy').some((e) => manhattan(e.pos, a.pos) === 1));
   for (const p of pressed) {
-    const from = canTarget('ward', p);
-    if (from) return act('ward', p, from, `ward ${p.id}`);
+    const from = canTarget(ward, p);
+    if (from) return act(ward, p, from, `${ward} ${p.id}`);
   }
   return null;
 }
@@ -253,6 +272,45 @@ function throwPlan(state: BattleState, unit: Unit, tiles: Point[], abilityId: st
       if (!v || !foe || foe.modifiers.some((m) => m.dot)) continue;
       const score = (v.hit / 100) * Math.min(value, foe.hp);
       if (!best || score > best.score) best = { unitId: unit.id, moveTo: t, action: { abilityId, target }, facing: facingToward(t, target, unit.facing), score, reason: `throw ${abilityId} for ${score.toFixed(1)}` };
+    }
+  }
+  return best;
+}
+
+/** When the squad AI reaches for a self ability (Programming's first guess; Design tunes). */
+export const SELF_TUNE = { attackFloor: 4, oathAbove: 0.6, markPerAlly: 2.5 };
+
+/**
+ * Self abilities (Act 1 kits): used on a turn with no attack worth at least SELF_TUNE.attackFloor.
+ * Snapped Oath while healthy with a foe in reach next turn; Frenzy before closing in; Spite when a melee foe is close.
+ */
+function selfPlan(state: BattleState, unit: Unit, tiles: Point[], attack: AiPlan | null): AiPlan | null {
+  const foes = ok(state, 'enemy').filter((e) => !isAsleep(state, e));
+  if (!foes.length) return null;
+  const step = attack ?? advance(state, unit, tiles);
+  const at = step.moveTo;
+  const dist = Math.min(...foes.map((e) => manhattan(e.pos, at)));
+  const reach = unit.base.move + 1;
+  const pick = (id: string, why: string): AiPlan => ({ unitId: unit.id, moveTo: at, action: { abilityId: id, target: at }, facing: facingToward(at, foes.sort((a, b) => manhattan(a.pos, at) - manhattan(b.pos, at))[0]!.pos, unit.facing), score: 1, reason: why });
+  const has = (id: string) => unit.abilities.includes(id) && abilityReady(unit, id);
+  if (has('bitterOath') && unit.hp > unit.base.hp * SELF_TUNE.oathAbove && dist <= reach * 2) return pick('bitterOath', 'snapped oath');
+  if (has('frenzy') && dist <= reach) return pick('frenzy', 'frenzy');
+  if (has('spite') && foes.some((e) => manhattan(e.pos, at) <= e.base.move + 1 && e.abilities.some((id) => ABILITIES[id]?.melee))) return pick('spite', 'spite');
+  return null;
+}
+
+/** Mark: on the foe the most squad units can reach next turn, worth SELF_TUNE.markPerAlly per ally. */
+function markPlan(state: BattleState, unit: Unit, tiles: Point[]): AiPlan | null {
+  if (!unit.abilities.includes('mark') || !abilityReady(unit, 'mark')) return null;
+  const allies = ok(state, 'player').filter((a) => a.id !== unit.id && !a.civilian);
+  let best: AiPlan | null = null;
+  for (const t of tiles) {
+    for (const target of targetTiles(state, unit, 'mark', t)) {
+      const foe = state.units.find((u) => u.status === 'ok' && samePoint(u.pos, target));
+      if (!foe || foe.yielding || foe.modifiers.some((m) => m.vulnerable)) continue;
+      const near = allies.filter((a) => manhattan(a.pos, foe.pos) <= a.base.move + 1).length;
+      const score = near * SELF_TUNE.markPerAlly;
+      if (score > 0 && (!best || score > best.score)) best = { unitId: unit.id, moveTo: t, action: { abilityId: 'mark', target }, facing: facingToward(t, target, unit.facing), score, reason: `mark for ${score.toFixed(1)}` };
     }
   }
   return best;

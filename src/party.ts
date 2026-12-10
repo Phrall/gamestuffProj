@@ -1,6 +1,6 @@
 // The party between battles (UX ui-revamp §5 and §10, Design gear-acquisition-spec v1): worn gear, pouches,
 // shared stock and crowns. Pure functions over a plain object, saved in this browser's localStorage.
-import { ABILITIES, CLASS_GEAR, CLASSES, deriveStats, equipUnit, ITEMS, STAT_CLASSES, STATUSES, type BattleSetup, type ItemDef, type Loadout, type UnitSetup } from './data';
+import { ABILITIES, CLASS_GEAR, CLASSES, deriveStats, SIM_ONLY_CLASSES, equipUnit, ITEMS, STAT_CLASSES, STATUSES, type BattleSetup, type ItemDef, type Loadout, type UnitSetup } from './data';
 import { abilitiesAtRank, battleClassXp, JOB_DATA, rankFor, unlockedClasses } from './core/jobs';
 import { reckonVows } from './core/vows';
 import raw from './data/prototype-data.json';
@@ -397,7 +397,7 @@ export const classRank = (job: Job, cls: string): number => rankFor(job.classXp[
 /** Rank the XP would give without the cap, for "Rank 4 · ready when Act 2 opens". */
 export const uncappedRank = (job: Job, cls: string): number => rankFor(job.classXp[cls] ?? 0, 5);
 /** Whether a class has a playable kit yet (pilgrim and the shadow classes arrive later). */
-export const hasKit = (cls: string): boolean => !!CLASSES[cls];
+export const hasKit = (cls: string): boolean => !!CLASSES[cls] && !SIM_ONLY_CLASSES.has(cls);
 
 /** A3 card state. Base classes are always unlocked; others are Ready until first viewed at camp. */
 export function classState(job: Job, cls: string, base?: string): 'locked' | 'ready' | 'unlocked' {
