@@ -408,7 +408,8 @@ function squadUnit(id: string, level: number, pos: Point, guest?: { class: strin
     const cls = CLASSES[p.class]!;
     return { id: p.id, name: p.name, team: 'player', classId: p.class, leader: false, stats: deriveStats(p.class, level), abilities: [...cls.abilities], pos, facing: 'N', statClass: p.class, level };
   }
-  const c = (slice.classes as Record<string, { name: string; abilities: string[] }>)[id];
+  // A class id stands in for a unit of that class: the slice classes, and the base classes (sellsword, bowhand, hedgeMage).
+  const c = (slice.classes as Record<string, { name: string; abilities: string[] }>)[id] ?? (raw.classes as Record<string, { name: string; abilities: string[] }>)[id];
   if (!c) throw new Error(`unknown squad unit ${id}`);
   return { id, name: c.name, team: 'player', classId: id, leader: false, stats: deriveStats(id, level), abilities: [...c.abilities], pos, facing: 'N', statClass: id, level };
 }
@@ -460,7 +461,7 @@ export function fieldSetup(f: FieldMap, opts: { squadLevel?: number; squad?: str
   for (const [i, id] of [...squad, ...guests].entries()) if ([...squad, ...guests].indexOf(id) !== i) throw new Error(`${f.name}: unit ${id} is listed twice`);
   for (const id of [...squad, ...guests]) {
     const cls = guestDefs.get(id)?.class ?? id;
-    if (!raw.playerUnits.some((p) => p.id === cls) && !(cls in slice.classes)) throw new Error(`unknown squad unit ${id}`);
+    if (!raw.playerUnits.some((p) => p.id === cls) && !(cls in slice.classes) && !(cls in raw.classes)) throw new Error(`unknown squad unit ${id}`);
   }
   const room = Math.max(0, (f.deployMax ?? Infinity) - guests.length);
   const ids = [...squad.slice(0, room), ...guests];
