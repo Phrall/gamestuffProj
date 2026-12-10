@@ -13,7 +13,7 @@ const sure = { hitBonus: 200 };
 describe('Act 1 shadow class data', () => {
   it('derives the kits doc stat blocks at level 5', () => {
     expect(deriveStats('forsworn', 5)).toMatchObject({ hp: 34, atk: 12, def: 5, res: 2, spd: 5, eva: 6 });
-    expect(deriveStats('reaver', 5)).toMatchObject({ hp: 26, atk: 11, def: 2, res: 3, spd: 8, eva: 17 });
+    expect(deriveStats('reaver', 5)).toMatchObject({ hp: 30, atk: 11, def: 2, res: 3, spd: 8, eva: 17 }); // v1.2: base VIT 8, +4 HP
     expect(deriveStats('executioner', 5)).toMatchObject({ hp: 24, mag: 12, def: 1, res: 5, spd: 5, eva: 9 });
   });
   it('has every ability in the three kits', () => {
@@ -87,7 +87,7 @@ describe('Reaver', () => {
     const blocked = battle(flatRows(5, 1), [unit('r', 'player', 'reaver', 0, 0, 'E'), unit('x', 'enemy', 'sellsword', 1, 0, 'W', dummy()), unit('e', 'enemy', 'sellsword', 3, 0, 'W', dummy())]);
     expect(targetTiles(blocked, getUnit(blocked, 'r'), 'pounce')).not.toContainEqual({ x: 3, y: 0 });
   });
-  it('Frenzy: +3 Atk and −10 Eva that last through the Reaver\'s next turn', () => {
+  it('Frenzy: +3 Atk and −5 Eva that last through the Reaver\'s next turn', () => {
     const s = battle(flatRows(3, 1), [unit('r', 'player', 'reaver', 0, 0, 'E', { stats: { ...deriveStats('reaver', 3), ...fast } }), unit('e', 'enemy', 'sellsword', 2, 0, 'W', dummy({ spd: 6 }))]);
     const r = getUnit(s, 'r');
     const before = effectiveStats(s, r);
@@ -96,7 +96,7 @@ describe('Reaver', () => {
     endTurn(s);
     expect(startNextTurn(s)!.id).toBe('r');
     expect(effectiveStats(s, r).atk).toBe(before.atk + 3);
-    expect(effectiveStats(s, r).eva).toBe(Math.max(0, before.eva - 10));
+    expect(effectiveStats(s, r).eva).toBe(Math.max(0, before.eva - 5));
     endTurn(s);
     expect(effectiveStats(s, r).atk).toBe(before.atk);
   });
