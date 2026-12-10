@@ -231,3 +231,12 @@ describe('sim-only until the UI and art land (QA on PR 96)', () => {
     for (const c of ['sellsword', 'bowhand', 'hedgeMage', 'warden', 'duelist']) expect(hasKit(c), c).toBe(true);
   });
 });
+
+describe('sim conveniences (Design, Dec 10)', () => {
+  it('a base class id stands in for a squad unit on a field map', async () => {
+    const { FIELD_MAPS, fieldSetup } = await import('../src/data');
+    const setup = fieldSetup(FIELD_MAPS.greywaterCrossing, { squad: ['maren', 'sellsword', 'wren', 'hedgeMage'] });
+    expect(setup.units.find((u) => u.id === 'sellsword')).toMatchObject({ classId: 'sellsword', statClass: 'sellsword', team: 'player' });
+    expect(setup.units.find((u) => u.id === 'hedgeMage')?.abilities).toEqual(CLASSES.hedgeMage!.abilities);
+  });
+});

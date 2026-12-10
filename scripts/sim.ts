@@ -31,6 +31,8 @@ export interface SimSummary {
   classXp: Record<string, { mean: number; p10: number }>;
   /** Trait triggers by unit and trait id (job system §9.4). */
   traits: Record<string, number>;
+  /** Squad units: share of runs each was downed at least once, and mean downs per run (Design, Snapped Oath check). */
+  downs: Record<string, { runsDowned: number; perRun: number }>;
   /** Slice battles: per-battle averages of villagers escaped, foes yielded and foes fled; the twist's fire turn. */
   slice: { escaped: number; yielded: number; fled: number; twistFired: number; twistTurnAvg: number };
   /**
@@ -150,7 +152,7 @@ export function runOne(seed: number, squad: 'scripted' | 'enemy', opts: SimOptio
 }
 
 export function simulate(runs: number, squad: 'scripted' | 'enemy', opts: SimOptions = {}): SimSummary {
-  const out: SimSummary = { units: { avgTurns: 'battle turns (every unit)', field: 'squad rounds (one turn per squad unit)' }, runs, squadWins: 0, avgTurns: 0, vows: {}, vowsByResult: { won: {}, lost: {} }, abilities: {}, classXp: {}, traits: {}, slice: { escaped: 0, yielded: 0, fled: 0, twistFired: 0, twistTurnAvg: 0 }, field: { contactMedian: 0, idleRatio: 0, lengthMedian: 0, noContact: 0, wakeRound: {}, wakeCount: {}, objectives: {} } };
+  const out: SimSummary = { units: { avgTurns: 'battle turns (every unit)', field: 'squad rounds (one turn per squad unit)' }, runs, squadWins: 0, avgTurns: 0, vows: {}, vowsByResult: { won: {}, lost: {} }, abilities: {}, classXp: {}, traits: {}, downs: {}, slice: { escaped: 0, yielded: 0, fled: 0, twistFired: 0, twistTurnAvg: 0 }, field: { contactMedian: 0, idleRatio: 0, lengthMedian: 0, noContact: 0, wakeRound: {}, wakeCount: {}, objectives: {} } };
   const xp: Record<string, number[]> = {};
   const contacts: number[] = [], lengths: number[] = [];
   let squadTurns = 0, idleTurns = 0;
@@ -182,6 +184,14 @@ export function simulate(runs: number, squad: 'scripted' | 'enemy', opts: SimOpt
       r[k] ??= {};
       r[k]![v.status] = (r[k]![v.status] ?? 0) + 1;
     }
+    const squadIds = new Set(s.units.filter((u) => u.team === 'player' && !u.civilian).map((u) => u.id));
+    const downedHere: Record<string, number> = {};
+    for (const e of s.events) if (e.type === 'downed' && squadIds.has(e.unitId)) downedHere[e.unitId] = (downedHere[e.unitId] ?? 0) + 1;
+    for (const id of squadIds) {
+      const d = (out.downs[id] ??= { runsDowned: 0, perRun: 0 });
+      if (downedHere[id]) d.runsDowned += 1 / runs;
+      d.perRun += (downedHere[id] ?? 0) / runs;
+    }
     for (const e of s.events) {
       if (e.type === 'ability' && s.units.find((u) => u.id === e.unitId)?.team === 'player') out.abilities[e.abilityId] = (out.abilities[e.abilityId] ?? 0) + 1;
       if (e.type === 'oathstone') out.traits[`${e.unitId}:oathstone`] = (out.traits[`${e.unitId}:oathstone`] ?? 0) + 1;
@@ -190,6 +200,7 @@ export function simulate(runs: number, squad: 'scripted' | 'enemy', opts: SimOpt
   }
   out.avgTurns = Math.round(out.avgTurns * 10) / 10;
   const r2 = (n: number) => Math.round(n * 100) / 100;
+  for (const d of Object.values(out.downs)) { d.runsDowned = r2(d.runsDowned); d.perRun = r2(d.perRun); }
   out.slice = { escaped: r2(out.slice.escaped), yielded: r2(out.slice.yielded), fled: r2(out.slice.fled), twistFired: out.slice.twistFired, twistTurnAvg: out.slice.twistFired ? r2(twistTurns / out.slice.twistFired) : 0 };
   out.field.contactMedian = median(contacts);
   out.field.lengthMedian = median(lengths);
@@ -209,7 +220,8 @@ function parseRoute(r: string): GreywallRoute {
 }
 const arg = (name: string, def: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1]! : def; };
 if (argv.length || process.env.SIM_MAIN) {
-  if (!argv.includes('--map') && ['--units', '--deploy', '--runnerLeavesWards'].some((f) => argv.includes(f))) console.error('warning: --units, --deploy and --runnerLeavesWards only apply with --map; ignored');
+  // --units and friends apply to --map and to the field battles (battle 4 on); the small slice battles ignore them.
+  if (!argv.includes('--map') && !(arg('battle', 'millFord') in FIELD_MAPS) && ['--units', '--deploy', '--runnerLeavesWards'].some((f) => argv.includes(f))) console.error('warning: --units, --deploy and --runnerLeavesWards only apply with --map or a field battle; ignored');
   if (argv.includes('--map') && argv.includes('--units')) {
     const m = JSON.parse((readFileSync as (p: string, e: string) => string)(arg('map', ''), 'utf8')) as FieldMap;
     const room = (m.deployMax ?? Infinity) - (m.guests?.length ?? 0);

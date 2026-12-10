@@ -126,6 +126,8 @@ export function planSquadTurn(state: BattleState, unit: Unit, mem: SquadMemory):
   // GD (Mercy on the big maps): while any squad Mercy vow is intact, the others go easy on yielders too.
   const squadMercy = Object.values(state.vows).some((v) => v.vowId === 'mercy' && v.status === 'intact' && !v.frozen);
   const adjust = (p: ReturnType<typeof previewAction>, s: number) => {
+    // Final Word: only on a target nothing else ready could finish from that tile (Design, Dec 10).
+    if (ABILITIES[p.abilityId]?.executeBelowPct && finishedOtherwise(state, unit, p)) return 0;
     const hitsYielder = p.victims.some((v) => state.units.find((u) => u.id === v.unitId)?.yielding);
     // Slice §7: a Mercy-sworn unit never targets a yielding foe.
     if (mercyLive && hitsYielder) return 0;
@@ -190,6 +192,14 @@ function callaSupport(state: BattleState, unit: Unit, tiles: Point[]): AiPlan | 
     for (const f of fouled) {
       const from = canTarget('absolve', f);
       if (from) return act('absolve', f, from, `absolve ${f.id}`);
+    }
+    // Absolve as a small heal while Mend is cooling down (Design, Dec 10).
+    if (!abilityReady(unit, mend)) {
+      const low = allies.filter((a) => a.status === 'ok' && a.id !== unit.id && a.base.hp - a.hp >= SELF_TUNE.absolveMissing).sort((a, b) => a.hp / a.base.hp - b.hp / b.base.hp);
+      for (const l of low) {
+        const from = canTarget('absolve', l);
+        if (from) return act('absolve', l, from, `absolve-heal ${l.id}`);
+      }
     }
   }
   const pressed = allies.filter((a) => a.status === 'ok' && ok(state, 'enemy').some((e) => manhattan(e.pos, a.pos) === 1));
@@ -278,7 +288,7 @@ function throwPlan(state: BattleState, unit: Unit, tiles: Point[], abilityId: st
 }
 
 /** When the squad AI reaches for a self ability (Programming's first guess; Design tunes). */
-export const SELF_TUNE = { attackFloor: 4, oathAbove: 0.6, markPerAlly: 2.5 };
+export const SELF_TUNE = { attackFloor: 4, oathAbove: 0.6, markHit: 0.85, absolveMissing: 6 };
 
 /**
  * Self abilities (Act 1 kits): used on a turn with no attack worth at least SELF_TUNE.attackFloor.
@@ -295,11 +305,17 @@ function selfPlan(state: BattleState, unit: Unit, tiles: Point[], attack: AiPlan
   const has = (id: string) => unit.abilities.includes(id) && abilityReady(unit, id);
   if (has('bitterOath') && unit.hp > unit.base.hp * SELF_TUNE.oathAbove && dist <= reach * 2) return pick('bitterOath', 'snapped oath');
   if (has('frenzy') && dist <= reach) return pick('frenzy', 'frenzy');
+  if (has('blessing')) {
+    // Blessing: on the hardest hitter (self included) that has a foe within reach next turn.
+    const squad = ok(state, 'player').filter((a) => !a.civilian && manhattan(a.pos, at) <= 3);
+    const ready = squad.filter((a) => foes.some((e) => manhattan(e.pos, a.pos) <= a.base.move + 1)).sort((a, b) => b.base.atk - a.base.atk || a.order - b.order)[0];
+    if (ready) return { ...pick('blessing', `bless ${ready.id}`), action: { abilityId: 'blessing', target: { ...ready.pos } } };
+  }
   if (has('spite') && foes.some((e) => manhattan(e.pos, at) <= e.base.move + 1 && e.abilities.some((id) => ABILITIES[id]?.melee))) return pick('spite', 'spite');
   return null;
 }
 
-/** Mark: on the foe the most squad units can reach next turn, worth SELF_TUNE.markPerAlly per ally. */
+/** Mark: worth the extra damage it enables over the next turn: +vulnerable per likely hit, from allies in reach and the caster. */
 function markPlan(state: BattleState, unit: Unit, tiles: Point[]): AiPlan | null {
   if (!unit.abilities.includes('mark') || !abilityReady(unit, 'mark')) return null;
   const allies = ok(state, 'player').filter((a) => a.id !== unit.id && !a.civilian);
@@ -309,9 +325,19 @@ function markPlan(state: BattleState, unit: Unit, tiles: Point[]): AiPlan | null
       const foe = state.units.find((u) => u.status === 'ok' && samePoint(u.pos, target));
       if (!foe || foe.yielding || foe.modifiers.some((m) => m.vulnerable)) continue;
       const near = allies.filter((a) => manhattan(a.pos, foe.pos) <= a.base.move + 1).length;
-      const score = near * SELF_TUNE.markPerAlly;
+      const score = (near + 1) * (ABILITIES.mark?.debuff?.vulnerable ?? 2) * SELF_TUNE.markHit;
       if (score > 0 && (!best || score > best.score)) best = { unitId: unit.id, moveTo: t, action: { abilityId: 'mark', target }, facing: facingToward(t, target, unit.facing), score, reason: `mark for ${score.toFixed(1)}` };
     }
   }
   return best;
+}
+
+/** Some other ready offensive ability of the unit would down the same target from the same tile. */
+function finishedOtherwise(state: BattleState, unit: Unit, p: ReturnType<typeof previewAction>): boolean {
+  return unit.abilities.some((id) => {
+    const a = ABILITIES[id];
+    if (id === p.abilityId || !a || (a.type !== 'phys' && a.type !== 'magic') || !abilityReady(unit, id)) return false;
+    if (!targetTiles(state, unit, id, p.from).some((t) => samePoint(t, p.target))) return false;
+    return previewAction(state, unit, id, p.target, p.from).victims.some((v) => v.downs);
+  });
 }
