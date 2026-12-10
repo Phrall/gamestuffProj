@@ -1,5 +1,5 @@
 import { ABILITIES, RULES, SLICE, type BattleSetup, type UnitSetup } from '../data';
-import { abilityReady, inRange, lungeStep, previewAction } from './combat';
+import { abilityReady, inRange, lungePath, lungeStep, previewAction, vulnerableBonus } from './combat';
 import { facingToward, isPassable, key, manhattan, samePoint, tileAt } from './grid';
 import { canEndMove, moveTree, occupant, pathTo } from './pathfinding';
 import { nextRandom } from './rng';
@@ -37,6 +37,8 @@ export interface BattleState {
   squadTurns: number;
   /** Squad units at battle start. */
   squadSize: number;
+  /** Harvest: CT the active unit keeps at the end of this turn (act1 kits §2). */
+  ctKept?: number;
 }
 
 function makeUnit(s: UnitSetup, order: number): Unit {
@@ -216,7 +218,13 @@ export function changeMorale(state: BattleState, team: Team, delta: number, reas
 }
 
 function expireModifiers(state: BattleState, unitId: string, when: 'turnStart' | 'turnEnd'): void {
-  for (const u of state.units) u.modifiers = u.modifiers.filter((m) => !(m.endsOn === when && m.endsWithUnit === unitId));
+  for (const u of state.units) {
+    u.modifiers = u.modifiers.filter((m) => {
+      if (!(m.endsOn === when && m.endsWithUnit === unitId)) return true;
+      if (m.skip) { m.skip -= 1; return true; }
+      return false;
+    });
+  }
 }
 
 /** Ashford Green (Design slice rules §1): what each escaped villager is worth, or null on other maps. */
@@ -280,6 +288,7 @@ export function startNextTurn(state: BattleState): Unit | null {
     state.moved = false;
     state.acted = false;
     state.lastMove = null;
+    state.ctKept = 0;
     state.turnNumber += 1;
     if (u.team === 'player' && !u.civilian) state.squadTurns += 1;
     runTwists(state);
@@ -367,10 +376,19 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
   const preview = previewAction(state, u, abilityId, target);
   if (!preview.victims.length) throw new Error('no valid target');
 
-  // Lunge: step onto the tile next to the target first (slice spec §3).
+  // Blood Price, Break Ranks, Snapped Oath: HP paid up front; it never takes the user below 1 (act1 kits §2).
+  const cost = a.hpCostPct ? Math.floor((u.base.hp * a.hpCostPct) / 100) : a.hpCost ?? 0;
+  if (cost > 0) {
+    const paid = Math.min(cost, u.hp - 1);
+    u.hp -= paid;
+    emit(state, { type: 'hpCost', unitId, abilityId, damage: paid, hpAfter: u.hp });
+  }
+  if (a.surge) u.modifiers.push({ atk: a.surge.atk, move: a.surge.move, source: abilityId, endsOn: 'battleEnd', endsWithUnit: u.id });
+
+  // Lunge: move to the tile next to the target first (slice spec §3).
   if (a.lunge) {
     const step = lungeStep(state, u, u.pos, target)!;
-    emit(state, { type: 'move', unitId, path: [step] });
+    emit(state, { type: 'move', unitId, path: lungePath(u.pos, step) });
     u.pos = { ...step };
     wakeOnMove(state, u);
   }
@@ -405,27 +423,38 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
       }
       const buff = a.buff;
       if (buff) {
+        // An Atk buff on yourself (Frenzy) lasts through your next turn, so the Atk applies to that turn's attack.
+        const carries = !!buff.atk && a.type === 'self' && buff.until === 'ownNextTurn';
         t.modifiers.push({
-          def: buff.def, res: buff.res, allFront: buff.allFront, guardReach: buff.guardReach, source: abilityId,
-          endsOn: buff.until === 'targetNextTurnEnd' ? 'turnEnd' : 'turnStart',
+          def: buff.def, res: buff.res, atk: buff.atk, eva: buff.eva, thorns: buff.thorns, allFront: buff.allFront, guardReach: buff.guardReach, source: abilityId,
+          ...(a.status ? { status: a.status } : {}),
+          endsOn: carries || buff.until === 'targetNextTurnEnd' ? 'turnEnd' : 'turnStart',
           endsWithUnit: buff.until === 'targetNextTurnEnd' || buff.until === 'targetNextTurnStart' ? t.id : u.id,
+          ...(carries ? { skip: 1 } : {}),
         });
       }
       // Grit Tonic: strip every debuff (move penalties, Torch, Challenge, burns).
       if (a.cleanse) t.modifiers = t.modifiers.filter((m) => !isDebuff(m));
       if (a.debuff && t.hp > 0) {
-        t.modifiers.push({ move: a.debuff.move, noWaitBonus: a.debuff.noWaitBonus, tauntBy: a.debuff.taunt ? u.id : undefined, source: abilityId, endsOn: 'turnEnd', endsWithUnit: t.id });
+        if (a.debuff.vulnerable) t.modifiers = t.modifiers.filter((m) => m.source !== abilityId);
+        t.modifiers.push({ move: a.debuff.move, noWaitBonus: a.debuff.noWaitBonus, tauntBy: a.debuff.taunt ? u.id : undefined, vulnerable: a.debuff.vulnerable, ...(a.status ? { status: a.status } : {}), source: abilityId, endsOn: 'turnEnd', endsWithUnit: t.id });
       }
       // Ember: ticks at the start of the target's next turns (a new cast replaces the old one).
       if (a.dot && t.hp > 0 && !t.yielding) {
         t.modifiers = t.modifiers.filter((m) => m.source !== abilityId || !m.dot);
-        t.modifiers.push({ dot: { damage: a.dot.damage, left: a.dot.turns, by: u.id }, source: abilityId, endsOn: 'battleEnd', endsWithUnit: t.id });
+        t.modifiers.push({ dot: { damage: a.dot.damage, left: a.dot.turns, by: u.id }, ...(a.status ? { status: a.status } : {}), source: abilityId, endsOn: 'battleEnd', endsWithUnit: t.id });
       }
       // Feint: the target turns its back to the attacker.
       if (a.turnsTarget && t.hp > 0) t.facing = facingToward(u.pos, t.pos, t.facing);
     }
     r.hpAfter = t.hp;
     results.push(r);
+  }
+  // Collect: heal the user for the damage dealt.
+  if (a.drain) {
+    const dealt = results.reduce((n, r) => n + r.damage, 0);
+    const heal = Math.min(dealt, u.base.hp - u.hp);
+    if (heal > 0) { u.hp += heal; emit(state, { type: 'trait', unitId: u.id, traitId: abilityId, heal }); }
   }
   if (a.morale) changeMorale(state, u.team, a.morale, a.id);
   if (a.item) u.pouch.splice(u.pouch.indexOf(a.item), 1);
@@ -437,11 +466,30 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
   if (preview.interceptedBy) onIntercept(state, preview.interceptedBy, preview.victims[0]?.unitId ?? '', u.id, target);
   onStrike(state, u, results);
 
+  // Spite: a melee hit on a unit with thorns hurts the attacker back, exactly.
+  let thornsBy: Unit | null = null;
+  if (a.melee) {
+    for (const r of results) {
+      const t = getUnit(state, r.unitId);
+      const thorns = r.hit && r.damage > 0 && t.team !== u.team ? t.modifiers.reduce((n, m) => n + (m.thorns ?? 0), 0) : 0;
+      if (thorns > 0 && u.hp > 0) {
+        const dmg = Math.min(u.hp, thorns + vulnerableBonus(u));
+        u.hp -= dmg;
+        emit(state, { type: 'thorns', unitId: u.id, fromId: t.id, damage: dmg, hpAfter: u.hp });
+        if (u.hp === 0) thornsBy = t;
+      }
+    }
+  }
+
   // Downs after the event so listeners see cause then effect.
+  let kills = 0;
   for (const r of results) {
     const t = getUnit(state, r.unitId);
-    if (t.hp === 0 && t.status === 'ok') downUnit(state, t, u);
+    if (t.hp === 0 && t.status === 'ok') { downUnit(state, t, u); if (t.team !== u.team) kills++; }
   }
+  if (u.hp === 0 && u.status === 'ok') downUnit(state, u, thornsBy);
+  // Harvest: a defeat keeps CT for the user.
+  if (a.ctOnKill && kills > 0) state.ctKept = a.ctOnKill;
   checkWinner(state);
   return results;
 }
@@ -466,6 +514,17 @@ function downUnit(state: BattleState, t: Unit, by: Unit | null): void {
     if (!t.civilian) changeMorale(state, by.team, ev.enemyDefeated, 'enemy defeated');
   }
   onDowned(state, t, by);
+  // Grim Toll: units with it heal when a foe of theirs is defeated within reach.
+  for (const w of state.units) {
+    if (w.status !== 'ok' || w.team === t.team || w.hp >= w.base.hp) continue;
+    for (const id of new Set([...w.abilities, ...w.traits])) {
+      const g = ABILITIES[id]?.healOnNearbyDefeat;
+      if (!g || manhattan(w.pos, t.pos) > g.radius) continue;
+      const heal = Math.min(g.hp, w.base.hp - w.hp);
+      w.hp += heal;
+      emit(state, { type: 'trait', unitId: w.id, traitId: id, heal });
+    }
+  }
   // Defeated enemies and civilians leave the board at once; only squad units get a revive window (§8).
   if (t.team === 'enemy' || t.civilian) {
     t.status = 'lost';
@@ -481,7 +540,8 @@ export function endTurn(state: BattleState, facing?: Facing): void {
   const c = RULES.ctAfterTurn;
   // Torch: a Wait gives only the one-action CT.
   const waited = u.modifiers.some((m) => m.noWaitBonus) ? c.oneOnly : c.waited;
-  u.ct = state.moved && state.acted ? c.movedAndActed : state.moved || state.acted ? c.oneOnly : waited;
+  u.ct = (state.moved && state.acted ? c.movedAndActed : state.moved || state.acted ? c.oneOnly : waited) + (state.ctKept ?? 0);
+  state.ctKept = 0;
   expireModifiers(state, u.id, 'turnEnd');
   emit(state, { type: 'turnEnd', unitId: u.id, facing: u.facing, ct: u.ct });
   state.activeId = null;
@@ -584,7 +644,7 @@ function flee(state: BattleState, u: Unit): void {
 function tickDots(state: BattleState, u: Unit): boolean {
   for (const m of u.modifiers.filter((x) => x.dot)) {
     const dot = m.dot!;
-    const damage = Math.min(u.hp, dot.damage);
+    const damage = Math.min(u.hp, dot.damage + vulnerableBonus(u));
     u.hp -= damage;
     dot.left -= 1;
     emit(state, { type: 'dot', unitId: u.id, damage, hpAfter: u.hp });

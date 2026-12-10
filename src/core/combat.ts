@@ -130,7 +130,7 @@ export function hitChance(state: BattleState, actor: Unit, a: AbilityDef, from: 
   const h = RULES.hit;
   const ranged = !a.melee;
   const dh = heightAt(state.map, from) - heightAt(state.map, target.pos);
-  const eva = target.base.eva * h.evaFactor[side];
+  const eva = effectiveStats(state, target).eva * h.evaFactor[side];
   const hit =
     (ranged ? h.baseRanged : h.baseMelee) -
     eva +
@@ -149,12 +149,20 @@ export function damageAmount(state: BattleState, actor: Unit, a: AbilityDef, fro
   const ts = effectiveStats(state, target);
   const d = RULES.damage;
   const atk = as.atk + loneBladeAtk(state, actor, from);
-  const raw = a.type === 'magic' ? (a.power ?? 0) + as.mag - ts.res : (a.power ?? 0) + atk - ts.def;
+  // Sentence: more power against a target at or below a share of its max HP.
+  const bonus = a.bonusPowerBelowPct && target.hp * 100 <= target.base.hp * a.bonusPowerBelowPct.pct ? a.bonusPowerBelowPct.power : 0;
+  const power = (a.power ?? 0) + bonus;
+  const raw = a.type === 'magic' ? power + as.mag - ts.res : power + atk - ts.def;
   const dh = heightAt(state.map, from) - heightAt(state.map, target.pos);
   let mult = 1 + clamp(dh * d.perHeightLevel, -d.heightCap, d.heightCap) + teamMorale(state, actor.team).dmg;
   if (a.type === 'phys') mult += d.facing[side];
   mult = Math.round(mult * 100) / 100;
-  return Math.max(d.min, Math.floor(raw * mult + 1e-9));
+  return Math.max(d.min, Math.floor(raw * mult + 1e-9)) + vulnerableBonus(target);
+}
+
+/** Mark: flat extra damage taken from every source while it lasts. */
+export function vulnerableBonus(u: Unit): number {
+  return u.modifiers.reduce((n, m) => n + (m.vulnerable ?? 0), 0);
 }
 
 export function healAmount(state: BattleState, actor: Unit): number {
@@ -218,6 +226,8 @@ export function previewVictim(state: BattleState, actor: Unit, a: AbilityDef, fr
   if (a.thrown) return { ...base, hit: hitChance(state, actor, a, from, u, side) };
   if (!isOffensive(a)) return base;
   let damage = damageAmount(state, actor, a, from, u, side);
+  // Final Word: a target at or below the threshold is defeated outright (never a leader).
+  if (a.executeBelowPct && u.hp * 100 <= u.base.hp * a.executeBelowPct && !(a.notLeaders && u.leader)) damage = Math.max(damage, u.hp);
   let pushedTo: Point | undefined;
   let blocked: VictimPreview['blocked'];
   if (a.push) {
@@ -234,11 +244,29 @@ export function previewVictim(state: BattleState, actor: Unit, a: AbilityDef, fr
   return { ...base, hit: hitChance(state, actor, a, from, u, side), damage, hpAfter, downs: hpAfter === 0, pushedTo, ...(blocked ? { blocked } : {}), ...(survives ? { survives } : {}) };
 }
 
-/** The tile a Lunge steps onto: 1 tile toward the target, free and enterable (slice spec §3). */
+/**
+ * The tile a Lunge ends on: the one next to the target along a straight line (slice spec §3; Pounce reaches 2-3).
+ * Every tile on the way must be free and enterable.
+ */
 export function lungeStep(state: BattleState, actor: Unit, from: Point, target: Point): Point | null {
-  if (manhattan(from, target) !== 2 || (from.x !== target.x && from.y !== target.y)) return null;
-  const mid = { x: (from.x + target.x) / 2, y: (from.y + target.y) / 2 };
-  const o = occupant(state, mid);
-  if (o && o.id !== actor.id) return null;
-  return stepCost(state, actor, from, mid) === null ? null : mid;
+  const d = manhattan(from, target);
+  if (d < 2 || (from.x !== target.x && from.y !== target.y)) return null;
+  const sx = Math.sign(target.x - from.x), sy = Math.sign(target.y - from.y);
+  let at = from;
+  for (let i = 1; i < d; i++) {
+    const next = { x: from.x + sx * i, y: from.y + sy * i };
+    const o = occupant(state, next);
+    if (o && o.id !== actor.id) return null;
+    if (stepCost(state, actor, at, next) === null) return null;
+    at = next;
+  }
+  return at;
+}
+
+/** Every tile a Lunge passes through, ending on lungeStep's tile. */
+export function lungePath(from: Point, end: Point): Point[] {
+  const sx = Math.sign(end.x - from.x), sy = Math.sign(end.y - from.y);
+  const out: Point[] = [];
+  for (let i = 1; i <= manhattan(from, end); i++) out.push({ x: from.x + sx * i, y: from.y + sy * i });
+  return out;
 }
