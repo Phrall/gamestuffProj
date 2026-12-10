@@ -187,7 +187,7 @@ describe('Pilgrim', () => {
     expect(a.hp).toBe(hp + 4);
     expect(a.modifiers.map((m) => m.source)).toEqual(['challenge']);
   });
-  it('Sanctuary halves damage taken, rounding down, until the Pilgrim\'s next turn', () => {
+  it('Sanctuary halves damage taken, rounding down, until the Pilgrim\'s next turn', async () => {
     const s = battle(flatRows(4, 1), [unit('p', 'player', 'pilgrim', 0, 0, 'E', { stats: { ...deriveStats('pilgrim', 3), ...fast } }), unit('a', 'player', 'sellsword', 1, 0, 'E'), unit('e', 'enemy', 'sellsword', 2, 0, 'W')]);
     const a = getUnit(s, 'a'), e = getUnit(s, 'e');
     const before = previewAction(s, e, 'strike', a.pos).victims[0]!.damage;
@@ -195,6 +195,9 @@ describe('Pilgrim', () => {
     useAbility(s, 'p', 'sanctuary', a.pos);
     expect(previewAction(s, e, 'strike', a.pos).victims[0]!.damage).toBe(Math.floor(before / 2));
     expect(a.modifiers.find((m) => m.source === 'sanctuary')).toMatchObject({ endsOn: 'turnStart', endsWithUnit: 'p', status: 'sanctuary' });
+    // A 1-damage hit still does the minimum after halving.
+    const { takenDamage } = await import('../src/core/combat');
+    expect(takenDamage(a, 1)).toBe(RULES.damage.min);
   });
   it('Blessing: +2 Atk and +5 hit through the target\'s next turn, on the Pilgrim too', () => {
     const s = battle(flatRows(3, 1), [unit('p', 'player', 'pilgrim', 0, 0, 'E', { stats: { ...deriveStats('pilgrim', 3), ...fast } }), unit('e', 'enemy', 'sellsword', 2, 0, 'W', dummy({ spd: 6 }))]);

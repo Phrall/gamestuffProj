@@ -160,10 +160,14 @@ export function damageAmount(state: BattleState, actor: Unit, a: AbilityDef, fro
   return takenDamage(target, Math.max(d.min, Math.floor(raw * mult + 1e-9)));
 }
 
-/** Damage a unit actually takes from a source: Mark adds to it, then Sanctuary halves it (rounding down). */
+/**
+ * Damage a unit actually takes from a source: Mark adds to it, then Sanctuary halves it (rounding down),
+ * and the minimum damage still applies after halving, so nothing is immune (Design, Dec 10).
+ */
 export function takenDamage(u: Unit, damage: number): number {
+  if (damage <= 0) return damage;
   const mult = u.modifiers.reduce((m, x) => m * (x.damageTakenMult ?? 1), 1);
-  return Math.floor((damage + vulnerableBonus(u)) * mult + 1e-9);
+  return Math.max(RULES.damage.min, Math.floor((damage + vulnerableBonus(u)) * mult + 1e-9));
 }
 
 /** Mark: flat extra damage taken from every source while it lasts. */
