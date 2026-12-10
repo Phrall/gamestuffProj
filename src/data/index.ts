@@ -180,6 +180,9 @@ export const ABILITIES: Record<string, AbilityDef> = {
   ...ITEM_ABILITIES,
 };
 
+/** Classes with engine kits for the sim but no UI, art or player unlock yet (QA on PR 96). hasKit() keeps them off the class screen. */
+export const SIM_ONLY_CLASSES = new Set(['forsworn', 'reaver', 'executioner', 'pilgrim']);
+
 export interface ClassData { id: string; name: string; stats: Stats; abilities: string[] }
 
 export const CLASSES: Record<string, ClassData> = Object.fromEntries([

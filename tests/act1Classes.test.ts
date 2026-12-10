@@ -220,3 +220,11 @@ describe('Pilgrim', () => {
     expect(a.reviveCounter).toBe(start - ticks);
   });
 });
+
+describe('sim-only until the UI and art land (QA on PR 96)', () => {
+  it('none of the four classes can be a primary or appear Ready on the class screen', async () => {
+    const { hasKit } = await import('../src/party');
+    for (const c of ['forsworn', 'reaver', 'executioner', 'pilgrim']) expect(hasKit(c), c).toBe(false);
+    for (const c of ['sellsword', 'bowhand', 'hedgeMage', 'warden', 'duelist']) expect(hasKit(c), c).toBe(true);
+  });
+});
