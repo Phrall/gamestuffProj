@@ -10,6 +10,8 @@
     "duelist": { "base": { "str": 6, "vit": 7, "dex": 9, "agi": 9, "int": 2, "wil": 3 }, "growthPerLevel": { "str": 0.75, "vit": 0.75, "dex": 0.75, "agi": 0.75, "int": 0, "wil": 0.25 }, "move": 4, "jump": 3, "weapon": "blade", "armor": "duelCoat" },
     "forsworn": { "base": { "str": 6, "vit": 8, "dex": 5, "agi": 5, "int": 1, "wil": 3 }, "growthPerLevel": { "str": 0.75, "vit": 1, "dex": 0.25, "agi": 0.25, "int": 0, "wil": 0.25 }, "move": 4, "jump": 2, "weapon": "greatsword", "armor": "scale" },
     "reaver": { "base": { "str": 6, "vit": 8, "dex": 8, "agi": 9, "int": 1, "wil": 2 }, "growthPerLevel": { "str": 0.75, "vit": 0.5, "dex": 0.75, "agi": 0.75, "int": 0, "wil": 0.25 }, "move": 4, "jump": 3, "weapon": "twinAxes", "armor": "leather" },
+    "bloodcoat": { "base": { "str": 6, "vit": 6, "dex": 8, "agi": 9, "int": 1, "wil": 2 }, "growthPerLevel": { "str": 0.75, "vit": 0.5, "dex": 0.75, "agi": 0.75, "int": 0, "wil": 0.25 }, "move": 4, "jump": 3, "weapon": "twinAxes", "armor": "leather" },
+    "shieldBreaker": { "base": { "str": 6, "vit": 8, "dex": 5, "agi": 5, "int": 1, "wil": 3 }, "growthPerLevel": { "str": 0.75, "vit": 1, "dex": 0.25, "agi": 0.25, "int": 0, "wil": 0.25 }, "move": 4, "jump": 2, "weapon": "greatsword", "armor": "scale" },
     "executioner": {"base": {"str": 3, "vit": 5, "dex": 3, "agi": 5, "int": 7, "wil": 4}, "growthPerLevel": {"str": 0, "vit": 0.5, "dex": 0.25, "agi": 0.5, "int": 1, "wil": 0.5}, "move": 3, "jump": 1, "weapon": "reapingRod", "armor": "robe"},
     "pilgrim": { "base": { "str": 2, "vit": 6, "dex": 2, "agi": 6, "int": 7, "wil": 8 }, "growthPerLevel": { "str": 0, "vit": 0.75, "dex": 0.25, "agi": 0.5, "int": 0.75, "wil": 1 }, "move": 3, "jump": 1, "weapon": "holyStaff", "armor": "vestments" }
   },
