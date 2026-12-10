@@ -1029,7 +1029,7 @@
       "classesButton": "Classes",
       "gearButton": "Gear",
       "guestChip": "Guest",
-      "guestNote": "Fights with you for this battle only.",
+      "guestNote": "A guest: fights beside you this battle.",
       "guestLocked": "A guest brings their own gear.",
       "flavour": {
         "roster": {
