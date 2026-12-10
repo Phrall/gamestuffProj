@@ -13,7 +13,7 @@ const sure = { hitBonus: 200 };
 describe('Act 1 shadow class data', () => {
   it('derives the kits doc stat blocks at level 5', () => {
     expect(deriveStats('forsworn', 5)).toMatchObject({ hp: 34, atk: 12, def: 5, res: 2, spd: 5, eva: 6 });
-    expect(deriveStats('reaver', 5)).toMatchObject({ hp: 30, atk: 11, def: 2, res: 3, spd: 8, eva: 17 }); // v1.2: base VIT 8, +4 HP
+    expect(deriveStats('reaver', 5)).toMatchObject({ hp: 30, atk: 11, def: 3, res: 3, spd: 8, eva: 17 }); // v1.2: base VIT 8 gives +4 HP and +1 Def
     expect(deriveStats('executioner', 5)).toMatchObject({ hp: 24, mag: 12, def: 1, res: 5, spd: 5, eva: 9 });
   });
   it('has every ability in the three kits', () => {
