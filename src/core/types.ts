@@ -54,7 +54,8 @@ export interface Stats {
 /** debuff: an enemy-targeted status that always lands (Challenge). */
 export type AbilityType = 'phys' | 'magic' | 'heal' | 'buff' | 'self' | 'passive' | 'debuff';
 export type AreaShape = 'plus' | 'perpendicularLine3';
-export type Expiry = 'ownNextTurn' | 'casterNextTurnStart' | 'targetNextTurnEnd' | 'targetNextTurnStart';
+/** ownNextTurnEnd: through the end of the caster's next turn (Frenzy). */
+export type Expiry = 'ownNextTurn' | 'ownNextTurnEnd' | 'casterNextTurnStart' | 'targetNextTurnEnd' | 'targetNextTurnStart';
 
 /** Status tags for the HUD (gear spec Part D; Act 1 classes §3). */
 export type StatusTag = 'bleeding' | 'marked' | 'frenzied' | 'spite';

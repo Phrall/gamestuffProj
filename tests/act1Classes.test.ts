@@ -157,3 +157,20 @@ describe('Executioner', () => {
     expect(x.hp).toBe(8);
   });
 });
+
+describe('AI pass for the Act 1 kits', () => {
+  it('values Rend\'s bleed, so it beats Strike on a healthy foe', async () => {
+    const { expectedScore } = await import('../src/core/ai');
+    const s = battle(flatRows(3, 1), [unit('r', 'player', 'reaver', 0, 0, 'E', { stats: { ...deriveStats('reaver', 3), ...sure } }), unit('e', 'enemy', 'sellsword', 1, 0, 'W', dummy())]);
+    const r = getUnit(s, 'r');
+    const score = (id: string) => expectedScore(s, r, previewAction(s, r, id, { x: 1, y: 0 }));
+    expect(score('rend')).toBeGreaterThan(score('strike'));
+  });
+  it('the squad AI swears Snapped Oath when no foe is in reach yet', async () => {
+    const { newSquadMemory, planSquadTurn } = await import('../src/core/squadAi');
+    const s = battle(flatRows(12, 1), [unit('f', 'player', 'forsworn', 0, 0, 'E', { stats: { ...deriveStats('forsworn', 3), ...fast } }), unit('e', 'enemy', 'sellsword', 9, 0, 'W', dummy())]);
+    startNextTurn(s);
+    const plan = planSquadTurn(s, getUnit(s, 'f'), newSquadMemory(s, { millFord: false }));
+    expect(plan.action?.abilityId).toBe('bitterOath');
+  });
+});

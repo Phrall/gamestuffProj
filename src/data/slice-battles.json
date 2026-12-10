@@ -34,7 +34,7 @@
     "wrath": {"type": "passive", "atkPerMissingHp25": 1, "cap": 3},
     "rend": {"type": "phys", "power": 3, "range": [1, 1], "cd": 2, "melee": true, "dot": {"damage": 2, "turns": 2}, "status": "bleeding"},
     "pounce": {"type": "phys", "power": 4, "range": [2, 3], "cd": 3, "melee": true, "straightLine": true, "lunge": true},
-    "frenzy": {"type": "self", "cd": 3, "buff": {"atk": 3, "eva": -10, "until": "ownNextTurn"}, "status": "frenzied"},
+    "frenzy": {"type": "self", "cd": 3, "buff": {"atk": 3, "eva": -10, "until": "ownNextTurnEnd"}, "status": "frenzied"},
     "harvest": {"type": "phys", "power": 4, "range": [1, 1], "cd": 3, "melee": true, "ctOnKill": 50},
     "bloodlust": {"type": "passive", "atkPerDefeat": 1, "cap": 3},
     "hex": {"type": "magic", "power": 4, "range": [1, 4], "cd": 0},

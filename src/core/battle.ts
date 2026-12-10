@@ -423,8 +423,8 @@ export function useAbility(state: BattleState, unitId: string, abilityId: string
       }
       const buff = a.buff;
       if (buff) {
-        // An Atk buff on yourself (Frenzy) lasts through your next turn, so the Atk applies to that turn's attack.
-        const carries = !!buff.atk && a.type === 'self' && buff.until === 'ownNextTurn';
+        // ownNextTurnEnd (Frenzy): lasts through the end of the caster's next turn, so this turn's end passes first.
+        const carries = buff.until === 'ownNextTurnEnd';
         t.modifiers.push({
           def: buff.def, res: buff.res, atk: buff.atk, eva: buff.eva, thorns: buff.thorns, allFront: buff.allFront, guardReach: buff.guardReach, source: abilityId,
           ...(a.status ? { status: a.status } : {}),
