@@ -531,7 +531,7 @@ const tierOf = (w: number) => (w >= 20 ? `Set piece ${w}×${w}` : w >= 16 ? `Fie
 /** Squad per field map: Hollow Road was balanced with the Warden as a fifth (Design, Dec 2). */
 export const FIELD_SQUAD: Partial<Record<keyof typeof FIELD_MAPS, string[]>> = {
   hollowRoad: ['maren', 'tobin', 'calla', 'wren'],
-  // Design (battle 6): no guest. The fifth deploy slot is the player's own recruit; the sim stands in a Warden.
+  // Design (Dec 10): battle 6 has Hale as guest Warden, like battles 4 and 5, until a recruit system exists.
   desertersWood: ['maren', 'tobin', 'calla', 'wren'],
   greywall: ['maren', 'tobin', 'calla', 'wren', 'warden'],
 };

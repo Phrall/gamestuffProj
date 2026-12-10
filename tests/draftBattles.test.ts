@@ -16,6 +16,11 @@ describe('draft battles 6-7 (Design campaign-maps-plan)', () => {
       expect(battleSetup(id).units.length).toBeGreaterThan(0);
     }
   });
+  it("brings Hale as the guest Warden in Deserter's Wood, beside the four heroes (Design, Dec 10)", () => {
+    const units = battleSetup('desertersWood').units.filter((u) => u.team === 'player');
+    expect(units.map((u) => u.id).sort()).toEqual(['calla', 'hale', 'maren', 'tobin', 'wren']);
+    expect(units.find((u) => u.id === 'hale')?.classId).toBe('warden');
+  });
   it('has the Forsworn and Reaver stat blocks', () => {
     expect(STAT_CLASSES.forsworn?.weapon).toBe('greatsword');
     expect(STAT_CLASSES.reaver?.weapon).toBe('twinAxes');

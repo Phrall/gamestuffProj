@@ -72,6 +72,7 @@
   }
  ],
  "deployMax": 5,
+ "guests": [{ "id": "hale", "class": "warden", "name": "Hale" }],
  "groups": [
   {
    "id": "pickets",

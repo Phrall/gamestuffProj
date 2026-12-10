@@ -122,9 +122,7 @@ export function runOne(seed: number, squad: 'scripted' | 'enemy', opts: SimOptio
   // A field battle id (greywaterCrossing, hollowRoad) runs its map with the squad the game gives it.
   const fieldId = !opts.map && battle in FIELD_MAPS ? battle as keyof typeof FIELD_MAPS : null;
   const map = opts.map ?? (fieldId === 'greywall' ? greywallMap(opts.route ?? 'breach') : fieldId ? FIELD_MAPS[fieldId] : undefined);
-  // Design: where the game's fifth slot is the player's own recruit, the sim stands in a Warden.
-  const SIM_RECRUIT: Partial<Record<string, string[]>> = { desertersWood: [...(FIELD_SQUAD.desertersWood ?? []), 'warden'] };
-  const squadIds = opts.squad ?? (fieldId ? SIM_RECRUIT[fieldId] ?? FIELD_SQUAD[fieldId] : undefined);
+  const squadIds = opts.squad ?? (fieldId ? FIELD_SQUAD[fieldId] : undefined);
   const setup = map ? fieldSetup(map, { squadLevel: opts.squadLevel, squad: squadIds, deploy: opts.deploy }) : battle === 'millFord' ? millFordSetup() : sliceSetup(battle as SliceBattleId, { squadLevel: opts.squadLevel });
   if (opts.gear || opts.pouch) setup.units = kitUnits(setup.units, opts.gear, opts.pouch);
   for (const u of setup.units) if (opts.traits?.[u.id]) u.traits = [...opts.traits[u.id]!];
