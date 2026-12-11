@@ -1449,7 +1449,7 @@
    },
    "group": "status"
   },
-  "menu": {
+  "status_blessed": {
    "frame": {
     "x": 80,
     "y": 64,
@@ -1468,9 +1468,9 @@
     "w": 16,
     "h": 16
    },
-   "group": "ui"
+   "group": "status"
   },
-  "help": {
+  "menu": {
    "frame": {
     "x": 96,
     "y": 64,
@@ -1491,7 +1491,7 @@
    },
    "group": "ui"
   },
-  "rotL": {
+  "help": {
    "frame": {
     "x": 112,
     "y": 64,
@@ -1512,7 +1512,7 @@
    },
    "group": "ui"
   },
-  "rotR": {
+  "rotL": {
    "frame": {
     "x": 128,
     "y": 64,
@@ -1533,7 +1533,7 @@
    },
    "group": "ui"
   },
-  "compass": {
+  "rotR": {
    "frame": {
     "x": 144,
     "y": 64,
@@ -1554,7 +1554,7 @@
    },
    "group": "ui"
   },
-  "zoomIn": {
+  "compass": {
    "frame": {
     "x": 160,
     "y": 64,
@@ -1575,7 +1575,7 @@
    },
    "group": "ui"
   },
-  "zoomOut": {
+  "zoomIn": {
    "frame": {
     "x": 176,
     "y": 64,
@@ -1596,7 +1596,7 @@
    },
    "group": "ui"
   },
-  "centre": {
+  "zoomOut": {
    "frame": {
     "x": 192,
     "y": 64,
@@ -1617,7 +1617,7 @@
    },
    "group": "ui"
   },
-  "danger": {
+  "centre": {
    "frame": {
     "x": 208,
     "y": 64,
@@ -1638,7 +1638,7 @@
    },
    "group": "ui"
   },
-  "map": {
+  "danger": {
    "frame": {
     "x": 224,
     "y": 64,
@@ -1659,7 +1659,7 @@
    },
    "group": "ui"
   },
-  "nextGroup": {
+  "map": {
    "frame": {
     "x": 240,
     "y": 64,
@@ -1680,7 +1680,7 @@
    },
    "group": "ui"
   },
-  "undo": {
+  "nextGroup": {
    "frame": {
     "x": 0,
     "y": 80,
@@ -1701,7 +1701,7 @@
    },
    "group": "ui"
   },
-  "horn": {
+  "undo": {
    "frame": {
     "x": 16,
     "y": 80,
@@ -1722,9 +1722,30 @@
    },
    "group": "ui"
   },
-  "quill": {
+  "horn": {
    "frame": {
     "x": 32,
+    "y": 80,
+    "w": 16,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 16
+   },
+   "group": "ui"
+  },
+  "quill": {
+   "frame": {
+    "x": 48,
     "y": 80,
     "w": 16,
     "h": 16
@@ -2082,6 +2103,27 @@
   "horn_mini": {
    "frame": {
     "x": 128,
+    "y": 96,
+    "w": 8,
+    "h": 8
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 8,
+    "h": 8
+   },
+   "sourceSize": {
+    "w": 8,
+    "h": 8
+   },
+   "group": "status_mini"
+  },
+  "status_blessed_mini": {
+   "frame": {
+    "x": 136,
     "y": 96,
     "w": 8,
     "h": 8

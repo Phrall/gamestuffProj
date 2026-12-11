@@ -16,7 +16,7 @@ const SOURCE_STATUS: Record<string, string> = {
   rend: 'bleeding', mark: 'marked', frenzy: 'frenzied', spite: 'spite', sanctuary: 'sanctuary', blessing: 'blessed',
 };
 /** ui16 icon frame per status id. */
-const STATUS_ICON: Record<string, string> = { wardedSalt: 'status_warded', holdingLine: 'status_holdTheLine', blessed: 'status_rallied' };
+const STATUS_ICON: Record<string, string> = { wardedSalt: 'status_warded', holdingLine: 'status_holdTheLine' };
 
 export interface SheetStatus { id: string; name: string; kind: 'buff' | 'debuff'; icon: string | null; effect: string; left: string }
 export interface SheetStatDelta { amount: number; cause: string; left: string }
