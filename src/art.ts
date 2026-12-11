@@ -195,7 +195,10 @@ export function setupArt(scene: Phaser.Scene): void {
       scene.textures.get(k).setFilter(Phaser.Textures.FilterMode.NEAREST);
     }
   }
-  if (scene.textures.exists(UNITS48)) for (const n of UNIT48_NAMES) for (const f of ['se', 'ne']) for (const [a, count, fps, repeat] of UNIT48_ANIMS) {
+  // Every sprite in the atlas gets its animations, named characters and hero class sprites included
+  // (QA: hale_ne_idle, varek_se_idle and calla_pilgrim_ne_idle were missing).
+  const sprites = scene.textures.exists(UNITS48) ? [...new Set(scene.textures.get(UNITS48).getFrameNames().map((f) => f.replace(/_(se|ne)_.*$/, '')))] : [];
+  for (const n of sprites) for (const f of ['se', 'ne']) for (const [a, count, fps, repeat] of UNIT48_ANIMS) {
     const key = `${n}_${f}_${a}`;
     if (!scene.anims.exists(key)) scene.anims.create({ key, frames: Array.from({ length: count }, (_, i) => ({ key: UNITS48, frame: `${key}${i}` })), frameRate: fps, repeat });
   }
@@ -240,14 +243,21 @@ export function unitLook(u: Unit): { body: Body; weapon: Weapon } {
 // Art, Dec 3: a hero in an oath class is <hero>_<class> (maren_warden); anyone else in one is guest_<class>.
 const UNIT48_NAMES = ['maren', 'tobin', 'wren', 'calla', 'captain', 'spearman', 'archer', 'binder', 'warden', 'duelist', 'pilgrim', 'raider', 'slinger', 'chief', 'villager'] as const;
 const HEROES = ['maren', 'tobin', 'wren', 'calla'] as const;
-const OATH_SPRITES = new Set(['maren_warden', 'tobin_warden', 'maren_duelist', 'tobin_duelist', 'wren_duelist', 'calla_pilgrim', 'guest_warden', 'guest_duelist']);
+const OATH_SPRITES = new Set(['maren_warden', 'tobin_warden', 'maren_duelist', 'tobin_duelist', 'wren_duelist', 'calla_pilgrim', 'guest_warden', 'guest_duelist',
+  // Act 1 classes (Art, units48): who can reach each one (Design kits §5).
+  'calla_executioner', 'maren_forsworn', 'tobin_forsworn', 'maren_reaver', 'tobin_reaver', 'wren_reaver']);
+/** Classes drawn per hero; a combo with no sprite falls back to the class's own sprite, or the hero's base one. */
+const CLASS_SPRITES = new Set(['warden', 'duelist', 'pilgrim', 'executioner', 'forsworn', 'reaver']);
+const CLASS_BASE_SPRITE = new Set(['warden', 'duelist', 'pilgrim']);
 export function unit48(u: Unit): string {
   // Named characters with their own sprites (Art, Dec 3): Captain Varek, Warlord Brannoc and Hale the guest Warden.
   if (['varek', 'brannoc', 'hale'].includes(u.id)) return u.id;
-  if (u.classId && ['warden', 'duelist', 'pilgrim'].includes(u.classId)) {
+  if (u.classId && CLASS_SPRITES.has(u.classId)) {
     const hero = HEROES.find((h) => u.id.startsWith(h));
     const key = hero ? `${hero}_${u.classId}` : `guest_${u.classId}`;
-    return OATH_SPRITES.has(key) ? key : u.classId;
+    if (OATH_SPRITES.has(key)) return key;
+    if (CLASS_BASE_SPRITE.has(u.classId)) return u.classId;
+    if (hero) return hero;
   }
   // Slice and field-map foes: by stat class (raider, raiderSlinger, raiderChief), whatever their id.
   const byClass: Record<string, string> = { raider: 'raider', raiderSlinger: 'slinger', raiderChief: 'chief' };

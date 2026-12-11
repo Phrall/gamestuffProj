@@ -1,5 +1,5 @@
 {
-  "_source": "Writing, slice-strings.json ui.abilities (abilities the Mill Ford file lacks: oath classes, guests, slice foes).",
+  "_source": "Writing, slice-strings.json v0.15 ui.abilities (abilities the Mill Ford file lacks: oath classes, guests, slice foes).",
   "ui": {
     "abilities": {
       "hack": {
@@ -61,6 +61,111 @@
         "name": "Feint",
         "shortName": "Feint",
         "tooltip": "Turns the target to face away from you, so its next hit taken is from behind. Cooldown {cd}."
+      },
+      "light": {
+        "name": "Light",
+        "shortName": "Light",
+        "tooltip": "A small bolt of light. Always hits. Range {range}."
+      },
+      "sanctuary": {
+        "name": "Sanctuary",
+        "shortName": "Sanctuary",
+        "tooltip": "An ally takes half damage, rounded down, until your next turn. Range {range}. Cooldown {cd}."
+      },
+      "blessing": {
+        "name": "Blessing",
+        "shortName": "Blessing",
+        "tooltip": "An ally gains +{atk} Atk and +{hit} hit until the end of its next turn. Range {range}. Cooldown {cd}."
+      },
+      "absolve": {
+        "name": "Absolve",
+        "shortName": "Absolve",
+        "tooltip": "Heals an ally {heal} HP and clears Pinned, Snared, Burning, Bleeding and Marked. Range {range}. Cooldown {cd}."
+      },
+      "bloodPrice": {
+        "name": "Blood Price",
+        "shortName": "Blood",
+        "tooltip": "A heavy blow that costs {hpCost} HP, paid first. It never takes you below 1 HP. Cooldown {cd}."
+      },
+      "spite": {
+        "name": "Spite",
+        "shortName": "Spite",
+        "tooltip": "Until your next turn, melee attackers that hit you take {thorns} damage. Cooldown {cd}."
+      },
+      "breakRanks": {
+        "name": "Break Ranks",
+        "shortName": "Break",
+        "tooltip": "Costs {hpCost} HP. Pushes the target back {push} tile, +{blockedBonus} damage if blocked. Cooldown {cd}."
+      },
+      "bitterOath": {
+        "name": "Snapped Oath",
+        "shortName": "Snap",
+        "tooltip": "Once per battle. Lose {hpCostPct}% of max HP. For the rest of the battle: +{atk} Atk, +{move} Move."
+      },
+      "rend": {
+        "name": "Rend",
+        "shortName": "Rend",
+        "tooltip": "A tearing cut, then Bleeding: {bleed} damage at the start of the target's next {ticks} turns. Cooldown {cd}."
+      },
+      "pounce": {
+        "name": "Pounce",
+        "shortName": "Pounce",
+        "tooltip": "Leap {rangeMin} to {rangeMax} tiles in a straight line and strike. The path must be clear. Cooldown {cd}."
+      },
+      "frenzy": {
+        "name": "Frenzy",
+        "shortName": "Frenzy",
+        "tooltip": "Until your next turn: +{atk} Atk, −{eva} Eva. Cooldown {cd}."
+      },
+      "harvest": {
+        "name": "Harvest",
+        "shortName": "Harvest",
+        "tooltip": "If this defeats the target, keep {ct} CT, so your next turn comes sooner. Cooldown {cd}."
+      },
+      "hex": {
+        "name": "Hex",
+        "shortName": "Hex",
+        "tooltip": "A curse that never misses. Range {rangeMin} to {rangeMax}."
+      },
+      "sentence": {
+        "name": "Sentence",
+        "shortName": "Sentence",
+        "tooltip": "+{bonus} power if the target is at {pct}% HP or less. Range {rangeMin} to {rangeMax}. Cooldown {cd}."
+      },
+      "mark": {
+        "name": "Mark",
+        "shortName": "Mark",
+        "tooltip": "The target takes +{vuln} damage from every source until the end of its next turn. Cooldown {cd}."
+      },
+      "drain": {
+        "name": "Collect",
+        "shortName": "Collect",
+        "tooltip": "Takes what's owed: heals you for the damage dealt. Range {rangeMin} to {rangeMax}. Cooldown {cd}."
+      },
+      "finalWord": {
+        "name": "Final Word",
+        "shortName": "Final Wd",
+        "tooltip": "Defeats a foe at {pct}% HP or less outright. Otherwise deals {power}. Never works on leaders. Cooldown {cd}."
+      },
+      "mendPilgrim": {
+        "name": "Mend",
+        "shortName": "Mend",
+        "tooltip": "Heals an ally, or revives a downed one. Range {range}. Cooldown {cd}."
+      },
+      "wrath": {
+        "name": "Wrath",
+        "shortName": "Wrath",
+        "tooltip": "Passive. +{step} Atk for each full 25% of max HP missing, up to +{max}."
+      },
+      "bloodlust": {
+        "name": "Red Tally",
+        "shortName": "Tally",
+        "tooltip": "Passive. +{step} Atk for each foe this unit defeats this battle, up to +{max}."
+      },
+      "grimToll": {
+        "name": "Grim Toll",
+        "shortName": "Grim Toll",
+        "tooltip": "Passive. Heal {heal} HP whenever a foe within {radius} tiles is defeated."
       }
     }
   }

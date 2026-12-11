@@ -99,6 +99,26 @@ export function abilityParams(id: string, mag = 0): Params {
   const dot = a.dot as { damage: number; turns: number } | undefined;
   if (dot) { out.dot = dot.damage; out.turns = dot.turns; }
   if (typeof a.hitBonusAlone === 'number') out.hitBonus = a.hitBonusAlone;
+  // Act 1 classes (Writing's slice-strings v0.15).
+  out.rangeMin = range[0];
+  if (typeof a.power === 'number') out.power = a.power;
+  for (const k of ['atk', 'hit', 'eva', 'thorns', 'hpCost', 'hpCostPct', 'ctOnKill']) {
+    const val = (extra[k] ?? a[k]) as number | undefined;
+    if (typeof val === 'number') out[k] = Math.abs(val);
+  }
+  if (typeof a.ctOnKill === 'number') out.ct = a.ctOnKill;
+  if (typeof extra.vulnerable === 'number') out.vuln = extra.vulnerable;
+  if (dot) { out.bleed = dot.damage; out.ticks = dot.turns; }
+  const surge = a.surge as { atk?: number; move?: number } | undefined;
+  if (surge) { out.atk = surge.atk ?? 0; out.move = surge.move ?? 0; }
+  const below = a.bonusPowerBelowPct as { pct: number; power: number } | undefined;
+  if (below) { out.pct = below.pct; out.bonus = below.power; }
+  if (typeof a.executeBelowPct === 'number') out.pct = a.executeBelowPct;
+  if (typeof a.healFixed === 'number') out.heal = a.healFixed;
+  const step = (a.atkPerMissingHp25 ?? a.atkPerDefeat) as number | undefined;
+  if (typeof step === 'number') { out.step = step; out.max = (a.cap as number) ?? step; }
+  const near = (a.healOnNearbyDefeat ?? a.slowReviveCountdown) as { radius: number; hp?: number; everyNthTurn?: number } | undefined;
+  if (near) { out.radius = near.radius; if (near.hp !== undefined) { out.hp = near.hp; out.heal = near.hp; } if (near.everyNthTurn !== undefined) out.nth = near.everyNthTurn; }
   return out;
 }
 

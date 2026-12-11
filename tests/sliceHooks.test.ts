@@ -138,9 +138,10 @@ describe('class XP and ranks (§9.1-9.3)', () => {
     expect(eligibleTraits({ sellsword: 130 }, 'sellsword')).toEqual([]);
   });
 
-  it('unlocks need 4 Resolve and rank 2 in a fitting base class; shadow classes stay out of the slice', () => {
+  it('unlocks need 4 Resolve (or 4 Shadow) and rank 2 in a fitting base class', () => {
     const p = { resolve: { bulwark: 4, loneBlade: 2 }, shadow: { bulwark: 4 }, classXp: { sellsword: 50 } };
-    expect(unlockedClasses(p)).toEqual(['warden']);
+    // The Act 1 shadow classes are live since their kits and sprites landed (Dec 11).
+    expect(unlockedClasses(p)).toEqual(['warden', 'forsworn']);
     expect(unlockedClasses({ ...p, classXp: { sellsword: 49 } })).toEqual([]);
     expect(unlockedClasses(p, true)).toEqual(['warden', 'forsworn']);
   });

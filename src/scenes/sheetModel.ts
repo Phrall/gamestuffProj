@@ -13,6 +13,7 @@ const SOURCE_STATUS: Record<string, string> = {
   torch: 'smoked', challenge: 'taunted',
   ward: 'warded', 'item:wardSalt': 'wardedSalt',
   brace: 'braced', holdTheLine: 'holdingLine',
+  rend: 'bleeding', mark: 'marked', frenzy: 'frenzied', spite: 'spite', sanctuary: 'sanctuary', blessing: 'blessed',
 };
 /** ui16 icon frame per status id. */
 const STATUS_ICON: Record<string, string> = { wardedSalt: 'status_warded', holdingLine: 'status_holdTheLine' };
@@ -26,6 +27,7 @@ const sign = (n: number) => (n > 0 ? `+${n}` : `−${-n}`);
 
 function statusId(m: Modifier): string | null {
   if (m.source.endsWith('Surge')) return m.source;
+  if (m.status && STATUSES[m.status]) return m.status;
   return SOURCE_STATUS[m.source] ?? null;
 }
 
@@ -56,6 +58,10 @@ function effectLine(state: BattleState, m: Modifier): string {
   if (m.def) parts.push(`Def ${sign(m.def)}`);
   if (m.res) parts.push(`Res ${sign(m.res)}`);
   if (m.move) parts.push(`Move ${sign(m.move)}`);
+  if (m.eva) parts.push(`Eva ${sign(m.eva)}`);
+  if (m.vulnerable) parts.push(`takes +${m.vulnerable} damage`);
+  if (m.thorns) parts.push(`melee attackers take ${m.thorns}`);
+  if (m.damageTakenMult !== undefined && m.damageTakenMult < 1) parts.push(m.damageTakenMult === 0.5 ? 'takes half damage' : `takes ${Math.round(m.damageTakenMult * 100)}% damage`);
   if (m.allFront) parts.push('all sides count as front');
   if (m.guardReach) parts.push(`Guard reach ${sign(m.guardReach)}`);
   if (m.noWaitBonus) parts.push('next Wait gives no bonus CT');
@@ -68,7 +74,7 @@ export function sheetStatuses(state: BattleState, u: Unit): SheetStatus[] {
   const out = u.modifiers.map((m): SheetStatus => {
     const id = statusId(m) ?? m.source;
     const def = STATUSES[id];
-    const debuff = def ? def.kind === 'debuff' : (m.move ?? 0) < 0 || !!m.dot || !!m.tauntBy || !!m.noWaitBonus;
+    const debuff = def ? def.kind === 'debuff' : (m.move ?? 0) < 0 || !!m.vulnerable || !!m.dot || !!m.tauntBy || !!m.noWaitBonus;
     const iconId = STATUS_ICON[id] ?? (def ? `status_${id}` : null);
     return { id, name: modifierName(m), kind: debuff ? 'debuff' : 'buff', icon: iconId, effect: effectLine(state, m), left: modifierLeft(state, u, m) };
   });

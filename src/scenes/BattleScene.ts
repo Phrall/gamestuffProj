@@ -4614,6 +4614,11 @@ export default class BattleScene extends Phaser.Scene {
       case 'revived':
         if (isPlayer(e.unitId)) this.barkFor(e.unitId, 'revived', true);
         break;
+      case 'hpCost': case 'thorns': case 'dot': {
+        const u = this.state.units.find((x) => x.id === e.unitId);
+        if (u && e.damage > 0) this.floatText(u, `-${e.damage}`, e.type === 'hpCost' ? '#e7a08f' : BONE);
+        break;
+      }
       case 'vowProgress':
         // Held: the guard is done and the vow waits for battle end. No dedicated sound yet; a softer vow_sworn.
         if (e.vowId === 'bulwark' && e.progress >= e.goal) { reaction(e.unitId, e.vowId, 'held'); sfx(this, 'vow_sworn', 0.8); }
@@ -4681,6 +4686,9 @@ export default class BattleScene extends Phaser.Scene {
       case 'vowBroken': return `${n(e.unitId)} breaks ${vowDef(e.vowId).name} (${e.cause})`;
       case 'vowFrozen': return `${n(e.unitId)}'s vow is frozen`;
       case 'intercept': return `${n(e.unitId)} guards ${n(e.protectedId)}`;
+      // Act 1 classes (Writing's gear-battles strings v0.13): HP costs and Spite's thorns.
+      case 'hpCost': return t('ui.log.paysHp', { unit: n(e.unitId), n: e.damage });
+      case 'thorns': return t('ui.log.spiteHit', { unit: n(e.unitId), n: e.damage, source: n(e.fromId) });
       // §0: every banner also leaves a log line, so a missed one can be read again.
       case 'yield': return `${n(e.unitId)}: ${t('ui.yield.bannerYield')}`;
       case 'fled': return e.civilian ? `${villagerName(this.state, getUnit(this.state, e.unitId))}: ${t('ui.villagers.bannerEscape')}` : `${n(e.unitId)}: ${t('ui.yield.bannerEscape')}`;

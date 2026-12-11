@@ -1,5 +1,5 @@
 {
-  "_version": "0.11",
+  "_version": "0.13",
   "_notes": "Keys follow data ids: items.<itemId>, statuses.<statusId>, battles.<battleId>.groups.<groupId>. Gear has name, effect (list rows and slot rows), tooltip (full rule, detail box and hover) and flavour (detail box, under the rule). Consumables add shortName for the 40x40 pouch slots. statuses.wardedSalt shows the name Warded with its own numbers. Ids confirmed by Design (Dec 3): brannoc, hale (guest Warden), rafe (non-combat, shop face), crackedOathstone (junk), status holdTheLine. items.sealRod is enemy-only (ui16 atlas). Party flavour: show one roster line (random) as a dim line under the class line in the Units tab header, and one camp line in the footer after the key hints, per visit. ui.party.nextBattle is the stopgap until camp exists; then use ui.party.back; add campAfterHollowRoad to the pool once Rafe has joined.",
   "_params": {
     "items.*": "From equipment-items.json, by item id: {atk},{mag},{def},{res},{weight} from gear; {hit} from perk; {vit},{dex},{agi},{str},{int},{wil} from attrs; {heal},{revivePct} from use; {rangeMin},{rangeMax} = use.range[0],[1]; {price}; {sell} = floor(price * economy.sellRate).",
@@ -788,6 +788,12 @@
       "effect": "Throw: Snared",
       "tooltip": "Thrown at an enemy {rangeMin} to {rangeMax} tiles away. Can miss. On a hit: Snared, −{move} Move until its turn ends.",
       "flavour": "It sprouts the moment it lands, and it isn't friendly."
+    },
+    "holyStaff": {
+      "name": "Holy Staff",
+      "effect": "+{mag} Mag",
+      "tooltip": "Weapon (staff). +{mag} Mag. Pilgrim only.",
+      "flavour": "A lantern on a pole. Pilgrims say it lights the way for both sides."
     }
   },
   "statuses": {
@@ -865,6 +871,11 @@
       "name": "Sanctuary",
       "effect": "Takes half damage",
       "tooltip": "Sanctuary: takes half damage (rounded down) until the caster's next turn."
+    },
+    "blessed": {
+      "name": "Blessed",
+      "effect": "Atk +{atk} · hit +{hit}",
+      "tooltip": "Blessed: +{atk} Atk and +{hit} hit until the end of its next turn."
     }
   },
   "ui": {
@@ -1083,6 +1094,10 @@
       "asleep": "{group}, asleep",
       "asleepChip": "+{n} asleep",
       "asleepCount": "{group} · {n} asleep"
+    },
+    "log": {
+      "paysHp": "{unit} pays {n} HP",
+      "spiteHit": "{unit} takes {n} from {source}'s Spite"
     }
   }
 }
