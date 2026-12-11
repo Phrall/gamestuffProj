@@ -224,11 +224,19 @@ describe('Pilgrim', () => {
   });
 });
 
-describe('sim-only until the UI and art land (QA on PR 96)', () => {
-  it('none of the four classes can be a primary or appear Ready on the class screen', async () => {
+describe('player-facing since Dec 11', () => {
+  it('all four classes have kits, job ranks, class gear and Common weapons', async () => {
     const { hasKit } = await import('../src/party');
-    for (const c of ['forsworn', 'reaver', 'executioner', 'pilgrim']) expect(hasKit(c), c).toBe(false);
-    for (const c of ['sellsword', 'bowhand', 'hedgeMage', 'warden', 'duelist']) expect(hasKit(c), c).toBe(true);
+    const { abilitiesAtRank } = await import('../src/core/jobs');
+    const { CLASS_GEAR, ITEMS, STAT_CLASSES } = await import('../src/data');
+    for (const c of ['forsworn', 'reaver', 'executioner', 'pilgrim']) {
+      expect(hasKit(c), c).toBe(true);
+      expect(abilitiesAtRank(c, 3).length, c).toBe(6);
+      for (const id of abilitiesAtRank(c, 3)) expect(ABILITIES[id], `${c}:${id}`).toBeDefined();
+      expect(CLASS_GEAR[c]?.weapons).toContain(STAT_CLASSES[c]!.weapon);
+      expect(ITEMS[STAT_CLASSES[c]!.weapon]?.tier, c).toBe('common');
+    }
+    expect(abilitiesAtRank('pilgrim', 1)).toContain('mendPilgrim');
   });
 });
 

@@ -52,6 +52,42 @@
     "leather",
     "duelCoat"
    ]
+  },
+  "pilgrim": {
+   "weapons": [
+    "holyStaff",
+    "staff"
+   ],
+   "armor": [
+    "vestments",
+    "robe"
+   ]
+  },
+  "forsworn": {
+   "weapons": [
+    "greatsword"
+   ],
+   "armor": [
+    "scale",
+    "mail"
+   ]
+  },
+  "reaver": {
+   "weapons": [
+    "twinAxes"
+   ],
+   "armor": [
+    "leather"
+   ]
+  },
+  "executioner": {
+   "weapons": [
+    "reapingRod",
+    "staff"
+   ],
+   "armor": [
+    "robe"
+   ]
   }
  },
  "tierBudget": {
@@ -192,6 +228,50 @@
     "atk": 2
    },
    "price": 40
+  },
+  {
+   "id": "holyStaff",
+   "slot": "weapon",
+   "type": "holyStaff",
+   "tier": "common",
+   "price": 30,
+   "name": "Holy Staff",
+   "gear": {
+    "mag": 1
+   }
+  },
+  {
+   "id": "greatsword",
+   "slot": "weapon",
+   "type": "greatsword",
+   "tier": "common",
+   "price": 60,
+   "name": "Greatsword",
+   "gear": {
+    "atk": 3
+   }
+  },
+  {
+   "id": "twinAxes",
+   "slot": "weapon",
+   "type": "twinAxes",
+   "tier": "common",
+   "price": 50,
+   "name": "Twin Axes",
+   "gear": {
+    "atk": 2
+   }
+  },
+  {
+   "id": "reapingRod",
+   "slot": "weapon",
+   "type": "reapingRod",
+   "tier": "common",
+   "price": 30,
+   "name": "Reaping Rod",
+   "gear": {
+    "mag": 1
+   }
   },
   {
    "id": "mail",
@@ -590,6 +670,91 @@
     "battle": true
    },
    "stack": "none"
+  },
+  {
+   "id": "bleeding",
+   "name": "Bleeding",
+   "kind": "debuff",
+   "tick": {
+    "hp": -2
+   },
+   "duration": {
+    "ticks": 2
+   },
+   "stack": "refresh",
+   "cleansable": true
+  },
+  {
+   "id": "marked",
+   "name": "Marked",
+   "kind": "debuff",
+   "mods": {
+    "damageTaken": 2
+   },
+   "duration": {
+    "turns": 1,
+    "ends": "turnEnd"
+   },
+   "stack": "refresh",
+   "cleansable": true
+  },
+  {
+   "id": "frenzied",
+   "name": "Frenzied",
+   "kind": "buff",
+   "mods": {
+    "atk": 3,
+    "eva": -5
+   },
+   "duration": {
+    "turns": 1,
+    "ends": "turnEnd"
+   },
+   "stack": "refresh",
+   "cleansable": false
+  },
+  {
+   "id": "spite",
+   "name": "Spite",
+   "kind": "buff",
+   "mods": {
+    "thorns": 3
+   },
+   "duration": {
+    "turns": 1,
+    "ends": "turnStart"
+   },
+   "stack": "refresh",
+   "cleansable": false
+  },
+  {
+   "id": "sanctuary",
+   "name": "Sanctuary",
+   "kind": "buff",
+   "mods": {
+    "damageTakenMult": 0.5
+   },
+   "duration": {
+    "turns": 1,
+    "ends": "turnStart"
+   },
+   "stack": "refresh",
+   "cleansable": false
+  },
+  {
+   "id": "blessed",
+   "name": "Blessed",
+   "kind": "buff",
+   "mods": {
+    "atk": 2,
+    "hit": 5
+   },
+   "duration": {
+    "turns": 1,
+    "ends": "turnEnd"
+   },
+   "stack": "refresh",
+   "cleansable": false
   }
  ],
  "_statusRules": "Duration counts the bearer's turns. Different statuses stack; the same status follows its stack rule. Move never drops below 1. No lose-a-turn statuses in v1."

@@ -448,7 +448,9 @@ export { className as jobClassName };
 /** Abilities in battle order (A4): primary first, then the secondary's actives not already there. */
 export function battleAbilities(job: Job, base: string, baseKit: string[]): { abilities: string[]; secondaryFrom: number | null } {
   const learned = abilitiesAtRank(job.primary, classRank(job, job.primary)).filter((id) => ABILITIES[id]);
-  const prim = job.primary === base ? [...baseKit, ...learned.filter((id) => !baseKit.includes(id))] : learned;
+  // Pilgrim's Mend (Act 1, revives) replaces the slice Mend in the base kit.
+  const kit = learned.includes('mendPilgrim') ? baseKit.filter((id) => id !== 'mend') : baseKit;
+  const prim = job.primary === base ? [...kit, ...learned.filter((id) => !kit.includes(id))] : learned;
   if (!job.secondary) return { abilities: prim, secondaryFrom: null };
   const sec = classActives(job.secondary, classRank(job, job.secondary)).filter((id) => !prim.includes(id));
   return { abilities: [...prim, ...sec], secondaryFrom: sec.length ? prim.length : null };

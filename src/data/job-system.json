@@ -8,6 +8,7 @@
     "perSupportActionBonus": 5,
     "supportAbilities": [
       "mend",
+      "mendPilgrim",
       "ward",
       "brace",
       "rallyCry",
@@ -160,7 +161,7 @@
       "ranks": {
         "1": [
           "light",
-          "mend",
+          "mendPilgrim",
           "absolve"
         ],
         "2": [
@@ -176,6 +177,75 @@
         ]
       },
       "passive": "vigil"
+    },
+    "forsworn": {
+      "tier": "shadow",
+      "vow": "bulwark",
+      "ranks": {
+        "1": [
+          "strike",
+          "bloodPrice",
+          "spite"
+        ],
+        "2": [
+          "breakRanks"
+        ],
+        "3": [
+          "bitterOath",
+          "wrath"
+        ],
+        "4": [],
+        "5": [
+          "mastery:forsworn"
+        ]
+      },
+      "passive": "wrath"
+    },
+    "reaver": {
+      "tier": "shadow",
+      "vow": "loneBlade",
+      "ranks": {
+        "1": [
+          "strike",
+          "rend",
+          "pounce"
+        ],
+        "2": [
+          "frenzy"
+        ],
+        "3": [
+          "harvest",
+          "bloodlust"
+        ],
+        "4": [],
+        "5": [
+          "mastery:reaver"
+        ]
+      },
+      "passive": "bloodlust"
+    },
+    "executioner": {
+      "tier": "shadow",
+      "vow": "mercy",
+      "ranks": {
+        "1": [
+          "hex",
+          "sentence",
+          "mark"
+        ],
+        "2": [
+          "drain"
+        ],
+        "3": [
+          "finalWord",
+          "grimToll"
+        ],
+        "4": [],
+        "5": [
+          "mastery:executioner"
+        ]
+      },
+      "passive": "grimToll"
     }
   },
   "unlocks": {
@@ -229,8 +299,7 @@
           "class": "sellsword",
           "rank": 2
         }
-      ],
-      "inSlice": false
+      ]
     },
     "reaver": {
       "shadow": {
@@ -246,8 +315,7 @@
           "class": "bowhand",
           "rank": 2
         }
-      ],
-      "inSlice": false
+      ]
     },
     "executioner": {
       "shadow": {
@@ -259,8 +327,7 @@
           "class": "hedgeMage",
           "rank": 2
         }
-      ],
-      "inSlice": false
+      ]
     },
     "hybrids": []
   },
@@ -296,6 +363,21 @@
       "from": "pilgrim",
       "rank": 3,
       "effect": "Downed allies within 3 tiles lose a revive tick only every other turn."
+    },
+    "wrath": {
+      "from": "forsworn",
+      "rank": 3,
+      "effect": "+1 Atk for each full 25% of max HP missing (up to +3)."
+    },
+    "bloodlust": {
+      "from": "reaver",
+      "rank": 3,
+      "effect": "+1 Atk for each foe this unit has defeated this battle (up to +3)."
+    },
+    "grimToll": {
+      "from": "executioner",
+      "rank": 3,
+      "effect": "Heal 3 HP whenever a foe within 3 tiles is defeated."
     }
   },
   "twists": {
